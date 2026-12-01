@@ -2,7 +2,7 @@
 // * pendingLink — Google hisobi hali raqamga bog'lanmagan: raqam (SMS yoki Telegram) tasdiqlanganda
 //   shu token yuboriladi va Google hisobi bog'lanadi. Keyingi safar Google bilan bir bosishda kirish.
 // * Google native moduli faqat yangi APK/AAB da bor: eski ilovada (OTA bilan kelgan kod) tugma ko'rinmaydi.
-import { NativeModules, TurboModuleRegistry } from 'react-native';
+import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
 
 import { api, LoginOut } from './api';
 
@@ -63,6 +63,8 @@ function loadGoogle(): GoogleModule | null {
 }
 
 export function googleAvailable(): boolean {
+  // iOS: iosClientId hali sozlanmagan va Apple 4.8 (Sign in with Apple) talabi bor — tugma ko'rsatilmaydi.
+  if (Platform.OS === 'ios') return false;
   return loadGoogle() !== null;
 }
 

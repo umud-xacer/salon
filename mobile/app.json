@@ -51,7 +51,7 @@
       [
         "expo-secure-store",
         {
-          "faceIDPermission": false
+          "faceIDPermission": "Chronix ilovasini Face ID bilan tez va xavfsiz ochish uchun"
         }
       ],
       [
