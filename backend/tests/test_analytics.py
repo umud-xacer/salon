@@ -53,6 +53,17 @@ def test_limits(client):
     assert send(client, [{"name": "big", "props": {"x": "a" * 2000}}]) == 0     # props juda katta
 
 
+def test_events_quota_per_minute(client, monkeypatch):
+    """Kirishsiz hodisalar bazani to'ldirib yubormasin: daqiqalik chegaradan oshgani tashlanadi (200, accepted=0)."""
+    from app.api.v1 import analytics
+    monkeypatch.setattr(analytics, "EVENTS_PER_IP_MIN", 5)
+    monkeypatch.setattr(analytics, "_quota", {})
+    monkeypatch.setattr(analytics, "_quota_minute", int(__import__("time").time() // 60))
+    assert send(client, [{"name": "tap"}] * 3) == 3
+    assert send(client, [{"name": "tap"}] * 3) == 2          # chegara 5 — qolgani tashlandi
+    assert send(client, [{"name": "tap"}]) == 0
+
+
 def test_overview_counts_and_access(client, superadmin):
     anon = uuid.uuid4().hex
     send(client, [{"name": "app_open"}], anon=anon)

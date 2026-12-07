@@ -21,7 +21,7 @@ if [ "${FRESH:-1}" = "1" ]; then
 fi
 
 new=0
-for name in $($SSH "$SERVER" 'ls ~/chronix/deploy/backups/' | grep '^chronix-.*\.dump$'); do
+for name in $($SSH "$SERVER" 'sudo ls ~/chronix/deploy/backups/' | grep '^chronix-.*\.dump$'); do
   [ -s "$DEST/baza/$name" ] && continue
   # Avval vaqtinchalik nom: uzilib qolgan yarim fayl to'liq zaxira deb hisoblanmasin
   $SSH "$SERVER" "sudo cat ~/chronix/deploy/backups/$name" > "$DEST/baza/$name.part"

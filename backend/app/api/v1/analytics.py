@@ -7,16 +7,18 @@
 """
 import datetime as dt
 import json
+import threading
+import time
 from typing import Iterator, Literal
 
 import jwt
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_superadmin
+from app.api.deps import client_meta, get_db, require_superadmin
 from app.core.security import decode_access_token
 from app.db.session import api_session
 from app.models import User
@@ -66,11 +68,40 @@ class EventsOut(BaseModel):
     accepted: int
 
 
+# Hodisalar kirishsiz qabul qilinadi — begona skript bazani to'ldirib yubormasin (2026-12-07 xavfsizlik auditi).
+# Haqiqiy oqim daqiqasiga o'nlab hodisa; chegaradan oshgani jimgina tashlanadi (ilova qayta yubormasin — 200 qaytadi).
+EVENTS_PER_IP_MIN = 300
+EVENTS_TOTAL_MIN = 1200
+_quota_lock = threading.Lock()
+_quota: dict[str, int] = {}
+_quota_minute = 0
+
+
+def _take_quota(ip: str | None, want: int) -> int:
+    """Shu daqiqada shu IP (va umumiy) uchun ruxsat etilgan hodisalar soni."""
+    global _quota_minute
+    minute = int(time.time() // 60)
+    with _quota_lock:
+        if minute != _quota_minute:
+            _quota.clear()
+            _quota_minute = minute
+        key = ip or "-"
+        left = min(EVENTS_PER_IP_MIN - _quota.get(key, 0), EVENTS_TOTAL_MIN - _quota.get("*", 0))
+        n = max(0, min(want, left))
+        if n:
+            _quota[key] = _quota.get(key, 0) + n
+            _quota["*"] = _quota.get("*", 0) + n
+        return n
+
+
 @router.post("/events", response_model=EventsOut)
-def log_events(body: EventsIn, db: Session = Depends(_optional_db)):
+def log_events(body: EventsIn, request: Request, db: Session = Depends(_optional_db)):
     if not body.events:
         return EventsOut(accepted=0)
-    events = [e.model_dump(mode="json", exclude_none=True) for e in body.events]
+    allowed = _take_quota(client_meta(request)[1], len(body.events))
+    if allowed == 0:
+        return EventsOut(accepted=0)
+    events = [e.model_dump(mode="json", exclude_none=True) for e in body.events[:allowed]]
     n = db.scalar(text("SELECT app.log_events(:a, :p, :v, CAST(:e AS jsonb))"), {
         "a": body.anon_id, "p": body.platform, "v": body.app_version,
         "e": json.dumps(events)})

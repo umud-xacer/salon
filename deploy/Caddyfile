@@ -1,4 +1,13 @@
+# So'rov hajmi: API hamma narsani xotiraga o'qiydi (server 1 GB). Rasm yuklash 15 MB gacha — 20 MB zaxira bilan.
+# Kattaroq so'rov API'ga yetmasdan 413 bilan qaytariladi (2026-12-07 xavfsizlik auditi)
+(body_limit) {
+	request_body {
+		max_size 20MB
+	}
+}
+
 {$API_DOMAIN} {$API_ALIAS:} {
+	import body_limit
 	encode gzip
 	header {
 		X-Robots-Tag "noindex, nofollow"
@@ -23,6 +32,7 @@
 # Veb-panel: API shu domen ostida, shuning uchun CORS kerak emas.
 # Bitta panel ikki domenda: kim qayerda kira olishini API Host bo'yicha hal qiladi (app/core/panels.py)
 (web_panel) {
+	import body_limit
 	encode gzip
 
 	header {
@@ -56,6 +66,7 @@
 # chronix.uz — mijozlar platformasi (market/; /biznes ham shu ilova ichida), API shu domen ostida (/api, CORS kerak emas).
 # Kompyuterdan: sh deploy/publish-market.sh
 {$LANDING_DOMAIN} {$LANDING_ALIAS:} {
+	import body_limit
 	encode gzip
 	header {
 		X-Content-Type-Options nosniff
