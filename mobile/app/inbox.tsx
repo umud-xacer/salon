@@ -28,7 +28,8 @@ const ICONS: Record<Exclude<Group, 'all'>, IconName> = {
   system: 'information-circle-outline',
 };
 
-export default function Inbox() {
+/** staff — xodim kabineti (app/staff/inbox.tsx): aksiyalar guruhi va mijoz ekranlariga o'tish yo'q */
+export default function Inbox({ staff }: { staff?: boolean } = {}) {
   const router = useRouter();
   const { c } = useTheme();
   const styles = useStyles();
@@ -54,11 +55,14 @@ export default function Inbox() {
   }, [load]));
 
   const read = async (n: Notification) => {
-    if (n.type === 'review_request' && n.data?.appointment_id) {
+    // Xodimga faqat "o'qildi" belgisi: baholash, bron oynasi, salon sahifasi — mijoz ekranlari
+    if (staff) {
+      // o'tish yo'q
+    } else if (n.type === 'review_request' && n.data?.appointment_id) {
       router.push({ pathname: '/review', params: { appointmentId: String(n.data.appointment_id) } });
     }
     // Kutish ro'yxati: bo'shagan vaqt — to'g'ridan shu vaqtga bron oynasi (band bo'lib qolsa, boshqa vaqt tanlanadi)
-    if (n.type === 'waitlist_offer' && typeof n.data?.slug === 'string' && n.data?.service_id) {
+    else if (n.type === 'waitlist_offer' && typeof n.data?.slug === 'string' && n.data?.service_id) {
       router.push({ pathname: '/book', params: {
         slug: n.data.slug, serviceId: String(n.data.service_id),
         ...(n.data.member_id && n.data.starts_at
@@ -80,7 +84,7 @@ export default function Inbox() {
     <View style={shared.screen}>
       <View style={{ marginBottom: 6 }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {GROUPS.map((g) => <Chip key={g.id} label={g.label} active={group === g.id} onPress={() => setGroup(g.id)} />)}
+          {GROUPS.filter((g) => !staff || g.id !== 'promo').map((g) => <Chip key={g.id} label={g.label} active={group === g.id} onPress={() => setGroup(g.id)} />)}
         </ScrollView>
       </View>
       <FlatList

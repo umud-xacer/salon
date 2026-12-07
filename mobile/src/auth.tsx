@@ -4,6 +4,7 @@ import { track } from './analytics';
 import { api, clearTokens, getRefreshToken, loadTokens, LoginOut, Me, saveTokens, setSessionLostHandler } from './api';
 import { bioAsked, bioKind } from './biometric';
 import { registerForPush, unregisterPush } from './notifications';
+import { getRole, Role, saveRole } from './role';
 import { afterSplash } from './startup';
 
 import { t } from "./i18n";
@@ -14,9 +15,13 @@ export type Setup = 'profile' | 'biometric' | null;
 type Auth = {
   me: Me | null;
   ready: boolean;
+  /** "Men mijozman" / "Men xodimman" tanlovi. null — tanlov ekrani ochiladi */
+  role: Role | null;
+  chooseRole: (r: Role | null) => Promise<void>;
   setup: Setup;
   setSetup: (s: Setup) => void;
-  signIn: (login: LoginOut) => Promise<void>;
+  /** role berilsa — sessiya shu rol bilan saqlanadi (xodim kirishi 'staff') */
+  signIn: (login: LoginOut, role?: Role) => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -29,15 +34,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [ready, setReady] = useState(false);
   const [setup, setSetup] = useState<Setup>(null);
+  const [role, setRole] = useState<Role | null>(getRole);
+
+  const chooseRole = useCallback(async (r: Role | null) => {
+    await saveRole(r);
+    setRole(r);
+  }, []);
 
   const load = useCallback(async () => {
     const m = await api<Me>('/auth/me');
+    // Yangilanishdan oldingi sessiya (rol saqlanmagan): muassasa a'zosi — xodim kabineti, qolganlar — mijoz
+    if (!getRole()) await chooseRole(m.workspace === 'business' ? 'staff' : 'client');
+    // Rol himoyasi: xodim sessiyasi faqat muassasa a'zosiga (a'zolik o'chirilgan bo'lsa — mijoz rejimi)
+    else if (getRole() === 'staff' && m.workspace !== 'business') await chooseRole('client');
     // Ism kiritilmagan mijoz (yangi yoki oqim yarim qolgan) — avval profil ekrani
-    if (m.workspace === 'client' && !m.user.full_name?.trim()) setSetup('profile');
+    if (getRole() === 'client' && m.workspace === 'client' && !m.user.full_name?.trim()) setSetup('profile');
     setMe(m);
     // Ruxsat oynasi va tarmoq — ochilish animatsiyasidan keyin
     afterSplash(() => { registerForPush().catch((e) => console.warn(t("Push ro'yxatdan o'tmadi"), e)); }, 1500);
-  }, []);
+  }, [chooseRole]);
 
   useEffect(() => {
     setSessionLostHandler(() => setMe(null));
@@ -55,14 +70,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Auth>(() => ({
     me,
     ready,
+    role,
+    chooseRole,
     setup,
     setSetup,
     refresh: async () => setMe(await api<Me>('/auth/me')),
-    signIn: async (login) => {
+    signIn: async (login, as) => {
       await saveTokens(login);
+      if (as) await chooseRole(as);
+      else if (!getRole()) await chooseRole('client');
       track('login_success', { is_new: login.is_new });
       // Bosqich "me" dan oldin qo'yiladi: navigator kirish ekranidan to'g'ri joyga yo'naltiradi
-      if (login.is_new || !login.user.full_name?.trim()) setSetup('profile');
+      // Mijoz profili (ism, jins, parol) faqat mijoz rejimida; xodim hisobini rahbar to'ldiradi
+      if (getRole() !== 'staff' && (login.is_new || !login.user.full_name?.trim())) setSetup('profile');
       else if (!bioAsked() && (await bioKind())) setSetup('biometric');
       await load();
     },
@@ -71,10 +91,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const refresh_token = await getRefreshToken();
       if (refresh_token) await api('/auth/logout', { method: 'POST', body: { refresh_token } }).catch(() => {});
       await clearTokens();
+      await chooseRole(null);              // keyingi ochilishda yana "Men mijozman / Men xodimman"
       setSetup(null);
       setMe(null);
     },
-  }), [me, ready, setup, load]);
+  }), [me, ready, role, chooseRole, setup, load]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

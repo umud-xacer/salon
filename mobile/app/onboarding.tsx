@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { api, ApiError, Category, User } from '../src/api';
+import { api, ApiError, Category, LoginOut, saveTokens, User } from '../src/api';
 import { useAuth } from '../src/auth';
 import { bioAsked, bioKind } from '../src/biometric';
 import { categoryIcon } from '../src/categories';
@@ -24,6 +24,9 @@ export default function Onboarding() {
   const [gender, setGender] = useState<'male' | 'female' | null>(null);
   // Zaxira raqam: asosiy raqam o'chib qolsa salon shunga qo'ng'iroq qiladi (9 raqam, +998 siz)
   const [backup, setBackup] = useState('');
+  // Keyingi safar raqam + parol bilan tez kirish uchun (ixtiyoriy: Telegram/Google bilan kirganlar bo'sh qoldirishi mumkin)
+  const [password, setPassword] = useState('');
+  const passwordOk = !password || (password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password));
   const [categories, setCategories] = useState<Category[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -39,6 +42,7 @@ export default function Onboarding() {
     const birthDate = birth ? parseBirthDate(birth) : null;
     if (name.trim().length < 2) return setError(t("Ismingizni kiriting"));
     if (birth && !birthDate) return setError(t("Tug'ilgan sanani 03.02.1995 ko'rinishida kiriting"));
+    if (!passwordOk) return setError(t("Parol kamida 8 belgi bo'lsin va unda harf hamda raqam bo'lsin"));
     if (backup && !backupPhone.valid(backup)) return setError(t("Zaxira raqamni to'liq kiriting (9 ta raqam yoki + bilan xorijiy raqam)"));
     setBusy(true);
     setError(null);
@@ -47,6 +51,15 @@ export default function Onboarding() {
       // Asosiy raqam hozirgina tasdiqlandi — keyingi tekshiruv 7 kundan keyin (bron oldidan)
       await api<User>('/auth/me/confirm-phone', { method: 'POST', body: { backup_phone: backup ? backupPhone.full(backup) : null } });
       await setInterests(picked);
+      if (password && me?.user.phone) {
+        // Parol o'rnatilgach server eski sessiyalarni yopadi — shu parol bilan yangi tokenlar olinadi
+        const set = await api('/auth/password', { method: 'POST', body: { new_password: password } }).then(() => true, (e) => {
+          // Hisobda parol allaqachon bor (eski hisob) — mavjud parol saqlanadi
+          if (e instanceof ApiError && e.code === 'invalid_credentials') return false;
+          throw e;
+        });
+        if (set) await saveTokens(await api<LoginOut>('/auth/login', { method: 'POST', body: { phone: me.user.phone, password } }));
+      }
       await refresh();
       setSetup(!bioAsked() && (await bioKind()) ? 'biometric' : null);
     } catch (e) {
@@ -83,6 +96,8 @@ export default function Onboarding() {
         <Text style={[ty.small, { marginTop: -6, marginBottom: 12 }]}>
           {t("Asosiy raqamingiz javob bermasa, salon shu raqamga qo'ng'iroq qiladi. Kirish uchun ishlatilmaydi.")} {t("Xorijiy raqam bo'lsa, + bilan yozing: +79161234567")}
         </Text>
+        <Field label={t("Parol (ixtiyoriy)")} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none"
+          maxLength={128} hint={t("Keyingi safar raqam va parol bilan tez kirasiz. Kamida 8 belgi: harf va raqam.")} />
         <View style={{ flexDirection: 'row', marginBottom: 6 }}>
           <Chip label={t("Erkak")} icon="man-outline" active={gender === 'male'} onPress={() => setGender(gender === 'male' ? null : 'male')} />
           <Chip label={t("Ayol")} icon="woman-outline" active={gender === 'female'} onPress={() => setGender(gender === 'female' ? null : 'female')} />

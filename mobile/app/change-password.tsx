@@ -55,7 +55,7 @@ export default function ChangePassword() {
     <ScreenScroll>
       <Card>
         <Text style={[type.small, { marginBottom: 12 }]}>
-          {t("Kamida 8 belgi, harf va raqam bo'lsin. SMS orqali ro'yxatdan o'tgan bo'lsangiz va parol qo'ymagan bo'lsangiz, joriy parolni bo'sh qoldiring.")}
+          {t("Kamida 8 belgi, harf va raqam bo'lsin. Avval parol qo'ymagan bo'lsangiz, joriy parolni bo'sh qoldiring.")}
         </Text>
         <Field label={t("Joriy parol")} value={oldPassword} onChangeText={setOldPassword} secureTextEntry
           autoComplete="current-password" />

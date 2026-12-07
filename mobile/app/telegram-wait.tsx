@@ -103,7 +103,7 @@ export default function TelegramWait() {
         {req && !expired
           ? <Button title={t("Telegram'ni qayta ochish")} onPress={() => open(req.url)} />
           : <Button title={t("Qaytadan boshlash")} onPress={() => { void begin(); }} />}
-        <Button title={t("SMS orqali kirish")} kind="soft" onPress={() => router.back()} />
+        <Button title={t("Boshqa usul bilan kirish")} kind="soft" onPress={() => router.back()} />
       </View>
     </View>
   );

@@ -180,9 +180,15 @@ export default function SearchTab() {
     snap(snaps.current.mid);
   }, [snap]);
   const onLocate = useCallback(async () => {
-    const p = await locate().catch(() => null);
-    if (!p) setHint(t("Joylashuvga ruxsat berilmagan. Telefon sozlamalaridan yoqing"));
-    return p;
+    try {
+      const p = await locate();
+      if (!p) setHint(t("Joylashuvga ruxsat berilmagan. Telefon sozlamalaridan yoqing"));
+      return p;
+    } catch {
+      // Ruxsat bor, lekin joy aniqlanmadi — "ruxsat yo'q" deb adashtirmaslik
+      setHint(t("Joylashuvni aniqlab bo'lmadi. GPS yoqilganini tekshiring"));
+      return null;
+    }
   }, []);
   const onMapError = useCallback(() => {
     if (yandexKey) setYandexKey(null);

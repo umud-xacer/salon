@@ -1,20 +1,29 @@
-// Kirish (Fresha/Figma uslubi): oq fon, logo, telefon raqam, qora "Davom etish". SMS kod ekraniga o'tiladi.
-import { useFocusEffect, useRouter } from 'expo-router';
+// Mijoz kirishi (Fresha/Figma uslubi): ikki tab — "Ro'yxatdan o'tish" (raqam -> SMS/Telegram kod -> profil va parol)
+// va "Kirish" (raqam + parol, yoki bir martalik kod / Telegram / Google). Xodimlar — app/staff-login.tsx.
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { api, ApiError } from '../src/api';
+import { api, ApiError, LoginOut, PasswordLoginOut } from '../src/api';
 import { useAuth } from '../src/auth';
 import { getPendingLink, loadLoginMethods, LoginMethods, setPendingLink, signInWithGoogle } from '../src/socialAuth';
 import { t } from '../src/i18n';
 import { LangSwitch } from '../src/LangSwitch';
-import { Button, ErrorText, formatPhone, phoneReady, Icon, IconButton, makeStyles, Pressy, useTheme, useTopInset, useType } from '../src/ui';
+import {
+  Button, ErrorText, Field, formatPhone, phoneReady, Icon, IconButton, makeStyles, Pressy, Segments, useTheme, useTopInset, useType,
+} from '../src/ui';
+
+type Tab = 'register' | 'login';
 
 export const PRIVACY_URL = 'https://chronix.uz/privacy';
 
 export default function Login() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<Tab>(params.tab === 'login' ? 'login' : 'register');
+  const [password, setPassword] = useState('');
+  const [byCode, setByCode] = useState(false);          // "Kirish" tabida parol o'rniga bir martalik kod
   const insets = useSafeAreaInsets();
   const top = useTopInset(16);
   const { c } = useTheme();
@@ -30,8 +39,9 @@ export default function Login() {
   const [googleId, setGoogleId] = useState<string | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [linking, setLinking] = useState(!!getPendingLink());
-  const { signIn } = useAuth();
+  const { signIn, chooseRole, me } = useAuth();
   const ready = phoneReady(cc, digits);
+  const withPassword = tab === 'login' && !byCode;
 
   useEffect(() => {
     loadLoginMethods().then(({ methods: m, googleClientId }) => { setMethods(m); setGoogleId(googleClientId); });
@@ -62,7 +72,7 @@ export default function Login() {
       router.push({ pathname: '/otp', params: { phone, dev: r.dev_code ?? '', channel: r.channel ?? 'sms' } });
     } catch (e) {
       if (e instanceof ApiError && e.code === 'sms_unavailable' && methods?.telegram) {
-        setError(t("SMS xizmati vaqtincha band. Kodni olish uchun quyidagi «Telegram orqali kirish» tugmasini bosing"));
+        setError(t("Kod yuborish vaqtincha ishlamayapti. Quyidagi «Telegram orqali kirish» tugmasini bosing"));
       } else {
         setError(e instanceof ApiError ? e.message : t("Xatolik yuz berdi"));
       }
@@ -70,6 +80,29 @@ export default function Login() {
       setBusy(false);
     }
   };
+
+  const passwordLogin = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<PasswordLoginOut>('/auth/login', { method: 'POST', body: { phone: `+${cc}${digits}`, password } });
+      if (!('access_token' in r)) throw new ApiError(403, 'panel', t("Bu hisob uchun veb-paneldan foydalaning"));
+      await signIn(r as LoginOut, 'client');
+    } catch (e) {
+      setError(e instanceof ApiError && e.code !== 'invalid_credentials' ? e.message : t("Telefon raqam yoki parol noto'g'ri"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const switchTab = (x: Tab) => {
+    setTab(x);
+    setByCode(false);
+    setError(null);
+  };
+
+  // Rolni o'zgartirish: mehmon mijoz "Men xodimman" ekraniga qaytadi (Navigator tanlov ekranini ochadi)
+  const changeRole = () => { void chooseRole(null); };
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -86,10 +119,19 @@ export default function Login() {
           <View style={s.logo}>
             <Image source={require('../assets/brand/ring.png')} style={{ width: 52, height: 52 }} resizeMode="contain" />
           </View>
-          <Text style={ty.display}>{t("Chronix'ga xush kelibsiz")}</Text>
+          <Text style={ty.display}>{tab === 'register' ? t("Ro'yxatdan o'tish") : t("Hisobingizga kiring")}</Text>
           <Text style={[ty.body, { color: c.muted }]}>
-            {t("Salon, sartaroshxona, klinika va SPA'ga bir necha soniyada yoziling.")}
+            {tab === 'register'
+              ? t("Salon, sartaroshxona, klinika va SPA'ga bir necha soniyada yoziling.")
+              : t("Avval ro'yxatdan o'tgan bo'lsangiz, raqam va parolingiz bilan kiring.")}
           </Text>
+        </View>
+
+        <View style={{ marginBottom: 18 }}>
+          <Segments value={tab} onChange={switchTab} options={[
+            { id: 'register', label: t("Ro'yxatdan o'tish") },
+            { id: 'login', label: t("Kirish") },
+          ]} />
         </View>
 
         <View style={{ gap: 14 }}>
@@ -106,7 +148,7 @@ export default function Login() {
             </View>
           )}
           {!methods && <ActivityIndicator color={c.muted} style={{ paddingVertical: 24 }} />}
-          {methods?.sms && (
+          {(methods?.sms || (methods && withPassword)) && (
             <>
               <Text style={ty.h3}>{t("Telefon raqamingiz")}</Text>
               <View style={[s.phone, (focus || ready) && { borderColor: c.text }]}>
@@ -119,12 +161,17 @@ export default function Login() {
                   onChangeText={(x) => setDigits(x.replace(/\D/g, '').slice(0, uz ? 9 : 13))}
                   keyboardType="phone-pad" placeholder={uz ? '90 123 45 67' : '916 123 45 67'} placeholderTextColor={c.muted}
                   onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} accessibilityLabel={t("Telefon raqam")}
-                  onSubmitEditing={() => ready && request()} style={s.phoneInput} maxLength={12} />
+                  onSubmitEditing={() => ready && !withPassword && request()} style={s.phoneInput} maxLength={12} />
               </View>
-              <Text style={ty.small}>{t("Raqamingizga 6 xonali kod yuboramiz")}</Text>
+              {withPassword ? (
+                <View style={{ marginTop: 4 }}>
+                  <Field label={t("Parol")} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none"
+                    onSubmitEditing={() => ready && password && passwordLogin()} />
+                </View>
+              ) : <Text style={ty.small}>{t("Raqamingizga 6 xonali kod yuboramiz")}</Text>}
             </>
           )}
-          {methods && !methods.sms && (
+          {methods && !methods.sms && !withPassword && (
             <Text style={[ty.body, { color: c.muted }]}>
               {linking
                 ? t("Raqamingizni Telegram orqali tasdiqlang — Google hisobingiz unga bog'lanadi.")
@@ -132,12 +179,24 @@ export default function Login() {
             </Text>
           )}
           <ErrorText text={error} />
-          {methods?.sms && <Button title={t("Davom etish")} onPress={request} busy={busy} disabled={!ready} />}
-          {methods && (
-            <Pressable onPress={() => router.push('/password')} hitSlop={6} style={{ alignItems: 'center', paddingVertical: 6 }}
-              accessibilityRole="button">
-              <Text style={[ty.link, { fontSize: 15 }]}>{t("Parol bilan kirish")}</Text>
-            </Pressable>
+          {withPassword && methods && (
+            <Button title={t("Kirish")} onPress={passwordLogin} busy={busy} disabled={!ready || !password} />
+          )}
+          {!withPassword && methods?.sms && <Button title={t("Davom etish")} onPress={request} busy={busy} disabled={!ready} />}
+          {tab === 'login' && methods && (
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}>
+              {withPassword
+                ? <Pressable onPress={() => router.push({ pathname: '/password', params: { mode: 'forgot', phone: ready ? `+${cc}${digits}` : '' } })}
+                    hitSlop={6} accessibilityRole="button">
+                    <Text style={[ty.link, { fontSize: 15 }]}>{t("Parolni unutdingizmi?")}</Text>
+                  </Pressable>
+                : <View />}
+              {(methods.sms || !withPassword) && (
+                <Pressable onPress={() => { setByCode(!byCode); setError(null); }} hitSlop={6} accessibilityRole="button">
+                  <Text style={[ty.link, { fontSize: 15 }]}>{withPassword ? t("Kod bilan kirish") : t("Parol bilan kirish")}</Text>
+                </Pressable>
+              )}
+            </View>
           )}
 
           {methods && (methods.telegram || (methods.google && !linking)) && (
@@ -159,6 +218,12 @@ export default function Login() {
             </Pressy>
           )}
         </View>
+
+        {!me && (
+          <Pressable onPress={changeRole} hitSlop={6} style={{ alignItems: 'center', marginTop: 22 }} accessibilityRole="button">
+            <Text style={[ty.small, { color: c.text, fontWeight: '700' }]}>{t("Men xodimman — rolni o'zgartirish")}</Text>
+          </Pressable>
+        )}
 
         <Text style={[ty.small, { textAlign: 'center', marginTop: 'auto', paddingTop: 24 }]}>
           {t("Davom etib, Foydalanish shartlari va")}{' '}

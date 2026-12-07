@@ -6,6 +6,7 @@ import { api } from './api';
 import { t } from './i18n';
 import { distanceM, setLastLocation } from './lastLocation';
 import * as SecureStore from './secure';
+import { getRole, onRole } from './role';
 import { afterSplash } from './startup';
 
 // Oxirgi joylashuv telefonda saqlanadi: keyingi ochilishda bosh sahifa darhol shu hudud bo'yicha yuklanadi
@@ -62,11 +63,18 @@ export async function locate(): Promise<Point | null> {
   if (status !== 'granted') return null;
   // Avval oxirgi ma'lum nuqta (bir zumda), keyin aniq joy — Balanced: GPS'ni uzoq kutmaydi
   const last = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000 }).catch(() => null);
-  if (last) moveTo({ latitude: last.coords.latitude, longitude: last.coords.longitude });
-  const { coords: c } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-  const p = { latitude: c.latitude, longitude: c.longitude };
-  moveTo(p);
-  return p;
+  const lastP = last ? { latitude: last.coords.latitude, longitude: last.coords.longitude } : null;
+  if (lastP) moveTo(lastP);
+  try {
+    const { coords: c } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    const p = { latitude: c.latitude, longitude: c.longitude };
+    moveTo(p);
+    return p;
+  } catch (e) {
+    // Aniq joy kelmadi (GPS o'chiq, signal yo'q): oxirgi ma'lum nuqta bo'lsa — shu, bo'lmasa xato (ruxsat emas!)
+    if (lastP) return lastP;
+    throw e;
+  }
 }
 
 /** Ruxsat ALLAQACHON berilgan bo'lsa joylashuvni jimgina yangilaydi (so'rov oynasi chiqmaydi). Aks holda null */
@@ -93,7 +101,16 @@ export function useMyLocation() {
       Location.getForegroundPermissionsAsync()
         .then(({ status }) => {
           if (status === 'granted') locate().catch(() => {});
-          else afterSplash(() => { locate().catch(() => {}); }, 300);
+          else if (getRole() === 'client') afterSplash(() => { locate().catch(() => {}); }, 300);
+          else {
+            // Rol hali tanlanmagan (birinchi ochilish): ruxsat oynasi "Men mijozman / Men xodimman" ustida chiqmasin —
+            // mijoz tanlangandan keyin so'raladi, xodimdan esa umuman so'ralmaydi
+            const off = onRole((r) => {
+              if (r !== 'client') return;
+              off();
+              setTimeout(() => { locate().catch(() => {}); }, 600);
+            });
+          }
         })
         .catch(() => {});              // joylashuv yo'q bo'lsa saqlangan joy yoki Toshkent markazidan qidiriladi
     }

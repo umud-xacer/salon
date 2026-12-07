@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -11,8 +12,10 @@ type Mode = 'login' | 'forgot' | 'reset';
 export default function Password() {
   const { signIn } = useAuth();
   const shared = useShared();
-  const [mode, setMode] = useState<Mode>('login');
-  const [phone, setPhone] = useState('+998');
+  // "Parolni unutdingizmi?" (kirish ekranidan) — darhol tiklash bosqichi, raqam oldindan to'ldirilgan
+  const params = useLocalSearchParams<{ mode?: string; phone?: string }>();
+  const [mode, setMode] = useState<Mode>(params.mode === 'forgot' ? 'forgot' : 'login');
+  const [phone, setPhone] = useState(params.phone || '+998');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,7 +36,7 @@ export default function Password() {
   };
 
   const login = () => run(async () => {
-    await signIn(await api<LoginOut>('/auth/login', { method: 'POST', body: { phone, password } }));
+    await signIn(await api<LoginOut>('/auth/login', { method: 'POST', body: { phone, password } }), 'client');
   });
 
   const forgot = () => run(async () => {
@@ -41,7 +44,7 @@ export default function Password() {
     if (r.dev_code) setCode(r.dev_code);
     setPassword('');
     setMode('reset');
-    setInfo(t("Raqam ro'yxatda bo'lsa, SMS kod yuborildi"));
+    setInfo(t("Raqam ro'yxatda bo'lsa, tasdiqlash kodi Telegram orqali yuborildi"));
   });
 
   const reset = () => run(async () => {
@@ -54,7 +57,7 @@ export default function Password() {
   return (
     <ScreenScroll>
       <Field label={t("Telefon raqam")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-      {mode === 'reset' && <Field label={t("SMS kod")} value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} />}
+      {mode === 'reset' && <Field label={t("Tasdiqlash kodi")} value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} />}
       {mode !== 'forgot' && (
         <Field label={mode === 'reset' ? t("Yangi parol") : t("Parol")} value={password} onChangeText={setPassword} secureTextEntry />
       )}

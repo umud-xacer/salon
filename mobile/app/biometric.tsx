@@ -73,7 +73,7 @@ export default function Biometric() {
           <Text style={[ty.body, { color: c.muted, textAlign: 'center', lineHeight: 22 }]}>
             {done
               ? t("Endi ilovani bir qarashda ochasiz. Sozlamalardan istalgan vaqt o'chirish mumkin.")
-              : t("Har safar SMS kutmasdan, {a} bilan bir zumda kiring.", { a: name })}
+              : t("Har safar kod yoki parol kiritmasdan, {a} bilan bir zumda kiring.", { a: name })}
           </Text>
         </View>
         <View style={{ gap: 10, alignSelf: 'stretch' }}>

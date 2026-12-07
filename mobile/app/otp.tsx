@@ -90,7 +90,7 @@ export default function Otp() {
         </Text>
       </View>
 
-      <Pressable onPress={() => input.current?.focus()} style={s.boxes} accessibilityLabel={t("SMS kod")}>
+      <Pressable onPress={() => input.current?.focus()} style={s.boxes} accessibilityLabel={t("Tasdiqlash kodi")}>
         {Array.from({ length: 6 }, (_, i) => {
           const active = i === code.length && !busy;
           return (
@@ -101,7 +101,7 @@ export default function Otp() {
         })}
       </Pressable>
       <TextInput ref={input} value={code} onChangeText={onChange} keyboardType="number-pad" maxLength={6} autoFocus
-        textContentType="oneTimeCode" autoComplete="sms-otp" style={s.hidden} accessibilityLabel={t("SMS kod")} />
+        textContentType="oneTimeCode" autoComplete="sms-otp" style={s.hidden} accessibilityLabel={t("Tasdiqlash kodi")} />
 
       <View style={{ marginTop: 18, alignItems: 'center' }}>
         <ErrorText text={error} />

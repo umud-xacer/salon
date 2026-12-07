@@ -114,7 +114,20 @@ export type User = {
   phone_confirmed_at?: string | null;     // oxirgi marta "raqamim hamon shu" deb tasdiqlagan
 };
 export type LoginOut = Tokens & { user: User; is_new: boolean };
-export type Me = { user: User; workspace: 'client' | 'business' | 'superadmin' };
+export type Membership = {
+  member_id: number;
+  business_id: number;
+  business_name: string;
+  business_kind?: string;
+  branch_name?: string | null;
+  role: 'owner' | 'manager' | 'receptionist' | 'staff';   // owner — direktor (backend member_role)
+  panel?: 'staff' | 'admin';
+  title?: string | null;
+  permissions?: string[];
+};
+export type Me = { user: User; workspace: 'client' | 'business' | 'superadmin'; memberships?: Membership[] };
+/** Parol bilan kirish javobi: Super Admin uchun ikkinchi bosqich (mobil ilovada qo'llanmaydi) */
+export type PasswordLoginOut = LoginOut | { challenge: string };
 
 export type BusinessCard = {
   id: number;
@@ -218,6 +231,18 @@ export type Appointment = {
   can_review?: boolean;
   confirm_by?: string | null;          // salon shu vaqtgacha tasdiqlamasa — avtomatik bekor
   cancel_reason?: string | null;
+};
+
+/** Muassasa jadvalidagi bron (xodim kabineti): mijoz ma'lumoti faqat huquqi borlarga keladi */
+export type StaffAppointment = Appointment & {
+  client_name?: string | null;
+  client_phone?: string | null;
+  client_note?: string | null;
+  client_alert?: string | null;
+  client_allergies?: string | null;
+  client_medical?: string[];
+  arrived_at?: string | null;
+  resource_name?: string | null;
 };
 
 export type PublicReview = {

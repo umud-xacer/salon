@@ -86,6 +86,10 @@ async function handleAction(router: ReturnType<typeof useRouter>, r: Notificatio
 
 const AUTH_SCREENS = ['login', 'otp', 'password', 'telegram-wait'];
 const SETUP_SCREENS = { profile: 'onboarding', biometric: 'biometric' } as const;
+// Rol tanlanmagan bo'lsa ochiq ekranlar ("Men mijozman / Men xodimman" va xodim kirishi)
+const ROLE_FREE = ['welcome', 'staff-login'];
+// Xodim sessiyasida ochiladigan ekranlar — qolgani (mijoz ekranlari) xodim kabinetiga qaytaradi
+const STAFF_SCREENS = ['staff', 'settings', 'biometric', 'alarm'];
 
 /** Face ID yoqilgan bo'lsa: ilova ochilganda (va fondan qaytganda) shaxs tasdiqlanadi */
 function LockScreen({ onUnlock }: { onUnlock: () => void }) {
@@ -111,7 +115,7 @@ function LockScreen({ onUnlock }: { onUnlock: () => void }) {
 }
 
 function Navigator() {
-  const { me, ready, setup } = useAuth();
+  const { me, ready, setup, role } = useAuth();
   const { c, dark } = useTheme();
   const router = useRouter();
   const segments = useSegments();
@@ -159,6 +163,27 @@ function Navigator() {
     }
   }, [me, ready, setup, segments, nav, router]);
 
+  // Rol himoyasi (Role Guard): mijoz va xodim ekranlari aralashmaydi.
+  //  - rol tanlanmagan: faqat tanlov ekrani / xodim kirishi
+  //  - xodim: sessiya bo'lmasa — xodim kirishi; bo'lsa — faqat xodim kabineti (+ sozlamalar, budilnik)
+  //  - mijoz: xodim kabineti yopiq; kirmagan mijoz ilovani erkin ko'radi ("lazy auth")
+  useEffect(() => {
+    if (!ready || !nav?.key || setup) return;                 // kirishdan keyingi sozlash bosqichini yuqoridagi effekt boshqaradi
+    const here = (segments[0] as string | undefined) ?? '';
+    if (here === 'alarm') return;
+    if (!role) {
+      if (!ROLE_FREE.includes(here)) router.replace('/welcome');
+    } else if (role === 'staff') {
+      if (!me) {
+        if (!ROLE_FREE.includes(here)) router.replace('/staff-login');
+      } else if (!STAFF_SCREENS.includes(here)) {
+        router.replace('/staff');
+      }
+    } else if (here === 'staff') {
+      router.replace('/');
+    }
+  }, [ready, nav?.key, setup, role, me, segments, router]);
+
   // Fondan qaytganda qayta qulflash (Face ID yoqilgan bo'lsa)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
@@ -205,7 +230,7 @@ function Navigator() {
       }
     };
     const sync = () => {
-      if (me.workspace !== 'client' || AppState.currentState !== 'active') return;
+      if (role !== 'client' || AppState.currentState !== 'active') return;
       api<Appointment[]>('/appointments/mine').then(syncBookingAlarms).catch(() => {});
     };
     // Ruxsat oynasi va tarmoq so'rovlari animatsiya tugagach (ochilish qotmasin)
@@ -227,7 +252,7 @@ function Navigator() {
       clearInterval(timer);
       sub.remove();
     };
-  }, [me, router]);
+  }, [me, role, router]);
 
   if (!ready) {
     return (
@@ -248,6 +273,9 @@ function Navigator() {
       animation: 'slide_from_right',
     }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="welcome" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
+      <Stack.Screen name="staff-login" options={{ headerShown: false }} />
+      <Stack.Screen name="staff" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="login" options={{ headerShown: false }} />
       <Stack.Screen name="otp" options={{ headerShown: false }} />
       <Stack.Screen name="telegram-wait" options={{ headerShown: false }} />

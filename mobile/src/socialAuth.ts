@@ -21,14 +21,14 @@ export async function loadLoginMethods(): Promise<{ methods: LoginMethods; googl
     const googleClientId = info.google_web_client_id ?? null;
     return {
       methods: {
-        sms: info.login_methods?.sms !== false,
+        sms: info.login_methods?.sms === true,
         telegram: !!info.login_methods?.telegram,
         google: !!info.login_methods?.google && !!googleClientId && googleAvailable(),
       },
       googleClientId,
     };
   } catch {
-    return { methods: { sms: true, telegram: false, google: false }, googleClientId: null };
+    return { methods: { sms: false, telegram: true, google: false }, googleClientId: null };
   }
 }
 
