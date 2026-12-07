@@ -1,7 +1,7 @@
 // "Mijoz bilan bog'laning!" — mijoz bronni tasdiqlamasa, vaqtiga 20 daqiqa qolganda server yuboradi.
 // Panel har 20 soniyada tekshiradi, yangisi bo'lsa ovoz bilan oyna chiqaradi: qo'ng'iroq, bronni bekor qilish, yopish.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing, Phone, X } from "lucide-react";
+import { BellRing, ChevronDown, Phone, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { api, ApiError, json } from "../api/client";
@@ -61,17 +61,63 @@ export function AttendanceAlerts() {
   }, [alerts.data]);
 
   const list = alerts.data ?? [];
+  const wide = useWide();
+  const [open, setOpen] = useState(false);
+  // Yangi ogohlantirish kelsa: kompyuterda bitta bo'lsa o'zi ochiq turadi; telefonda faqat ixcham tugma
+  // (asosiy ekran, kalendar va menyu yopilib qolmasin) — bosilganda ro'yxat ochiladi
+  useEffect(() => { if (list.length === 0) setOpen(false); }, [list.length]);
   if (list.length === 0) return null;
+
+  const single = wide && list.length === 1;
+  const pill = (
+    <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+      className="ml-auto flex items-center gap-2 rounded-full border-2 border-danger bg-white py-2 pr-2 pl-3 text-sm font-semibold text-danger shadow-xl">
+      <BellRing size={18} className="shrink-0 animate-pulse" aria-hidden />
+      <span className="truncate">{list[0].title}</span>
+      <span className="grid h-6 min-w-6 place-items-center rounded-full bg-danger px-1.5 text-xs text-white tabular-nums">{list.length}</span>
+    </button>
+  );
+
   return (
-    <div className="fixed right-3 bottom-3 z-[1100] flex w-[min(24rem,calc(100vw-1.5rem))] flex-col gap-2" role="region"
-      aria-label={t("Ogohlantirishlar")} aria-live="assertive">
-      {list.slice(0, 3).map((a) => <AlertCard key={a.id} alert={a} />)}
-      {list.length > 3 && <p className="rounded-lg bg-white px-3 py-1.5 text-center text-xs shadow">{t("yana {a} ta", { a: list.length - 3 })}</p>}
+    <div className="attn-alerts fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[1100] flex w-[min(24rem,calc(100vw-1.5rem))] flex-col items-stretch gap-2"
+      role="region" aria-label={t("Ogohlantirishlar")} aria-live="assertive">
+      {single ? <AlertCard alert={list[0]} /> : (
+        <>
+          {open && (
+            <div className="flex max-h-[min(70dvh,36rem)] flex-col overflow-hidden rounded-2xl border border-line bg-page shadow-2xl">
+              <div className="flex items-center justify-between gap-2 border-b border-line bg-white px-3 py-2">
+                <p className="text-sm font-semibold">{t("{a} ta ogohlantirish", { a: list.length })}</p>
+                <button type="button" onClick={() => setOpen(false)} aria-label={t("Ogohlantirishlarni yig'ish")}
+                  className="-m-1 rounded-lg p-1.5 text-muted hover:bg-page hover:text-ink">
+                  <ChevronDown size={18} aria-hidden />
+                </button>
+              </div>
+              <div className="flex flex-col gap-2 overflow-y-auto overscroll-contain p-2">
+                {list.map((a) => <AlertCard key={a.id} alert={a} compact={!wide} />)}
+              </div>
+            </div>
+          )}
+          {pill}
+        </>
+      )}
     </div>
   );
 }
 
-function AlertCard({ alert: a }: { alert: Alert }) {
+/** Keng ekran (planshet/kompyuter) — 768px dan katta */
+function useWide() {
+  const q = "(min-width: 768px)";
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setWide(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return wide;
+}
+
+function AlertCard({ alert: a, compact = false }: { alert: Alert; compact?: boolean }) {
   const v = useVocab();
   const queryClient = useQueryClient();
   const [phone, setPhone] = useState<string | null>(null);
@@ -102,7 +148,7 @@ function AlertCard({ alert: a }: { alert: Alert }) {
 
   return (
     <div role="alertdialog" aria-labelledby={`alert-${a.id}`}
-      className="rounded-xl border-2 border-danger bg-white p-3 text-sm shadow-xl">
+      className={`rounded-xl border-2 border-danger bg-white text-sm ${compact ? "p-2.5 shadow" : "p-3 shadow-xl"}`}>
       <div className="flex items-start gap-2">
         <BellRing size={20} className="mt-0.5 shrink-0 animate-pulse text-danger" aria-hidden />
         <div className="min-w-0 flex-1">
@@ -114,12 +160,12 @@ function AlertCard({ alert: a }: { alert: Alert }) {
             </p>
           )}
         </div>
-        <button type="button" aria-label={t("Yopish")} onClick={() => close.mutate()} className="text-muted hover:text-ink">
+        <button type="button" aria-label={t("Yopish")} onClick={() => close.mutate()} className="-m-1.5 rounded-lg p-1.5 text-muted hover:text-ink">
           <X size={18} />
         </button>
       </div>
       {phone && (
-        <p className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-page px-3 py-2">
+        <p className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-page px-3 py-2">
           <span className="font-mono tabular-nums select-all">{phone}</span>
           <a href={`tel:${phone}`} className="inline-flex items-center gap-1 rounded-lg bg-success px-3 py-1.5 font-medium text-white">
             <Phone size={15} aria-hidden />{" "}{t("Qo'ng'iroq qilish")}
@@ -127,9 +173,9 @@ function AlertCard({ alert: a }: { alert: Alert }) {
         </p>
       )}
       {error && <p className="mt-2 text-xs text-danger">{error}</p>}
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className={compact ? "mt-2 grid grid-cols-2 gap-2 [&>button]:min-h-10 [&>button]:px-2 [&>button]:text-[13px]" : "mt-2 flex flex-wrap gap-2"}>
         {!phone && (
-          <Button className="flex items-center gap-1" onClick={() => void showPhone()} disabled={!appointmentId}>
+          <Button className={`flex items-center justify-center gap-1 ${compact ? "col-span-2" : ""}`} onClick={() => void showPhone()} disabled={!appointmentId}>
             <Phone size={15} aria-hidden />{" "}{t("Qo'ng'iroq qilish")}
           </Button>
         )}
@@ -138,7 +184,7 @@ function AlertCard({ alert: a }: { alert: Alert }) {
         </Button>
         <Button variant="secondary" disabled={close.isPending} onClick={() => close.mutate()}>{t("Yopish")}</Button>
       </div>
-      <p className="mt-1.5 text-xs text-muted">
+      <p className={`mt-1.5 text-xs text-muted ${compact ? "hidden" : ""}`}>
         {t("Bekor qilinsa, vaqt boshqa {a} uchun darhol ochiladi. {b} kelmasa — kalendarda \"Kelmadi\" deb belgilang.", { a: v.clients.toLowerCase(), b: v.clientOne })}
       </p>
     </div>

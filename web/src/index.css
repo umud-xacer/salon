@@ -37,3 +37,8 @@ body {
   color: var(--color-ink);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+
+/* Telefonda yon menyu ochilganda bron ogohlantirishlari menyu ustida turmaydi (AppShell html.menu-open qo'yadi) */
+@media (max-width: 767px) {
+  html.menu-open .attn-alerts { display: none; }
+}

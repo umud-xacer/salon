@@ -42,6 +42,12 @@ export function AppShell({ nav, title, header, mobileTitle, children }: {
     track("screen", { path: normalizePath(pathname) });
   }, [pathname]);
 
+  // Telefonda menyu ochiq paytda bron ogohlantirishlari (AttendanceAlerts) uning ustida turmasin — index.css
+  useEffect(() => {
+    document.documentElement.classList.toggle("menu-open", open);
+    return () => document.documentElement.classList.remove("menu-open");
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);

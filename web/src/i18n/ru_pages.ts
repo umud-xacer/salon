@@ -1620,4 +1620,7 @@ export const RU_PAGES: Record<string, string> = {
   "SMS xizmati hali ulanmagan. Belgilab qo'yishingiz mumkin — SMS yoqilgach o'zi ishlay boshlaydi.": "SMS-сервис ещё не подключён. Можно отметить заранее — заработает автоматически после включения SMS.",
   // Hisobot: xodimlar ijrochi bo'yicha
   "Summa — xodim o'zi bajargan xizmatlar bo'yicha (chegirmadan keyin). \"Muassasa hisobiga\" xizmatlar hech kimga yozilmaydi.": "Сумма — по услугам, которые сотрудник выполнил сам (после скидки). Услуги «за счёт заведения» никому не начисляются.",
+  // Bron ogohlantirishlari: ixcham tugma (2026-12-07)
+  "{a} ta ogohlantirish": "Уведомлений: {a}",
+  "Ogohlantirishlarni yig'ish": "Свернуть уведомления",
 };
