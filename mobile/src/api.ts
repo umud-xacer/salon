@@ -124,6 +124,7 @@ export type Membership = {
   panel?: 'staff' | 'admin';
   title?: string | null;
   permissions?: string[];
+  modules?: string[];
 };
 export type Me = { user: User; workspace: 'client' | 'business' | 'superadmin'; memberships?: Membership[] };
 /** Parol bilan kirish javobi: Super Admin uchun ikkinchi bosqich (mobil ilovada qo'llanmaydi) */
