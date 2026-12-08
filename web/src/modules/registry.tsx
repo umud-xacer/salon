@@ -22,6 +22,7 @@ import {
   Star,
   Stethoscope,
   Store,
+  Tags,
   Users,
   Wallet,
   WalletCards,
@@ -49,6 +50,7 @@ import { ReportsPage } from "./reports/ReportsPage";
 import { MyReviewsPage, ReviewsPage } from "./reviews/ReviewsPage";
 import { MyBookingsPage, MySchedulePage, MyServicesPage } from "./schedule/StaffPages";
 import { MyClientsPage } from "./schedule/StaffSelfService";
+import { PriceGridPage } from "./services/PriceGridPage";
 import { ServicesPage } from "./services/ServicesPage";
 import { StaffPage } from "./staff/StaffPage";
 import { WorkSchedulePage } from "./staff/WorkSchedulePage";
@@ -112,6 +114,11 @@ export const SECTIONS: Section[] = [
   {
     path: "services", uz: "xizmatlar", uzByKind: { clinic: "tibbiy-xizmatlar" }, label: "Xizmatlar", term: "services", icon: Scissors, iconByKind: { clinic: Stethoscope, pharmacy: ClipboardList }, panel: "admin",
     anyPermission: ["services.manage"], page: ServicesPage,
+  },
+  {
+    // Narxlar setkasi — faqat o'qish: qabulxona ham ko'radi (Xizmatlar sahifasi unga yopiq), usta esa "Xizmatlarim"da
+    path: "price-grid", uz: "narxlar", label: "Narxlar setkasi", icon: Tags, panel: "admin", module: "booking",
+    anyPermission: ["appointments.view_all"], page: PriceGridPage,
   },
   {
     path: "promotions", uz: "aksiyalar", label: "Aksiyalar", icon: Percent, panel: "admin", module: "booking",

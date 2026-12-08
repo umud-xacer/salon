@@ -86,3 +86,30 @@ class MyClientOut(BaseModel):
     visits: int                      # yakunlangan tashriflar
     last_visit: dt.datetime | None
     next_visit: dt.datetime | None
+
+
+class PriceGridService(BaseModel):
+    """Narxlar setkasi: xizmat (umumiy narx va vaqt)."""
+    id: int
+    name: str
+    name_ru: str | None
+    category: str | None
+    category_ru: str | None
+    duration_min: int
+    price: int
+
+
+class PriceGridCell(BaseModel):
+    """Ustaga xos narx/vaqt (ustaga biriktirilgan xizmat). custom_* — direktor ustaga alohida qo'ygan qiymat."""
+    member_id: int
+    service_id: int
+    price: int
+    duration_min: int
+    custom_price: bool
+    custom_duration: bool
+
+
+class PriceGridOut(BaseModel):
+    services: list[PriceGridService]
+    staff: list[CalendarStaff]
+    cells: list[PriceGridCell]

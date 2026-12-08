@@ -13,6 +13,7 @@ from app.api.v1.blocks import BLOCK_SELECT
 from app.schemas.blocks import CalendarBlock
 from app.schemas.appointments import AppointmentOut
 from app.schemas.reception import (AnySlot, CalendarOut, CalendarResource, CalendarStaff, MyClientOut, OptionService, OptionStaff,
+                                   PriceGridCell, PriceGridOut, PriceGridService,
                                    ReceptionBooking, ReceptionOptions)
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["reception"])
@@ -144,3 +145,30 @@ def my_clients(business_id: int = Depends(_own_view), db: Session = Depends(get_
     """O'z bronlaridagi mijozlar: ism, telefon, tashriflar soni, oxirgi va keyingi tashrif."""
     rows = db.execute(text("SELECT * FROM app.my_clients(:b)"), {"b": business_id}).mappings()
     return [MyClientOut(**r) for r in rows]
+
+
+@router.get("/price-grid", response_model=PriceGridOut)
+def price_grid(business_id: int = Depends(_view_all), db: Session = Depends(get_db)):
+    """Narxlar setkasi (faqat o'qish): xizmatlar x ustalar. Qabulxona, administrator va direktor uchun —
+    bron qabul qilayotganda har bir usta narxini ko'rib turadi. Tahrirlash Xizmatlar/Xodimlar bo'limida qoladi."""
+    services = db.execute(text("""
+        SELECT s.id, s.name, s.name_ru, c.name AS category, c.name_ru AS category_ru, s.duration_min, s.price
+          FROM services s LEFT JOIN service_categories c ON c.id = s.category_id
+         WHERE s.business_id = :b AND s.is_active
+         ORDER BY c.sort_order NULLS LAST, c.id NULLS LAST, s.name"""), {"b": business_id}).mappings().all()
+    staff = db.execute(text("""
+        SELECT m.id, u.full_name, m.title
+          FROM business_members m JOIN users u ON u.id = m.user_id
+         WHERE m.business_id = :b AND m.is_active AND m.is_bookable
+         ORDER BY u.full_name"""), {"b": business_id}).mappings().all()
+    cells = db.execute(text("""
+        SELECT ms.member_id, ms.service_id,
+               coalesce(ms.custom_price, s.price) AS price, coalesce(ms.custom_duration, s.duration_min) AS duration_min,
+               ms.custom_price IS NOT NULL AS custom_price, ms.custom_duration IS NOT NULL AS custom_duration
+          FROM member_services ms
+          JOIN services s ON s.id = ms.service_id AND s.is_active
+          JOIN business_members m ON m.id = ms.member_id AND m.is_active AND m.is_bookable
+         WHERE ms.business_id = :b"""), {"b": business_id}).mappings().all()
+    return PriceGridOut(services=[PriceGridService(**r) for r in services],
+                        staff=[CalendarStaff(**r) for r in staff],
+                        cells=[PriceGridCell(**r) for r in cells])
