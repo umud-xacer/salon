@@ -26,6 +26,8 @@ export function AppointmentDialog({ membership, appointment: a, masterName, onCl
   const queryClient = useQueryClient();
   const [confirmCancel, setConfirmCancel] = useState(false);
   const canManage = membership.permissions.includes("appointments.manage");
+  // Mutaxassis o'ziga yozilgan bronni tasdiqlaydi (sql/072); jadvalda unga faqat o'z bronlari ko'rinadi
+  const canConfirm = canManage || (membership.permissions.includes("appointments.manage_own") && a.member_id === membership.member_id);
   const resources = useQuery({ queryKey: ["resources", b], queryFn: () => api<Resource[]>(`/businesses/${b}/resources`) });
   const moveResource = useMutation({
     mutationFn: (rid: number) => api<Appointment>(`/businesses/${b}/appointments/${a.id}/resource`, json("PUT", { resource_id: rid })),
@@ -148,9 +150,9 @@ export function AppointmentDialog({ membership, appointment: a, masterName, onCl
                     onConfirm={(reason) => cancel.mutate(reason)} />
       )}
 
-      {!confirmCancel && (canManage || canArrive) && (OPEN.includes(a.status) || a.status === "in_progress") && (
+      {!confirmCancel && (canManage || canArrive || canConfirm) && (OPEN.includes(a.status) || a.status === "in_progress") && (
         <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
-          {canManage && a.status === "pending" && !a.arrived_at && (
+          {canConfirm && a.status === "pending" && !a.arrived_at && (
             <Button disabled={busy} onClick={() => setStatus.mutate("confirmed")}>
               {t("Tasdiqlash")}
             </Button>

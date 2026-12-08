@@ -11,6 +11,9 @@ import httpx
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
 ALARM_TYPES = {"appointment_reminder", "attendance_alert"}
 ALARM_TTL_SECONDS = 1800
+# Mijozga "Bron tasdiqlandi. Borasizmi?" — bildirishnomada "Boraman / Bormayman" tugmalari (ilovadagi kategoriya)
+ACTION_TYPES = {"booking_confirmed"}
+BOOKING_CATEGORY = "booking_alarm"
 
 
 def build_messages(device: dict, row) -> list[dict]:
@@ -25,6 +28,8 @@ def build_messages(device: dict, row) -> list[dict]:
         "channelId": "alarm" if alarm else "default",
         "sound": "alarm.wav" if alarm else "default",
     }
+    if row["type"] in ACTION_TYPES:
+        visible["categoryId"] = BOOKING_CATEGORY
     if not alarm:
         return [visible]
     visible.update(interruptionLevel="time-sensitive", ttl=ALARM_TTL_SECONDS)

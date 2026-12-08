@@ -323,8 +323,9 @@ def test_status_changes_by_role(client, biz, setup):
     path = url(biz, f"appointments/{a['id']}/status")
     staff = auth_header(m["tokens"])
 
-    assert client.patch(path, headers=staff, json={"status": "confirmed"}).status_code == 403     # tasdiqlash — salon ishi
     assert client.patch(path, headers=staff, json={"status": "cancelled"}).status_code == 422     # bu yo'l bilan emas
+    # TZ 2026-12-08 (sql/072): mutaxassis o'z bronini tasdiqlaydi; qayta "tasdiqlash" yoki orqaga qaytarish yo'q
+    assert client.patch(path, headers=staff, json={"status": "confirmed"}).status_code == 200
     assert client.patch(path, headers=auth_header(biz["owner"]), json={"status": "confirmed"}).status_code == 200
     assert client.patch(path, headers=staff, json={"status": "in_progress"}).status_code == 200
     r = client.patch(path, headers=staff, json={"status": "completed"})
@@ -336,3 +337,5 @@ def test_status_changes_by_role(client, biz, setup):
     b = book(client, c, other, s, day, "14:00").json()
     r = client.patch(url(biz, f"appointments/{b['id']}/status"), headers=staff, json={"status": "in_progress"})
     assert r.status_code == 404
+    r = client.patch(url(biz, f"appointments/{b['id']}/status"), headers=staff, json={"status": "confirmed"})
+    assert r.status_code == 404                                                                    # begona bronni tasdiqlay olmaydi

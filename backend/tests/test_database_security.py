@@ -148,6 +148,31 @@ def test_staff_can_only_change_status_of_own_booking(world):
             db.execute(text("DELETE FROM appointments WHERE id = :id"), {"id": appt})
 
 
+def test_staff_confirms_only_own_pending_booking_and_followups_are_closed(world):
+    """sql/072: usta o'z 'pending' bronini tasdiqlaydi, orqaga qaytara olmaydi; kuzatuv jadvaliga yozish yo'q."""
+    a, usta = world["a"], world["usta"]
+    with api_session(uid(a["owner"])) as db:
+        appt = book(db, a["id"], world["client_a"], usta["member"]["id"], "2026-12-07 10:00+05", "2026-12-07 11:00+05",
+                    status="pending")
+        db.commit()
+    with api_session(uid(usta["tokens"])) as db:
+        db.execute(text("UPDATE appointments SET status = 'confirmed' WHERE id = :id"), {"id": appt})
+        db.commit()
+        with pytest.raises(DBAPIError) as e:                       # qayta 'pending' ga — yo'q
+            db.execute(text("UPDATE appointments SET status = 'pending' WHERE id = :id"), {"id": appt})
+        assert sqlstate(e) == "42501"
+        db.rollback()
+        with pytest.raises(DBAPIError) as e:                       # kuzatuvni o'zi yopib qo'yolmaydi
+            db.execute(text("INSERT INTO appointment_confirm_followups (appointment_id, business_id, starts_at) "
+                            "VALUES (:id, :b, now())"), {"id": appt, "b": a["id"]})
+        assert sqlstate(e) == "42501"
+        db.rollback()
+    with api_session(uid(world["customer"])) as db:
+        with pytest.raises(DBAPIError) as e:
+            db.execute(text("UPDATE appointment_confirm_followups SET outcome = 'skipped'"))
+        assert sqlstate(e) == "42501"
+
+
 def test_customer_sees_only_own_bookings(world):
     with api_session(uid(world["customer"])) as db:
         rows = db.execute(text("SELECT DISTINCT client_id FROM appointments")).all()

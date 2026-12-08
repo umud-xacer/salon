@@ -43,6 +43,44 @@ def create_reminders() -> int:
         return count
 
 
+def unconfirmed_followups() -> int:
+    """Bron tasdiqlangach mijoz N daqiqa "Boraman" demasa: mutaxassisga ogohlantirish + SMS (sql/072).
+    Kuzatuv SMS dan OLDIN alohida tranzaksiyada egallanadi — bitta bron uchun ko'pi bilan bitta SMS."""
+    s = get_settings()
+    with worker_session() as db:
+        db.execute(text("SELECT app.close_stale_followups()"))      # bekor/ko'chirilgan/tasdiqlangan — SMS yo'q
+        db.commit()
+    count = 0
+    while True:
+        with worker_session() as db:
+            row = db.execute(text("SELECT * FROM app.claim_unconfirmed(:w)"),
+                             {"w": s.confirm_followup_minutes}).mappings().first()
+            db.commit()
+        if row is None:
+            return count
+        count += 1
+        outcome = "sms_disabled"
+        if s.unconfirmed_sms_enabled:
+            from app.services import sms
+            if not row["master_phone"]:
+                outcome = "no_phone"
+            else:
+                try:
+                    sms.send_text(row["master_phone"], s.sms_unconfirmed_template.format(
+                        client=row["client_name"] or "ismi kiritilmagan", phone=row["client_phone"] or "-",
+                        time=row["slot_time"],
+                        business=row["business_name"]))
+                    outcome = "sms_sent"
+                except sms.SmsForeign:
+                    outcome = "no_phone"
+                except Exception:
+                    log.exception("Tasdiqlamagan mijoz SMS yuborilmadi, bron %s", row["appointment_id"])
+                    outcome = "sms_failed"
+        with worker_session() as db:
+            db.execute(text("SELECT app.finish_unconfirmed(:id, :o)"), {"id": row["appointment_id"], "o": outcome})
+            db.commit()
+
+
 def raise_alerts() -> int:
     with worker_session() as db:
         count = db.scalar(text("SELECT app.raise_attendance_alerts(:m)"),
@@ -256,6 +294,7 @@ def run_once() -> dict:
     expired = expire_subscriptions()
     auto_cancelled = expire_pending()      # eslatmadan oldin: bekor bo'lgan bronga eslatma ketmasin
     reminders = create_reminders()
+    unconfirmed = unconfirmed_followups()  # pushdan oldin: ogohlantirish shu aylanishda ketsin
     waitlist = scan_waitlist()            # pushdan oldin: taklif xabari shu aylanishda ketsin
     auto = auto_messages()
     trials = trial_watch()
@@ -265,6 +304,7 @@ def run_once() -> dict:
     pushes = send_pushes()                 # yetkazilmagan eslatma shu aylanishda ogohlantirishga aylansin
     alerts = raise_alerts()
     return {"expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
+            "unconfirmed": unconfirmed,
             "pushes": pushes + send_pushes()}
 
 

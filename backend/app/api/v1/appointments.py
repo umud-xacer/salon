@@ -31,9 +31,9 @@ _SELECT = """
            a.resource_id, (SELECT r.name FROM resources r WHERE r.id = a.resource_id) AS resource_name,
            coalesce(c.full_name, app.own_client_name(a.id)) AS client_name, c.phone AS client_phone,  -- usta: faqat ism
            CASE WHEN r.confirmed_at IS NOT NULL THEN 'confirmed'
-                WHEN r.alerted_at IS NOT NULL THEN 'no_response'
+                WHEN r.alerted_at IS NOT NULL OR fu.outcome <> 'skipped' THEN 'no_response'
                 WHEN r.sent_at IS NOT NULL THEN 'reminded' END AS attendance,
-           coalesce(r.alerted_at IS NOT NULL AND r.confirmed_at IS NULL
+           coalesce((r.alerted_at IS NOT NULL OR fu.outcome <> 'skipped') AND r.confirmed_at IS NULL
                     AND a.status IN ('pending', 'confirmed') AND a.ends_at > now(), false) AS needs_contact,
            coalesce((SELECT array_agg(s.service_name ORDER BY s.id) FROM appointment_services s
                       WHERE s.appointment_id = a.id), '{}') AS services,
@@ -53,6 +53,7 @@ _SELECT = """
       LEFT JOIN public_staff ps    ON ps.member_id = a.member_id
       LEFT JOIN business_clients c ON c.id = a.client_id
       LEFT JOIN appointment_reminders r ON r.appointment_id = a.id
+      LEFT JOIN appointment_confirm_followups fu ON fu.appointment_id = a.id AND fu.alerted_at IS NOT NULL  -- 072
       LEFT JOIN LATERAL (SELECT app.client_flags(a.id) AS f) cf ON true    -- ogohlantirish/allergiya (050)
 """
 
