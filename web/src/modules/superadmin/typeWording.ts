@@ -21,6 +21,7 @@ const KNOWN: Record<string, Wording> = {
   dental: { noun: "Stomatologiya", example: "Masalan: Oq Tabassum stomatologiyasi", slugWord: "stomatologiya" },
   ent: { noun: "Lor klinikasi", example: "Masalan: Sog'lom Quloq Lor klinikasi", slugWord: "lor" },
   spa: { noun: "SPA markaz", example: "Masalan: Relax SPA", slugWord: "spa" },
+  face_care: { noun: "Kosmetologiya kabineti", example: "Masalan: Toza Yuz kosmetologiya kabineti", slugWord: "kosmetologiya" },
 };
 
 const GENERIC: Wording = { noun: "Muassasa", example: "Muassasa nomi", slugWord: "" };
@@ -66,7 +67,7 @@ export function slugFor(name: string, type: BusinessType | undefined): string {
 // Super Admin manzili turga qarab o'zbekcha: /superadmin/dorixona. Yangi turlar nomidan yasaladi.
 const URLS: Record<string, string> = {
   beauty_salon: "salon", barbershop: "sartaroshxona", pharmacy: "dorixona", clinic: "klinika",
-  dental: "stomatologiya", ent: "lor", spa: "wellness-spa",
+  dental: "stomatologiya", ent: "lor", spa: "wellness-spa", face_care: "yuz-parvarishi",
 };
 export const RESERVED_PATHS = new Set(["turlar", "types", "t", "statistika", "tolovlar", "foydalanuvchilar", "direktorlar", "jurnal"]);
 

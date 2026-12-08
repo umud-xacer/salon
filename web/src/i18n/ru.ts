@@ -133,6 +133,7 @@ export const RU: Record<string, string> = {
   "Qabulga yozish": "Записать на приём", "Tibbiy xizmatlar": "Медицинские услуги", "Tibbiy xizmat": "Медицинская услуга",
   "Bemorlar": "Пациенты", "Bemor": "Пациент", "Qabullar": "Приёмы", "Klinika": "Клиника", "klinika": "клиника",
   "Mutaxassislar": "Специалисты", "mutaxassislar": "специалисты", "Istalgan mutaxassis": "Любой специалист", "mutaxassisga": "специалисту",
+  "Kosmetologlar": "Косметологи", "kosmetologlar": "косметологи", "Istalgan kosmetolog": "Любой косметолог", "kosmetologga": "косметологу",
 
   // ── Server xabarlari ──
   "Bu amal uchun huquq yo'q": "Нет прав на это действие",

@@ -26,7 +26,7 @@ from app.core.config import get_settings
 router = APIRouter(prefix="/seo", tags=["seo"])
 
 SCHEMA_TYPE = {"beauty_salon": "BeautySalon", "barbershop": "HairSalon", "dental": "Dentist",
-               "ent": "MedicalClinic", "spa": "DaySpa"}
+               "ent": "MedicalClinic", "spa": "DaySpa", "face_care": "BeautySalon"}
 _INDEX: dict = {"mtime": None, "html": ""}
 
 TXT = {

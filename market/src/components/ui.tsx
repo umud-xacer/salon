@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Star, X } from "lucide-react";
-import { ReactNode, useEffect, useRef } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 
 export const btn = {
@@ -99,7 +99,9 @@ export function ErrorText({ text }: { text: string | null }) {
 }
 
 export function Img({ src, alt, className = "" }: { src?: string | null; alt: string; className?: string }) {
-  return src
-    ? <img src={src} alt={alt} loading="lazy" className={`h-full w-full object-cover ${className}`} />
-    : <div className={`flex h-full w-full items-center justify-center bg-soft text-muted ${className}`}><span className="text-3xl font-extrabold opacity-30">{alt.slice(0, 1)}</span></div>;
+  // Rasm topilmasa (masalan, yangi yo'nalishga hali rasm qo'yilmagan) — buzilgan rasm o'rniga harfli fon
+  const [failed, setFailed] = useState<string | null>(null);
+  return src && failed !== src
+    ? <img src={src} alt={alt} loading="lazy" onError={() => setFailed(src)} className={`h-full w-full object-cover ${className}`} />
+    : <div className={`flex h-full w-full items-center justify-center bg-gradient-to-br from-brand/25 via-soft to-hot/20 text-muted ${className}`}><span className="text-5xl font-extrabold opacity-30">{alt.slice(0, 1)}</span></div>;
 }

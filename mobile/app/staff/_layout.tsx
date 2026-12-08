@@ -1,4 +1,4 @@
-// Xodim kabineti (rol 'staff'): pastki menyu — Bronlar (kunlik jadval), Bildirishnomalar, Profil.
+// Xodim kabineti (rol 'staff'): pastki menyu — Bronlar (kunlik jadval), Oylik, Bildirishnomalar, Profil.
 // Mijoz ekranlariga kirish Navigator'dagi rol himoyasi bilan yopilgan (app/_layout.tsx).
 import { Tabs } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
@@ -10,6 +10,7 @@ import { font, Icon, IconName, useTheme } from '../../src/ui';
 
 const TABS: Record<string, { label: string; on: IconName; off: IconName }> = {
   index: { label: t("Bronlar"), on: 'calendar', off: 'calendar-outline' },
+  payroll: { label: t("Oylik"), on: 'wallet', off: 'wallet-outline' },
   inbox: { label: t("Xabarlar"), on: 'notifications', off: 'notifications-outline' },
   profile: { label: t("Profil"), on: 'person', off: 'person-outline' },
 };
@@ -43,6 +44,7 @@ export default function StaffLayout() {
     <Tabs tabBar={(props) => <TabBar {...props} />}
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, animation: 'shift' }}>
       <Tabs.Screen name="index" />
+      <Tabs.Screen name="payroll" />
       <Tabs.Screen name="inbox" />
       <Tabs.Screen name="profile" />
     </Tabs>

@@ -1,5 +1,5 @@
 // Super Admin chap menyusi: "Salonlar" (hammasi), uning ostida har bir muassasa turi, keyin "Muassasa turlari".
-import { Activity, BadgeDollarSign, ClipboardCheck, BarChart3, Building2, CalendarClock, Ear, Layers, Leaf, Pill, Scissors, ScrollText, Smile, Sparkles, Stethoscope, Store, Users, Globe, type LucideIcon } from "lucide-react";
+import { Activity, BadgeDollarSign, ClipboardCheck, BarChart3, Building2, CalendarClock, Ear, Layers, Leaf, Pill, Scissors, ScrollText, Smile, Sparkles, Stethoscope, Store, Users, Globe, type LucideIcon, ScanFace } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -12,6 +12,7 @@ import { typeUrl, typeName } from "./typeWording";
 import { t } from "../../i18n";
 const ICONS: Record<string, LucideIcon> = {
   beauty_salon: Sparkles, barbershop: Scissors, pharmacy: Pill, clinic: Stethoscope, dental: Smile, ent: Ear, spa: Leaf,
+  face_care: ScanFace,
 };
 
 export function SuperAdminShell({ children }: { children: ReactNode }) {

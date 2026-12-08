@@ -3,6 +3,7 @@ import { Category } from './api';
 import { IconName } from './ui';
 
 const CATEGORY_ICONS: [RegExp, IconName][] = [
+  [/face|^yuz|chistk/i, 'happy-outline'],
   [/barber/i, 'cut-outline'],
   [/pharm|dorixona|apteka/i, 'medical-outline'],
   [/^ent$|otorino|^lor/i, 'ear-outline'],
@@ -19,6 +20,7 @@ export const categoryIcon = (c: Category): IconName =>
 
 /** Yo'nalish ranglari: [yorug' fon, yorug' belgi, tungi fon, tungi belgi] */
 const TINTS: [RegExp, [string, string, string, string]][] = [
+  [/face|^yuz|chistk/i, ['#FFEDE4', '#C2553A', 'rgba(255,160,120,0.14)', '#FFB596']],
   [/barber/i, ['#ECEDEF', '#2A2D34', 'rgba(255,255,255,0.08)', '#D5D8DE']],
   [/^ent$|otorino|^lor/i, ['#E0F5F1', '#0E7C6B', 'rgba(80,210,190,0.12)', '#7FDCCB']],
   [/clinic|klinika|stomat|dent/i, ['#E3EEFF', '#1A5CE6', 'rgba(127,162,255,0.14)', '#9CB8FF']],
@@ -34,6 +36,7 @@ export function categoryTint(c: Category, dark: boolean): { bg: string; fg: stri
 
 /** Bosh sahifa kataklari uchun qisqa nom (tor katakda so'z bo'linmasin) */
 const SHORT: [RegExp, string, string][] = [
+  [/face|^yuz|chistk/i, 'Kosmetolog', 'Косметолог'],
   [/barber/i, "Barber", 'Барбер'],
   [/^ent$|otorino|^lor/i, 'LOR', 'ЛОР'],
   [/dent|stomat/i, 'Stomatolog', 'Стоматолог'],
@@ -50,6 +53,7 @@ export function categoryShort(c: Category, lang: 'uz' | 'ru'): string | null {
 
 /** Xarita belgisi uchun yo'nalish turi (WebView ichidagi SVG ikonka kaliti) va ranglari — rasm/logo bo'lmasa */
 const MAP_KINDS: [RegExp, string][] = [
+  [/face|^yuz|chistk/i, 'face'],
   [/barber/i, 'barber'],
   [/pharm|dorixona|apteka/i, 'pharmacy'],
   [/^ent$|otorino|^lor/i, 'ent'],
