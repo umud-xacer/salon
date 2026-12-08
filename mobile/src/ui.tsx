@@ -13,7 +13,12 @@ import { t } from './i18n';
 import { font, light, makeStyles, Palette, useTheme } from './theme';
 
 export { font, makeStyles, useTheme } from './theme';
-export type IconName = ComponentProps<typeof Ionicons>['name'];
+// O'zimiz chizgan belgilar (Ionicons'da yo'q): chiziqli PNG, rangi tintColor bilan — tema va faol holatga moslashadi
+const CUSTOM_ICONS = {
+  'chronix-face-care': require('../assets/icons/face-care.png'),   // "Yuz chistkasi va parvarishi" (2026-12-08)
+} as const;
+type CustomIconName = keyof typeof CUSTOM_ICONS;
+export type IconName = ComponentProps<typeof Ionicons>['name'] | CustomIconName;
 
 export const radius = { sm: 10, md: 14, lg: 18, xl: 22, xxl: 28, pill: 999 };
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
@@ -41,7 +46,11 @@ export const useType = makeStyles((c) => ({
 
 export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color?: string }) {
   const { c } = useTheme();
-  return <Ionicons name={name} size={size} color={color ?? c.text} />;
+  if (name in CUSTOM_ICONS) {
+    return <Image source={CUSTOM_ICONS[name as CustomIconName]} accessibilityIgnoresInvertColors
+      style={{ width: size, height: size, tintColor: color ?? c.text }} resizeMode="contain" />;
+  }
+  return <Ionicons name={name as ComponentProps<typeof Ionicons>['name']} size={size} color={color ?? c.text} />;
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);

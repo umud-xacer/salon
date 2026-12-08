@@ -2,20 +2,21 @@
 // 0) Telefon Telegram bot orqali tasdiqlanadi  1) Ism va parol  2) Yo'nalish  3) Jamoa hajmi  4) Muassasa
 // Natija: muassasa "kutilmoqda" holatida, Super Admin tasdiqlagach 5 kunlik bepul sinov boshlanadi.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, Ear, Leaf, Pill, Scissors, Smile, Sparkles, Stethoscope, Store, User, Users, type LucideIcon, ScanFace } from "lucide-react";
+import { ArrowLeft, Check, Ear, Leaf, Pill, Scissors, Smile, Sparkles, Stethoscope, Store, User, Users, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { signupCategories, signupRegions, signupSubmit, signupTelegramPoll, signupTelegramStart,
          type SignupPoll, type TeamSize } from "../api/onboarding";
 import { useAuth } from "../auth/AuthProvider";
+import { FaceCare } from "../components/icons/FaceCare";
 import { PasswordField } from "../components/PasswordField";
 import { ErrorNote, Logo } from "../components/ui";
 import { getLang, LangSwitch, t } from "../i18n";
 
 const ICONS: Record<string, LucideIcon> = {
   beauty_salon: Sparkles, barbershop: Scissors, pharmacy: Pill, clinic: Stethoscope, dental: Smile, ent: Ear, spa: Leaf,
-  face_care: ScanFace,
+  face_care: FaceCare,
 };
 const TEAM: { value: TeamSize; label: string; hint: string }[] = [
   { value: "1", label: t("Faqat o'zim"), hint: t("Yakka mutaxassis — bron to'g'ridan-to'g'ri sizga") },

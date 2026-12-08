@@ -3,7 +3,7 @@ import { Category } from './api';
 import { IconName } from './ui';
 
 const CATEGORY_ICONS: [RegExp, IconName][] = [
-  [/face|^yuz|chistk/i, 'happy-outline'],
+  [/face|^yuz|chistk/i, 'chronix-face-care'],
   [/barber/i, 'cut-outline'],
   [/pharm|dorixona|apteka/i, 'medical-outline'],
   [/^ent$|otorino|^lor/i, 'ear-outline'],
