@@ -21,7 +21,7 @@ const GateContext = createContext<Gate>({ requireAuth: () => true });
 export const useAuthGate = () => useContext(GateContext);
 
 export function AuthGateProvider({ children }: { children: ReactNode }) {
-  const { me, signIn } = useAuth();
+  const { me, signIn, chooseRole } = useAuth();
   const router = useRouter();
   const { c } = useTheme();
   const s = useStyles();
@@ -104,6 +104,11 @@ export function AuthGateProvider({ children }: { children: ReactNode }) {
           )}
           <ErrorText text={error} />
           <Button title={t("Keyinroq")} kind="ghost" onPress={() => setVisible(false)} />
+          {/* SMS o'chiq bo'lsa /login ekrani ochilmaydi — xodim kabinetiga yagona yo'l shu yerda bo'lsin */}
+          <Pressy onPress={() => { setVisible(false); track('login_method', { method: 'staff' }); void chooseRole(null); }}
+            style={{ alignItems: 'center', paddingVertical: 6 }} accessibilityRole="button">
+            <Text style={{ fontSize: 14, fontWeight: '700', color: c.muted }}>{t("Men xodimman — rolni o'zgartirish")}</Text>
+          </Pressy>
         </View>
       </BottomSheet>
     </GateContext.Provider>

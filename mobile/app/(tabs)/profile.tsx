@@ -34,7 +34,7 @@ function Row({ icon, label, value, onPress, right, danger }: {
 }
 
 export default function Profile() {
-  const { me, signOut } = useAuth();
+  const { me, signOut, chooseRole } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabSpace = useTabSpace();
@@ -111,6 +111,9 @@ export default function Profile() {
             <Row icon={dark ? 'moon-outline' : 'sunny-outline'} label={t("Mavzu")} value={dark ? t("Tungi") : t("Kunduzgi")}
               onPress={() => router.push('/settings')} />
             <Row icon="language-outline" label={t("Til")} value={LANG_NAMES[getLang()]} onPress={chooseLanguage} />
+          </View>
+          <View style={s.group}>
+            <Row icon="briefcase-outline" label={t("Men xodimman")} onPress={() => { void chooseRole(null); }} />
           </View>
           <View style={s.group}>
             <Row icon="shield-checkmark-outline" label={t("Maxfiylik siyosati")}
