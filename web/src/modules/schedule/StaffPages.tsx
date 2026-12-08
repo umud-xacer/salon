@@ -93,7 +93,7 @@ export function MyServicesPage({ membership }: { membership: Membership }) {
         <ul className="divide-y divide-line">
           {query.data?.map((s) => (
             <li key={s.service_id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
-              <span className="min-w-0 flex-1 break-words font-medium">{s.name}</span>
+              <span className="min-w-0 basis-full break-words font-medium sm:flex-1 sm:basis-auto">{s.name}</span>
               <select aria-label={`${s.name}: davomiylik`} disabled={save.isPending}
                 className="rounded-lg border border-line bg-white px-2 py-1.5"
                 value={s.custom_duration ?? ""}
@@ -103,7 +103,7 @@ export function MyServicesPage({ membership }: { membership: Membership }) {
                   <option key={m} value={m}>{formatDuration(m)}</option>
                 ))}
               </select>
-              <span className="w-28 text-right text-muted tabular-nums">{formatMoney(s.price)}</span>
+              <span className="ml-auto text-right text-muted tabular-nums sm:w-28">{formatMoney(s.price)}</span>
             </li>
           ))}
         </ul>

@@ -107,7 +107,7 @@ export default function Search() {
         </div>
       </div>
 
-      <div className={`mt-4 grid gap-6 ${mapOn ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]" : ""}`}>
+      <div className={`mt-4 grid grid-cols-1 gap-6 ${mapOn ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]" : ""}`}>
         <div>
           {res.isLoading && <div className="flex justify-center py-20"><Spinner /></div>}
           {!res.isLoading && items.length === 0 && (
@@ -117,7 +117,7 @@ export default function Search() {
               <button onClick={() => setSp(new URLSearchParams())} className={`${btn.outline} mt-5`}>{t("Filtrlarni tozalash")}</button>
             </div>
           )}
-          <div className={`grid gap-x-5 gap-y-8 sm:grid-cols-2 ${mapOn ? "" : "lg:grid-cols-3 xl:grid-cols-4"}`}>
+          <div className={`grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 ${mapOn ? "" : "lg:grid-cols-3 xl:grid-cols-4"}`}>
             {items.map((b) => <SalonCard key={b.id} b={b} wide onHover={setHover} />)}
           </div>
         </div>

@@ -544,6 +544,7 @@ export const RU_PAGES: Record<string, string> = {
   "Bloklanganlar": "Заблокированные",
   "Hech kim topilmadi": "Никого не найдено",
   "Ismsiz": "Без имени",
+  "Ismi kiritilmagan": "Имя не указано",
   "· oxirgi kirish:": "· последний вход:",
   "Direktor bloklangan": "Директор заблокирован",
   "Bitta telefon raqami bir necha muassasada direktor: ismi hammasida bir xil": "Один номер — директор в нескольких заведениях: имя везде одинаковое",

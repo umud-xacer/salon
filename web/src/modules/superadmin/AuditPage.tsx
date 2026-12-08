@@ -67,10 +67,10 @@ function BlockedCard() {
   if (!q.data) return null;
   return (
     <Card>
-      <div className="mb-2 flex items-center gap-2">
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <ShieldAlert size={18} className={q.data.length ? "text-danger" : "text-muted"} aria-hidden />
         <h2 className="font-semibold text-navy">{t("Hozir bloklangan IP'lar")}</h2>
-        <span className="text-xs text-muted">{t("10 daqiqadan keyin o'zi ochiladi. Tarix — pastda \"Xavfsizlik\" bo'yicha.")}</span>
+        <span className="basis-full text-xs text-muted sm:basis-auto">{t("10 daqiqadan keyin o'zi ochiladi. Tarix — pastda \"Xavfsizlik\" bo'yicha.")}</span>
       </div>
       {q.data.length === 0 ? <p className="text-sm text-muted">{t("Bloklangan IP yo'q")}</p> : (
         <ul className="divide-y divide-line text-sm">

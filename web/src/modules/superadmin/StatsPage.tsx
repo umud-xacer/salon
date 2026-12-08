@@ -261,7 +261,7 @@ export function ColumnChart({ points, valueName, extraName, format, empty }: {
         <div className="relative" ref={box}>
           <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img"
             aria-label={t("{a}, eng ko'pi {b}", { a: valueName, b: format(max) })} onMouseLeave={() => setHover(null)}>
-            {[max, max / 2, 0].map((v, i) => (
+            {(max >= 2 ? [max, max / 2, 0] : [max, 0]).map((v, i) => (
               <g key={i}>
                 <line x1={left} x2={W} y1={y(v)} y2={y(v)} stroke="var(--color-line)" strokeWidth={1} />
                 <text x={left - 6} y={y(v) + 4} textAnchor="end" fontSize={11} fill="var(--color-muted)">{compact(Math.round(v))}</text>

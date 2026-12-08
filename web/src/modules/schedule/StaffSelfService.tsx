@@ -158,7 +158,7 @@ export function MyClientsPage({ membership }: { membership: Membership }) {
           {query.data?.map((c) => (
             <li key={c.client_id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm">
               <span className="min-w-0 flex-1">
-                <span className="block font-medium">{c.full_name}</span>
+                <span className="block font-medium">{c.full_name || t("Ismi kiritilmagan")}</span>
                 {c.phone && <a className="text-primary" href={`tel:${c.phone}`}>{c.phone}</a>}
               </span>
               <span className="text-muted">

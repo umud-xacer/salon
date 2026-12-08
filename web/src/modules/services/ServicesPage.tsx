@@ -496,8 +496,10 @@ function PresetsCard({ businessId }: { businessId: number }) {
                     <label className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-page">
                       <input type="checkbox" className="size-4 accent-primary" checked={picked.includes(p.name)}
                         onChange={(e) => toggle(p.name, e.target.checked)} />
-                      <span className="min-w-0 flex-1 break-words">{pick(p.name, p.name_ru)}</span>
-                      <span className="text-xs text-muted tabular-nums">{formatDuration(p.duration_min)} · {formatMoney(p.price)}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words">{pick(p.name, p.name_ru)}</span>
+                        <span className="block text-xs text-muted tabular-nums">{formatDuration(p.duration_min)} · {formatMoney(p.price)}</span>
+                      </span>
                     </label>
                   </li>
                 ))}
