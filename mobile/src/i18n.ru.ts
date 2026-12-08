@@ -791,4 +791,14 @@ export const RU: Record<string, string> = {
   "{a} mijoz": "{a} клиент.",
   "Qo'lga": "К выплате",
   "Qayta urinish": "Повторить",
+  // Xodim kabineti: narxlar setkasi
+  "Narxlar": "Цены",
+  "Ruxsat yo'q": "Нет доступа",
+  "Narxlar setkasi faqat direktor, administrator va qabulxona uchun.": "Сетка цен доступна только директору, администратору и ресепшену.",
+  "Hali xizmat qo'shilmagan": "Услуги ещё не добавлены",
+  "Xizmat nomi": "Название услуги",
+  "ustaga alohida narx yoki vaqt": "особая цена или время мастера",
+  "Topilmadi": "Не найдено",
+  "Usta biriktirilmagan": "Мастер не назначен",
+  "Boshqa": "Другое",
 };

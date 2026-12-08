@@ -1,4 +1,4 @@
-# Chronix mobil — Mac'da ishlash, Google Play va App Store'ga chiqarish (2026-12-07)
+# Chronix mobil — Mac'da ishlash, Google Play va App Store'ga chiqarish (2026-12-07, yangilangan 2026-12-08)
 
 Bu yo'riqnoma 2026-12-07 dagi o'zgarishlardan keyin yozildi: rol tanlash ekrani ("Men mijozman" / "Men xodimman"),
 mijozning parol bilan kirishi va xodim kabineti. Belgilar: 👤 — buni faqat egasi qiladi, 🤖 — buni Claude qila oladi.
@@ -76,7 +76,10 @@ Versiya `app.json` da 1.0.3 (oxirgi Play relizi: 1.0.2, versionCode 5).
    > Open the app → tap **"Men mijozman"** (I'm a customer) → Profile tab → **"Kirish yoki ro'yxatdan o'tish"** →
    > **"Parol bilan kirish"** → enter the phone number and password below.
    Raqam va parol: `loyxalar/PLAY_TEST_LOGIN.md` (repoga qo'yilmaydi).
-   Tavsiya: xodim kabineti uchun ikkinchi hisob ham qo'shing ("Men xodimman" → telefon + parol).
+   Xodim kabineti uchun ikkinchi hisob ham qo'shing (tavsiya: qabulxona — unda "Narxlar" tabi ham ko'rinadi):
+   > Staff account: on the first screen tap **"Men xodimman"** (I'm staff) → enter the phone number and password.
+   > If the app is already in customer mode: **Profile → "Men xodimman"** (or the link at the bottom of the sign-in sheet).
+   Примечания (ru-RU) yangi relizga: `Кабинет сотрудника: вкладки «Цены» (сетка цен мастеров) и «Зарплата».`
 3. **Ma'lumotlar xavfsizligi** — yangi ma'lumot turi qo'shilmadi, o'zgartirish kerak emas.
 4. Reliz → **Проверить** → **Начать развертывание**. Tekshiruv odatda 1–3 kun davom etadi.
 5. Yopiq testda **12+ sinovchi 14 kun** davomida ilovadan foydalangandan keyin **Production** relizi so'raladi.
@@ -124,6 +127,9 @@ TestFlight → Internal Testing bo'limiga o'zingizni qo'shing va iPhone'ga **Tes
 4. "Men xodimman" → to'g'ri xodim login-paroli → "Bronlar" kabineti ochiladi (kun tasmasi, statistika, kartochkalar).
 5. Ilovani yopib qayta ochish → kirish so'ralmaydi (sessiya saqlangan).
 6. Xodim → Profil → Chiqish → rol tanlash ekrani chiqadi.
+6a. Mijoz rejimida (kirmagan): Profil → "Men xodimman" va kirish oynasi pastidagi havola → rol tanlash ekrani.
+6b. Qabulxona/administrator/direktor: pastki menyuda "Narxlar" bor (xizmat × usta narxi, ustaga xos narx ko'k).
+    Usta (staff): "Narxlar" ko'rinmaydi; "Oylik" — tasdiqlangan oyliklar (modul o'chiq bo'lsa "yoqilmagan").
 7. "Men mijozman" → ilova kirmasdan ishlaydi, barcha yo'nalishlar ko'rinadi.
 8. Profil → Kirish → "Parol bilan kirish" → sinov hisobi bilan kirish ishlaydi.
 9. "Parolni unutdingizmi?" bosilsa → kod SMS yoki Telegram orqali keladi.

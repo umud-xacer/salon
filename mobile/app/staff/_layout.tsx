@@ -1,15 +1,18 @@
-// Xodim kabineti (rol 'staff'): pastki menyu — Bronlar (kunlik jadval), Oylik, Bildirishnomalar, Profil.
+// Xodim kabineti: pastki menyu — Bronlar (kunlik jadval), Narxlar (faqat boshqaruv rollari), Oylik, Bildirishnomalar, Profil.
 // Mijoz ekranlariga kirish Navigator'dagi rol himoyasi bilan yopilgan (app/_layout.tsx).
 import { Tabs } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAuth } from '../../src/auth';
 import { t } from '../../src/i18n';
+import { canSeePrices, useStaffBusiness } from '../../src/staffBusiness';
 import { font, Icon, IconName, useTheme } from '../../src/ui';
 
 const TABS: Record<string, { label: string; on: IconName; off: IconName }> = {
   index: { label: t("Bronlar"), on: 'calendar', off: 'calendar-outline' },
+  prices: { label: t("Narxlar"), on: 'pricetags', off: 'pricetags-outline' },
   payroll: { label: t("Oylik"), on: 'wallet', off: 'wallet-outline' },
   inbox: { label: t("Xabarlar"), on: 'notifications', off: 'notifications-outline' },
   profile: { label: t("Profil"), on: 'person', off: 'person-outline' },
@@ -18,12 +21,15 @@ const TABS: Record<string, { label: string; on: IconName; off: IconName }> = {
 function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const { c } = useTheme();
   const { bottom } = useSafeAreaInsets();
+  const { me } = useAuth();
+  const { current } = useStaffBusiness(me);
+  const prices = current ? canSeePrices(current) : false;
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line,
       paddingTop: 10, paddingBottom: Math.max(bottom, 10) + 4 }}>
       {state.routes.map((route, i) => {
         const tab = TABS[route.name];
-        if (!tab) return null;
+        if (!tab || (route.name === 'prices' && !prices)) return null;
         const on = state.index === i;
         const color = on ? c.accent : c.text;
         return (
@@ -44,6 +50,7 @@ export default function StaffLayout() {
     <Tabs tabBar={(props) => <TabBar {...props} />}
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, animation: 'shift' }}>
       <Tabs.Screen name="index" />
+      <Tabs.Screen name="prices" />
       <Tabs.Screen name="payroll" />
       <Tabs.Screen name="inbox" />
       <Tabs.Screen name="profile" />

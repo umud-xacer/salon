@@ -26,6 +26,10 @@ export const ROLE_NAMES: Record<Membership['role'], string> = {
 /** Xodim faqat o'z bronlarini ko'radi (RLS); direktor/admin/qabulxona — butun muassasani */
 export const seesAll = (m: Membership) => m.role !== 'staff';
 
+/** Narxlar setkasi: direktor, administrator, qabulxona (server bilan bir xil huquq — appointments.view_all) */
+export const canSeePrices = (m: Membership) =>
+  m.permissions ? m.permissions.includes('appointments.view_all') : m.role !== 'staff';
+
 export const membershipTitle = (m: Membership) =>
   m.branch_name ? `${m.business_name} · ${m.branch_name}` : m.business_name;
 
