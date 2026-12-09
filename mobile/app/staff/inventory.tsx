@@ -1,4 +1,5 @@
 // Xodim kabineti: ombor (faqat ko'rish) — veb-paneldagi "Ombor" bilan bir xil ma'lumot.
+// Oddiy xodim uchun shu tab "Tovarlarim": ombordan unga berilgan tovarlar va "Sarfladim" (sql/075).
 // Faqat inventory.view huquqi va Ombor moduli bo'lganlar (direktor, administrator); server ham 403 beradi.
 // Kirim/chiqim va sanoq — veb-panelda (narx, izoh, skaner bilan qulayroq).
 import { useFocusEffect } from 'expo-router';
@@ -8,7 +9,8 @@ import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 're
 import { api, ApiError } from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { getLang, t } from '../../src/i18n';
-import { canSeeInventory, membershipTitle, useStaffBusiness } from '../../src/staffBusiness';
+import { canSeeInventory, canSeeStaffStock, membershipTitle, useStaffBusiness } from '../../src/staffBusiness';
+import { MyStock, StaffStockList, useStaffStock } from '../../src/StaffStock';
 import { Badge, EmptyState, FadeIn, Icon, makeStyles, money, useTabSpace, useTheme, useTopInset, useType } from '../../src/ui';
 
 type Product = {
@@ -54,6 +56,10 @@ export default function StaffInventory() {
   const businessId = current?.business_id;
   const allowed = current ? canSeeInventory(current) : false;
   const pharmacy = current?.business_kind === 'pharmacy';
+  const stockOnly = !allowed && !!current && canSeeStaffStock(current);
+  const [mode, setMode] = useState<'store' | 'staff'>('store');
+  const staffStock = useStaffStock(businessId, !allowed);
+  const loadStaff = staffStock.load;
 
   // Qidiruv: har harfda emas, yozib bo'lgach so'rov ketadi
   useEffect(() => {
@@ -77,6 +83,7 @@ export default function StaffInventory() {
     }
   }, [businessId, allowed, show, term]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => { if (allowed || stockOnly) void loadStaff(); }, [allowed, stockOnly, loadStaff]));
 
   const toggle = async (p: Product) => {
     if (open === p.id) { setOpen(null); return; }
@@ -90,8 +97,8 @@ export default function StaffInventory() {
     }
   };
 
-  const refresh = async () => { setRefreshing(true); setMoves({}); await load(); setRefreshing(false); };
-  const title = pharmacy ? t("Dorilar") : t("Ombor");
+  const refresh = async () => { setRefreshing(true); setMoves({}); await Promise.all([load(), loadStaff()]); setRefreshing(false); };
+  const title = stockOnly ? t("Tovarlarim") : pharmacy ? t("Dorilar") : t("Ombor");
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }} keyboardShouldPersistTaps="handled"
@@ -100,15 +107,30 @@ export default function StaffInventory() {
       <Text style={ty.display}>{title}</Text>
       {current && <Text style={[ty.small, { marginTop: 2 }]} numberOfLines={1}>{membershipTitle(current)}</Text>}
 
-      {(!allowed || error === 'forbidden') && (
+      {stockOnly && businessId && (
+        <MyStock businessId={businessId} rows={staffStock.rows} error={staffStock.error} reload={loadStaff} />
+      )}
+      {allowed && (
+        <View style={[s.filters, { marginTop: 14 }]}>
+          {([['store', title], ['staff', t("Xodimlarda")]] as ['store' | 'staff', string][]).map(([k, label]) => (
+            <Pressable key={k} onPress={() => setMode(k)} accessibilityRole="tab" accessibilityState={{ selected: mode === k }}
+              style={[s.chip, mode === k && { backgroundColor: c.accent, borderColor: c.accent }]}>
+              <Text style={[ty.small, { fontWeight: '700', color: mode === k ? '#fff' : c.text }]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {allowed && mode === 'staff' && <StaffStockList rows={staffStock.rows} error={staffStock.error} />}
+
+      {!stockOnly && (!allowed || error === 'forbidden') && (
         <EmptyState icon="lock-closed-outline" title={t("Ruxsat yo'q")}
           text={t("Ombor faqat direktor va administrator uchun (Ombor moduli yoqilgan bo'lsa).")} />
       )}
-      {allowed && error && error !== 'forbidden' && (
+      {allowed && mode === 'store' && error && error !== 'forbidden' && (
         <EmptyState icon="cloud-offline-outline" title={t("Yuklab bo'lmadi")} text={error} action={t("Qayta urinish")} onAction={() => { void load(); }} />
       )}
 
-      {allowed && !error && summary && (
+      {allowed && mode === 'store' && !error && summary && (
         <>
           <View style={s.stats}>
             <Stat value={String(summary.products)} label={t("Mahsulot")} />

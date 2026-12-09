@@ -619,3 +619,18 @@ def test_location_logs_rls(world):
         with pytest.raises(DBAPIError) as e:
             db.execute(text("SELECT app.geo_resolve(41.3, 69.2, 'X', NULL, NULL)"))
         assert sqlstate(e) == "42501"
+
+
+def test_staff_stock_write_only_through_function(world):
+    """sql/075: xodim qoldig'i va tarixiga to'g'ridan-to'g'ri yozib bo'lmaydi; kontekstsiz hech narsa ko'rinmaydi."""
+    with api_session(uid(world["a"]["owner"])) as db:
+        for sql in ("INSERT INTO staff_stock (business_id, member_id, product_id) VALUES (1, 1, 1)",
+                    "UPDATE staff_stock SET qty = 100", "DELETE FROM staff_stock_moves",
+                    "INSERT INTO staff_stock_moves (business_id, member_id, product_id, kind, qty) VALUES (1, 1, 1, 'issue', 1)"):
+            with pytest.raises(DBAPIError) as e:
+                db.execute(text(sql))
+            assert sqlstate(e) == "42501"
+            db.rollback()
+    with api_session(None) as db:
+        for table in ("staff_stock", "staff_stock_moves", "staff_stock_view", "staff_stock_moves_view"):
+            assert db.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0

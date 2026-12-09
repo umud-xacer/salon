@@ -44,6 +44,7 @@ import { ClientsPage } from "./clients/ClientsPage";
 import { DashboardPage } from "./dashboard/DashboardPage";
 import { CashPage, ExpensesPage } from "./finance/FinancePages";
 import { InventoryPage } from "./inventory/InventoryPage";
+import { MyStockPage } from "./inventory/StaffStock";
 import { MyPayrollPage, PayrollPage } from "./payroll/PayrollPage";
 import { PromotionsPage } from "./promotions/PromotionsPage";
 import { ReportsPage } from "./reports/ReportsPage";
@@ -150,6 +151,7 @@ export const SECTIONS: Section[] = [
   { path: "my-services", uz: "xizmatlarim", label: "Xizmatlarim", icon: Scissors, iconByKind: { clinic: Stethoscope }, panel: "staff", page: MyServicesPage },
   { path: "my-reviews", uz: "baholarim", label: "Baholarim", icon: Star, panel: "staff", page: MyReviewsPage },
   { path: "my-payroll", uz: "oyliklarim", label: "Oyliklarim", icon: WalletCards, panel: "staff", module: "payroll", page: MyPayrollPage },
+  { path: "my-stock", uz: "tovarlarim", label: "Tovarlarim", icon: Package, panel: "staff", module: "inventory", page: MyStockPage },
 ];
 
 /** Bo'lim manzili muassasa turiga qarab (o'zbekcha). path — eski inglizcha nom, yo'naltirish uchun. */

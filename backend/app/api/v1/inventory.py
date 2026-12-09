@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_permission
 from app.schemas.inventory import (CountIn, InventorySummary, MovementIn, MovementOut, ProductCreate, ProductIn,
-                                   ProductOut, ProductUpdate)
+                                   ProductOut, ProductUpdate, StaffStockIn, StaffStockMoveOut, StaffStockOut)
 from app.services import audit
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["inventory"])
@@ -170,3 +170,89 @@ def list_movements(product_id: int | None = Query(default=None, ge=1), limit: in
          LIMIT :limit OFFSET :offset
     """), {"b": business_id, "p": product_id, "limit": limit, "offset": offset}).mappings()
     return [MovementOut(**r) for r in rows]
+
+
+# ─── Xodimlarga taqsimlash (sql/075) ─────────────────────────────────────────
+# Qoidalar bazada (app.staff_stock_move): kim beradi/sarflaydi, yetarlilik, ombor bilan bog'liqlik.
+# Ko'rish RLS bilan: 'inventory.view' borlar — hammaniki, oddiy xodim — faqat o'ziniki.
+
+def _stock_reader(business_id: int = Path(ge=1), db: Session = Depends(get_db)) -> int:
+    """Ombor ko'ra oladigan yoki shu muassasaning faol xodimi (o'z qoldig'i uchun); Ombor moduli yoqilgan bo'lishi shart."""
+    ok = db.scalar(text("""
+        SELECT app.has_perm(:b, 'inventory.view')
+            OR (app.my_member_in(:b) IS NOT NULL AND app.module_enabled(:b, 'inventory') AND app.business_operational(:b))
+    """), {"b": business_id})
+    if not ok:
+        raise HTTPException(403, detail={"code": "forbidden", "message": "Bu amal uchun huquq yo'q"})
+    return business_id
+
+
+# Ko'rinishlar (sql/075): huquq filtri ichida, kam qoldi = berilganining 20% i yoki undan kami
+_STAFF_SELECT = """
+    SELECT s.member_id, s.member_name, s.member_title, s.product_id, s.product_name, s.unit,
+           s.issued, s.used, s.returned, s.qty, s.is_low, s.updated_at
+      FROM staff_stock_view s
+"""
+
+
+@router.get("/staff-stock", response_model=list[StaffStockOut])
+def staff_stock(member_id: int | None = Query(default=None, ge=1), product_id: int | None = Query(default=None, ge=1),
+                mine: bool = False, low: bool = False, business_id: int = Depends(_stock_reader),
+                db: Session = Depends(get_db)):
+    """Xodimlardagi qoldiq. mine=true — faqat o'zimniki (xodim kabineti)."""
+    rows = db.execute(text(f"""{_STAFF_SELECT}
+         WHERE s.business_id = :b
+           AND (s.issued > 0)
+           AND (CAST(:m AS bigint) IS NULL OR s.member_id = :m)
+           AND (CAST(:p AS bigint) IS NULL OR s.product_id = :p)
+           AND (NOT :mine OR s.member_id = app.my_member_in(:b))
+           AND (NOT :low OR (s.issued > 0 AND s.qty <= s.issued * 0.2))
+         ORDER BY s.member_name, s.product_name
+    """), {"b": business_id, "m": member_id, "p": product_id, "mine": mine, "low": low}).mappings()
+    return [StaffStockOut(**r) for r in rows]
+
+
+@router.get("/staff-stock/moves", response_model=list[StaffStockMoveOut])
+def staff_stock_moves(member_id: int | None = Query(default=None, ge=1), product_id: int | None = Query(default=None, ge=1),
+                      mine: bool = False, limit: int = Query(default=50, ge=1, le=200),
+                      business_id: int = Depends(_stock_reader), db: Session = Depends(get_db)):
+    rows = db.execute(text("""
+        SELECT x.id, x.member_id, x.member_name, x.product_id, x.product_name, x.unit,
+               x.kind, x.qty, x.note, x.created_by_name, x.created_at
+          FROM staff_stock_moves_view x
+         WHERE x.business_id = :b
+           AND (CAST(:m AS bigint) IS NULL OR x.member_id = :m)
+           AND (CAST(:p AS bigint) IS NULL OR x.product_id = :p)
+           AND (NOT :mine OR x.member_id = app.my_member_in(:b))
+         ORDER BY x.created_at DESC, x.id DESC
+         LIMIT :limit
+    """), {"b": business_id, "m": member_id, "p": product_id, "mine": mine, "limit": limit}).mappings()
+    return [StaffStockMoveOut(**r) for r in rows]
+
+
+@router.get("/staff-stock/members")
+def staff_stock_members(business_id: int = Depends(_manage), db: Session = Depends(get_db)) -> list[dict]:
+    """Tovar berish oynasi uchun: muassasaning faol xodimlari (ombor boshqaruvchisiga)."""
+    rows = db.execute(text("""
+        SELECT m.id, u.full_name, m.title, m.role::text AS role
+          FROM business_members m JOIN users u ON u.id = m.user_id
+         WHERE m.business_id = :b AND m.is_active
+         ORDER BY (m.role = 'staff') DESC, u.full_name
+    """), {"b": business_id}).mappings()
+    return [dict(r) for r in rows]
+
+
+@router.post("/staff-stock", response_model=StaffStockOut, status_code=201)
+def staff_stock_move(body: StaffStockIn, business_id: int = Depends(_stock_reader), db: Session = Depends(get_db)):
+    """Berish / sarf / qaytarish. Sarfda member_id berilmasa — o'zim."""
+    member = body.member_id or db.scalar(text("SELECT app.my_member_in(:b)"), {"b": business_id})
+    if member is None:
+        raise HTTPException(422, detail={"code": "member_required", "message": "Xodimni tanlang"})
+    if body.kind != "usage" and body.member_id is None:
+        raise HTTPException(422, detail={"code": "member_required", "message": "Xodimni tanlang"})
+    db.execute(text("SELECT app.staff_stock_move(:b, :m, :p, :k, :q, :n)"),
+               {"b": business_id, "m": member, "p": body.product_id, "k": body.kind, "q": body.qty, "n": body.note})
+    db.commit()
+    row = db.execute(text(f"{_STAFF_SELECT} WHERE s.member_id = :m AND s.product_id = :p"),
+                     {"m": member, "p": body.product_id}).mappings().first()
+    return StaffStockOut(**row)

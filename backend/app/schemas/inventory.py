@@ -76,3 +76,43 @@ class MovementOut(BaseModel):
     note: str | None
     created_by_name: str | None
     created_at: datetime
+
+
+# ─── Xodimlarga taqsimlash (sql/075) ─────────────────────────────────────────
+class StaffStockIn(BaseModel):
+    """issue — ombordan xodimga berish; usage — xodim sarfladi; return — omborga qaytardi.
+    member_id: berish/qaytarishda majburiy; sarfda bo'sh — o'zim (xodim)."""
+    kind: Literal["issue", "usage", "return"]
+    product_id: int = Field(ge=1)
+    member_id: int | None = Field(default=None, ge=1)
+    qty: Decimal = Qty
+    note: str | None = Field(default=None, max_length=500)
+
+
+class StaffStockOut(BaseModel):
+    member_id: int
+    member_name: str
+    member_title: str | None
+    product_id: int
+    product_name: str
+    unit: str
+    issued: float
+    used: float
+    returned: float
+    qty: float
+    is_low: bool
+    updated_at: datetime
+
+
+class StaffStockMoveOut(BaseModel):
+    id: int
+    member_id: int
+    member_name: str
+    product_id: int
+    product_name: str
+    unit: str
+    kind: str
+    qty: float
+    note: str | None
+    created_by_name: str | None
+    created_at: datetime

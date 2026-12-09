@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../../src/auth';
 import { t } from '../../src/i18n';
-import { canSeeInventory, canSeePrices, useStaffBusiness } from '../../src/staffBusiness';
+import { canSeeInventory, canSeePrices, canSeeStaffStock, useStaffBusiness } from '../../src/staffBusiness';
 import { font, Icon, IconName, useTheme } from '../../src/ui';
 
 const TABS: Record<string, { label: string; on: IconName; off: IconName }> = {
@@ -25,7 +25,8 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const { me } = useAuth();
   const { current } = useStaffBusiness(me);
   const prices = current ? canSeePrices(current) : false;
-  const stock = current ? canSeeInventory(current) : false;
+  const manager = current ? canSeeInventory(current) : false;
+  const stock = manager || (current ? canSeeStaffStock(current) : false);
   const pharmacy = current?.business_kind === 'pharmacy';
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line,
@@ -39,7 +40,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
           <Pressable key={route.key} onPress={() => navigateToTab(route.key)} accessibilityRole="tab"
             accessibilityState={{ selected: on }} accessibilityLabel={tab.label} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
             <Icon name={on ? tab.on : tab.off} size={26} color={color} />
-            <Text style={{ fontSize: 12, color, letterSpacing: -0.3, ...font(on ? '600' : '500') }}>{route.name === 'inventory' && pharmacy ? t("Dorilar") : tab.label}</Text>
+            <Text style={{ fontSize: 12, color, letterSpacing: -0.3, ...font(on ? '600' : '500') }}>{route.name === 'inventory' ? (!manager ? t("Tovarlarim") : pharmacy ? t("Dorilar") : tab.label) : tab.label}</Text>
           </Pressable>
         );
       })}

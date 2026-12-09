@@ -9,10 +9,11 @@ import { Modal } from "../../components/Modal";
 import { Badge, Button, Card, Empty, ErrorNote, inputClass, PageTitle, Spinner, Tabs } from "../../components/ui";
 import { vocabFor } from "../vocab";
 import { ScanDialog } from "./ScanDialog";
+import { IssueForm, StaffStockView } from "./StaffStock";
 
 import { t } from "../../i18n";
 const PAGE = 50;
-type View = "active" | "low" | "inactive" | "moves";
+type View = "active" | "low" | "inactive" | "moves" | "staff";
 
 function useRefreshInventory(businessId: number) {
   const queryClient = useQueryClient();
@@ -68,11 +69,12 @@ export function InventoryPage({ membership }: { membership: Membership }) {
         tabs={[
           { id: "active", label: t("Mahsulotlar") },
           { id: "low", label: low > 0 ? t("Kam qolgan ({a})", { a: low }) : t("Kam qolgan") },
+          { id: "staff", label: t("Xodimlarda") },
           { id: "moves", label: t("Harakatlar") },
           { id: "inactive", label: t("Yashirilgan") },
         ]}
       />
-      {view === "moves" ? <Movements businessId={b} /> : (
+      {view === "staff" ? <StaffStockView businessId={b} canManage={canManage} /> : view === "moves" ? <Movements businessId={b} /> : (
         <>
           <div className="mb-3 flex gap-2">
             <label className="relative block min-w-0 flex-1">
@@ -311,7 +313,7 @@ function ProductDialog({ businessId, product, onClose }: {
   );
 }
 
-type MoveKind = "purchase" | "usage" | "write_off" | "count";
+type MoveKind = "purchase" | "usage" | "write_off" | "count" | "to_staff";
 
 function MoveDialog({ businessId, product: p, onClose }: {
   businessId: number;
@@ -354,8 +356,12 @@ function MoveDialog({ businessId, product: p, onClose }: {
           { id: "usage", label: t("Ishlatildi") },
           { id: "write_off", label: t("Hisobdan chiqarish") },
           { id: "count", label: t("Sanoq") },
+          { id: "to_staff", label: t("Xodimga berish") },
         ]}
       />
+      {kind === "to_staff" ? (
+        <IssueForm businessId={businessId} productId={p.id} unit={p.unit} available={p.current_qty} onDone={onClose} />
+      ) : (
       <form onSubmit={submit} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm">{kind === "count" ? t("Sanalgan qoldiq ({a})", { a: p.unit }) : t("Miqdor ({a})", { a: p.unit })}
@@ -376,6 +382,7 @@ function MoveDialog({ businessId, product: p, onClose }: {
         {save.error && <ErrorNote error={save.error} />}
         <Button type="submit" disabled={save.isPending}>{t("Saqlash")}</Button>
       </form>
+      )}
     </Modal>
   );
 }

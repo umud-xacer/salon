@@ -129,6 +129,7 @@ _DB_ERRORS = {
     # Mijozning "Keldim" tugmasi (sql/074)
     "P0467": (409, "too_early", "«Keldim» tugmasi bron vaqtidan 1 soat oldin ishlaydi"),
     "P0468": (409, "too_late", "Bron vaqti tugagan"),
+    "P0469": (409, "insufficient_staff_stock", "Xodimda bu tovardan shuncha qoldiq yo'q"),
 }
 
 

@@ -30,6 +30,9 @@ export const seesAll = (m: Membership) => m.role !== 'staff';
 export const canSeeInventory = (m: Membership) =>
   !!m.permissions?.includes('inventory.view') && (m.modules ? m.modules.includes('inventory') : true);
 
+/** "Tovarlarim": Ombor moduli yoqilgan muassasada har bir xodim o'ziga berilgan tovarlarni ko'radi (sql/075) */
+export const canSeeStaffStock = (m: Membership) => !!m.modules?.includes('inventory');
+
 /** Narxlar setkasi: direktor, administrator, qabulxona (server bilan bir xil huquq — appointments.view_all) */
 export const canSeePrices = (m: Membership) =>
   m.permissions ? m.permissions.includes('appointments.view_all') : m.role !== 'staff';
