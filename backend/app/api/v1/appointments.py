@@ -6,6 +6,7 @@ huquqi yo'q. O'qishda filtrni RLS qiladi: kim qaysi bronni ko'rishini baza hal q
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -148,6 +149,29 @@ def business_bookings(day: date = Query(alias="date"), member_id: int | None = Q
         ORDER BY a.starts_at
     """), {"b": business_id, "d": day, "next": day + timedelta(days=1), "m": member_id}).mappings()
     return [AppointmentOut(**r) for r in rows]
+
+
+class BookedDayOut(BaseModel):
+    day: date
+    count: int
+
+
+@router.get("/businesses/{business_id}/appointments/days", response_model=list[BookedDayOut])
+def booked_days(start: date, days: int = Query(default=14, ge=1, le=62), member_id: int | None = Query(default=None, ge=1),
+                business_id: int = Depends(_require_viewer), db: Session = Depends(get_db)):
+    """Kalendar sanalari ostidagi belgi: qaysi kunlarda faol bron bor (bekor/kelmadi hisobga olinmaydi).
+    Oddiy xodim RLS tufayli faqat o'z bronlarini ko'radi — belgi ham faqat o'ziniki bo'yicha."""
+    rows = db.execute(text("""
+        SELECT (a.starts_at AT TIME ZONE b.timezone)::date AS day, count(*)::int AS count
+          FROM appointments a JOIN businesses b ON b.id = a.business_id
+         WHERE a.business_id = :b
+           AND a.status IN ('pending', 'confirmed', 'in_progress', 'completed')
+           AND a.starts_at >= CAST(:d AS timestamp) AT TIME ZONE b.timezone
+           AND a.starts_at <  CAST(:e AS timestamp) AT TIME ZONE b.timezone
+           AND (CAST(:m AS BIGINT) IS NULL OR a.member_id = :m)
+         GROUP BY 1 ORDER BY 1
+    """), {"b": business_id, "d": start, "e": start + timedelta(days=days), "m": member_id}).mappings()
+    return [BookedDayOut(**r) for r in rows]
 
 
 @router.patch("/businesses/{business_id}/appointments/{appointment_id}/status", response_model=AppointmentOut)

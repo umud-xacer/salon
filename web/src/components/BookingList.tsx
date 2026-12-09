@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { Appointment } from "../api/types";
 import { formatMoney, formatTime, STATUS_LABELS, todayIso } from "./format";
+import { DayStrip } from "./DayStrip";
 import { Badge, Card, Empty, ErrorNote, Spinner } from "./ui";
 import { useVocab } from "../modules/vocab";
 
@@ -38,9 +39,10 @@ export function BookingList({ businessId, showMaster, actions }: {
           />
         </label>
       </div>
+      <DayStrip businessId={businessId} day={day} onPick={setDay} keyPrefix="appointments" />
       {query.isPending && <Spinner />}
       {query.error && <ErrorNote error={query.error} />}
-      {query.data?.length === 0 && <Empty>{t("Bu kunga bron yo'q")}</Empty>}
+      {query.data?.length === 0 && <Empty>{t("Bu kunga bron yo'q")} · {t("Hozircha mijozlar yo'q")}</Empty>}
       <ul className="divide-y divide-line">
         {query.data?.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm">

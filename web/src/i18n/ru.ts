@@ -157,4 +157,8 @@ export const RU: Record<string, string> = {
   "Ismni kiriting": "Введите имя",
   "Faqat Super Admin uchun": "Только для Super Admin",
   "Avval vaqtinchalik parolni almashtiring": "Сначала смените временный пароль",
+  "{n} ta bron": "Записей: {n}",
+  "Bron yo'q": "Нет записей",
+  "Hozircha mijozlar yo'q": "Пока клиентов нет",
+  "Bu haftaga bron yo'q": "На этой неделе записей нет",
 };

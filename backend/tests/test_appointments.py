@@ -339,3 +339,35 @@ def test_status_changes_by_role(client, biz, setup):
     assert r.status_code == 404
     r = client.patch(url(biz, f"appointments/{b['id']}/status"), headers=staff, json={"status": "confirmed"})
     assert r.status_code == 404                                                                    # begona bronni tasdiqlay olmaydi
+
+
+def test_booked_days_indicator(client, biz, setup):
+    """Kalendar belgisi: faqat faol bron bor kunlar; usta faqat o'zinikini; bekor qilinsa belgi yo'qoladi."""
+    s, m, c = setup["service"], setup["master"], setup["client"]
+    other = new_master(client, biz, s)
+    d1, d2, d3 = day_from_today(biz, 9), day_from_today(biz, 10), day_from_today(biz, 11)
+    for clock in ("10:00", "11:00", "12:00", "14:00"):
+        assert book(client, customer(client), m, s, d1, clock).status_code == 201
+    theirs = book(client, c, other, s, d3, "10:00").json()
+
+    def days(tokens, **extra):
+        r = client.get(url(biz, "appointments/days"), headers=auth_header(tokens),
+                       params={"start": str(d1), "days": 3, **extra})
+        assert r.status_code == 200, r.text
+        return {x["day"]: x["count"] for x in r.json()}
+
+    # Direktor hammasini ko'radi; bron yo'q kun (d2) qaytmaydi
+    assert days(biz["owner"]) == {str(d1): 4, str(d3): 1}
+    assert days(biz["owner"], member_id=other["member"]["id"]) == {str(d3): 1}
+    # Usta faqat o'z bronlari bo'yicha
+    assert days(m["tokens"]) == {str(d1): 4}
+    assert days(other["tokens"]) == {str(d3): 1}
+
+    # Bekor qilingan bron belgini olib tashlaydi
+    r = client.post(f"{API}/{theirs['id']}/cancel", headers=auth_header(c), json={})
+    assert r.status_code == 200, r.text
+    assert days(biz["owner"]) == {str(d1): 4}
+
+    assert client.get(url(biz, "appointments/days"), headers=auth_header(c), params={"start": str(d1)}).status_code == 403
+    assert client.get(url(biz, "appointments/days"), headers=auth_header(biz["owner"]),
+                      params={"start": str(d1), "days": 100}).status_code == 422

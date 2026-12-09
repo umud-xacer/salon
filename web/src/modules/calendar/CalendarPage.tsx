@@ -15,6 +15,7 @@ import {
   WEEKDAYS,
   weekdayOf,
 } from "../../components/format";
+import { DayStrip } from "../../components/DayStrip";
 import { Button, Empty, ErrorNote, PageTitle, Spinner } from "../../components/ui";
 import { AppointmentDialog } from "./AppointmentDialog";
 import { BlockDialog, BlockInfoDialog, type BlockPreset } from "./BlockDialog";
@@ -222,6 +223,7 @@ export function CalendarPage({ membership }: { membership: Membership }) {
           </select>
         )}
       </div>
+      <DayStrip businessId={b} day={day} onPick={setDay} memberId={view === "week" ? memberFilter : null} keyPrefix="calendar" />
 
       {canBook && offered > 0 && (
         <button type="button" onClick={() => setWaitlist({ prefill: null })}
@@ -234,6 +236,11 @@ export function CalendarPage({ membership }: { membership: Membership }) {
       {query.isPending && <Spinner />}
       {query.error && <ErrorNote error={query.error} />}
       {data && data.staff.length === 0 && <Empty>{t("Hali {a} qo'shilmagan", { a: v.staffMany })}</Empty>}
+      {data && data.staff.length > 0 && columns.every((c) => c.items.length === 0) && (
+        <p className="mb-3 rounded-lg border border-line bg-white px-3 py-2 text-sm text-muted" role="status">
+          {view === "day" ? t("Bu kunga bron yo'q") : t("Bu haftaga bron yo'q")} · {t("Hozircha mijozlar yo'q")}
+        </p>
+      )}
       {data && data.staff.length > 0 && (
         <TimeGrid
           columns={columns}

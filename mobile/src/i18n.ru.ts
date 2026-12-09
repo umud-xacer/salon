@@ -825,4 +825,7 @@ export const RU: Record<string, string> = {
   "Birinchi 100 ta ko'rsatildi — qidiruvdan foydalaning": "Показаны первые 100 — используйте поиск",
   "Kirim, chiqim va sanoq — veb-panelda": "Приход, расход и инвентаризация — в веб-панели",
   "Ombor faqat direktor va administrator uchun (Ombor moduli yoqilgan bo'lsa).": "Склад доступен директору и администратору (если модуль «Склад» включён).",
+  "{n} ta bron": "Записей: {n}",
+  "Bron yo'q": "Нет записей",
+  "Hozircha mijozlar yo'q. Yangi bron tushsa, shu yerda ko'rinadi va bildirishnoma keladi": "Пока клиентов нет. Новая запись появится здесь, и придёт уведомление",
 };

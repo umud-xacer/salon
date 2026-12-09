@@ -52,13 +52,25 @@ export default function StaffToday() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [marks, setMarks] = useState<Record<string, number>>({});   // sana -> faol bronlar soni (nuqta uchun)
   const strip = useRef<ScrollViewInstance>(null);
 
   const businessId = current?.business_id;
   const days = useMemo(() => Array.from({ length: 17 }, (_, i) => addDays(today(), i - 3)), []);
 
+  // Sana qatori ostidagi nuqtalar: qaysi kunda faol bron bor (xodimga — faqat o'ziniki, RLS)
+  const loadMarks = useCallback(async () => {
+    if (!businessId) return;
+    try {
+      const rows = await api<{ day: string; count: number }[]>(
+        `/businesses/${businessId}/appointments/days?start=${days[0]}&days=${days.length}`);
+      setMarks(Object.fromEntries(rows.map((r) => [r.day, r.count])));
+    } catch { /* belgi ixtiyoriy — jadval baribir ishlaydi */ }
+  }, [businessId, days]);
+
   const load = useCallback(async (quiet = false) => {
     if (!businessId) return;
+    void loadMarks();
     if (!quiet) setLoading(true);
     try {
       setItems(await api<StaffAppointment[]>(`/businesses/${businessId}/appointments?date=${day}`));
@@ -68,7 +80,7 @@ export default function StaffToday() {
     } finally {
       setLoading(false);
     }
-  }, [businessId, day]);
+  }, [businessId, day, loadMarks]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
@@ -87,6 +99,7 @@ export default function StaffToday() {
     try {
       const updated = await run();
       setItems((xs) => xs.map((x) => (x.id === a.id ? { ...x, ...updated } : x)));
+      void loadMarks();
     } catch (e) {
       Alert.alert(t("Bajarib bo'lmadi"), e instanceof ApiError ? e.message : t("Internetni tekshirib, qayta urinib ko'ring"));
     } finally {
@@ -170,11 +183,14 @@ export default function StaffToday() {
               onLayout={() => strip.current?.scrollTo({ x: 3 * 58 - 16, animated: false })}>
               {days.map((d) => {
                 const on = d === day;
+                const n = marks[d] ?? 0;
                 return (
                   <Pressable key={d} onPress={() => setDay(d)} style={[s.day, on && s.dayOn]} accessibilityRole="tab"
-                    accessibilityState={{ selected: on }}>
+                    accessibilityState={{ selected: on }}
+                    accessibilityHint={n ? t("{n} ta bron", { n }) : t("Bron yo'q")}>
                     <Text style={[s.dayWeek, on && { color: c.ctaText }]}>{d === today() ? t("Bugun") : weekday(d)}</Text>
                     <Text style={[s.dayNum, on && { color: c.ctaText }]}>{Number(d.slice(8))}</Text>
+                    <View style={[s.dot, n > 0 && { backgroundColor: on ? c.ctaText : c.accent }]} />
                   </Pressable>
                 );
               })}
@@ -191,7 +207,7 @@ export default function StaffToday() {
         )}
         ListEmptyComponent={loading ? undefined : (
           <EmptyState icon="calendar-clear-outline" title={t("Bu kunga bron yo'q")}
-            text={t("Yangi bron tushsa, shu yerda ko'rinadi va bildirishnoma keladi")} />
+            text={t("Hozircha mijozlar yo'q. Yangi bron tushsa, shu yerda ko'rinadi va bildirishnoma keladi")} />
         )}
         renderItem={({ item: a, index }) => {
           const st = STATUS[a.status];
@@ -299,6 +315,7 @@ const useStyles = makeStyles((c) => ({
   day: { width: 50, paddingVertical: 10, borderRadius: 16, alignItems: 'center', gap: 2, backgroundColor: c.surface,
     borderWidth: 1, borderColor: c.line },
   dayOn: { backgroundColor: c.cta, borderColor: c.cta },
+  dot: { width: 5, height: 5, borderRadius: 3, marginTop: 1, backgroundColor: 'transparent' },
   dayWeek: { fontSize: 11, fontWeight: '700', color: c.muted },
   dayNum: { fontSize: 18, fontWeight: '800', color: c.text },
   stats: { flexDirection: 'row', gap: 8, marginTop: 16 },
