@@ -226,6 +226,14 @@ def telegram_bind_chat(db: Session, nonce: str, tg_user_id: int, chat_id: int) -
     return row is not None
 
 
+def telegram_pending(db: Session, tg_user_id: int) -> bool:
+    """Shu Telegram foydalanuvchisiga biriktirilgan, hali raqam kutayotgan kirish so'rovi bormi"""
+    return bool(db.scalar(text("""
+        SELECT EXISTS (SELECT 1 FROM telegram_logins
+                        WHERE tg_user_id = :u AND status = 'pending' AND expires_at > now())
+    """), {"u": tg_user_id}))
+
+
 def telegram_contact(db: Session, tg_user_id: int, contact_user_id: int | None, raw_phone: str,
                      full_name: str) -> str:
     """Bot kontakt oldi. Natija: ok | not_own | bad_phone | no_request."""

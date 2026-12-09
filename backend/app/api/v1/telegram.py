@@ -15,6 +15,12 @@ from app.services import auth_service, telegram_bot as tg
 
 router = APIRouter(prefix="/telegram", tags=["telegram"])
 log = logging.getLogger("telegram")
+if not log.handlers:                  # API'da root logging sozlanmagan — kirish boti diagnostikasi ko'rinsin
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(levelname)s:     telegram: %(message)s"))
+    log.addHandler(_h)
+    log.setLevel(logging.INFO)
+    log.propagate = False
 
 MSG = {
     "ask": "Chronix'ga kirish uchun pastdagi «📱 Raqamni yuborish» tugmasini bosing.\n\n"
@@ -27,6 +33,12 @@ MSG = {
           "✅ Номер подтверждён. Вернитесь в приложение или на сайт Chronix — вход выполнится автоматически.",
     "not_own": "Faqat o'zingizning raqamingizni tugma orqali yuboring.\n\n"
                "Отправьте, пожалуйста, свой номер с помощью кнопки.",
+    # So'rov ochiq, lekin kontakt o'rniga matn keldi (raqamni qo'lda yozdi va h.k.) — ilovaga qaytarib
+    # yubormaymiz (aks holda aylana: yangi so'rov -> yana matn), tugmani qayta ko'rsatamiz
+    "use_button": "Raqamni qo'lda yozmang — pastdagi «📱 Raqamni yuborish» tugmasini bosing va «Yuborish / OK» ni "
+                  "tasdiqlang. Tugma ko'rinmasa, yozish maydoni yonidagi ⌨️ belgisini bosing.\n\n"
+                  "Не вводите номер вручную — нажмите кнопку «📱 Отправить номер» внизу и подтвердите. "
+                  "Если кнопки не видно, нажмите значок ⌨️ рядом с полем ввода.",
     "bad_phone": "Bu raqamni qabul qilib bo'lmadi. Telegram hisobingizdagi telefon raqamini tekshiring.\n\n"
                  "Не удалось принять этот номер. Проверьте номер телефона в вашем аккаунте Telegram.",
     "no_request": "Kirish so'rovi topilmadi yoki eskirgan. Ilovada qaytadan «Telegram orqali kirish» ni bosing.\n\n"
@@ -63,6 +75,7 @@ async def webhook(request: Request, db: Session = Depends(get_auth_db),
         result = auth_service.telegram_contact(db, user_id, contact.get("user_id"),
                                                str(contact.get("phone_number") or ""), name or "")
         markup = tg.REMOVE_KEYBOARD if result in ("ok", "no_request") else tg.CONTACT_KEYBOARD
+        log.info("tg-login update: kind=contact result=%s", result)          # raqam log'ga yozilmaydi
         tg.send_message(chat_id, MSG[result], markup)
     elif text_.startswith("/start"):
         parts = text_.split(maxsplit=1)
@@ -70,9 +83,15 @@ async def webhook(request: Request, db: Session = Depends(get_auth_db),
         if not nonce:
             tg.send_message(chat_id, MSG["hello"], tg.REMOVE_KEYBOARD)
         elif 16 <= len(nonce) <= 64 and auth_service.telegram_bind_chat(db, nonce, user_id, chat_id):
+            log.info("tg-login update: kind=start result=bound")
             tg.send_message(chat_id, MSG["ask"], tg.CONTACT_KEYBOARD)
         else:
+            log.info("tg-login update: kind=start result=expired")
             tg.send_message(chat_id, MSG["expired"], tg.REMOVE_KEYBOARD)
+    elif auth_service.telegram_pending(db, user_id):
+        log.info("tg-login update: kind=%s result=use_button", "text" if text_ else "other")
+        tg.send_message(chat_id, MSG["use_button"], tg.CONTACT_KEYBOARD)
     else:
+        log.info("tg-login update: kind=%s result=hello", "text" if text_ else "other")
         tg.send_message(chat_id, MSG["hello"])
     return {"ok": True}

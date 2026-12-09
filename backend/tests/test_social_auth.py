@@ -361,3 +361,18 @@ def test_panel_google_links_with_password_then_one_tap(client, superadmin, monke
     r = client.post(f"{API}/auth/google", json={"id_token": "t" * 40, "panel": True})
     assert r.status_code == 403 and r.json()["detail"]["code"] == "not_linked" and "Google" in r.json()["detail"]["message"]
     assert client.post(f"{API}/auth/google", json={"id_token": "t" * 40}).json()["login"] is not None
+
+
+def test_text_instead_of_contact_shows_button_again(client, bot):
+    """So'rov ochiq turganda raqam qo'lda yozilsa — ilovaga qaytarib yubormaymiz, tugmani qayta ko'rsatamiz."""
+    s = start(client)
+    tg_id = 7_100_000_000 + (int(s["nonce"].encode().hex()[:6], 16) % 1_000_000)
+    client.post(f"{API}/telegram/webhook", headers=HDR, json=tg_update(tg_id, text_=f"/start {s['nonce']}"))
+    bot.clear()
+    assert client.post(f"{API}/telegram/webhook", headers=HDR, json=tg_update(tg_id, text_="+998 90 123 45 67")).status_code == 200
+    assert "Raqamni qo'lda yozmang" in bot[-1][1]
+    r = poll(client, s["nonce"])
+    assert r.status_code == 200 and r.json()["status"] != "ok"                       # so'rov hali ochiq
+    # So'rovsiz yozgan odamga — oddiy salom (ilovada boshlash kerak)
+    client.post(f"{API}/telegram/webhook", headers=HDR, json=tg_update(tg_id + 1, text_="salom"))
+    assert "Salom! Bu Chronix" in bot[-1][1]
