@@ -209,6 +209,7 @@ export type Slot = { starts_at: string; ends_at: string; time: string };
 
 export type Appointment = {
   id: number;
+  arrived_at?: string | null;           // "Keldim" (mijoz) yoki "Mijoz keldi" (qabulxona/usta)
   business_name: string | null;
   business_slug: string | null;
   business_address: string | null;

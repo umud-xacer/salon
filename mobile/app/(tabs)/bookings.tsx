@@ -30,6 +30,9 @@ const MONTHS = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', '
 // Vaqti o'tib ketgan bron "Faol"da turmaydi: tasdiqlanmagani server tomonida avtomatik bekor bo'ladi,
 // tasdiqlangani (salon yakunlamagan bo'lsa) "Tarix"ga o'tadi
 const isPast = (a: Appointment) => new Date(a.ends_at).getTime() <= Date.now();
+// "Keldim": bron boshlanishidan 1 soat oldindan tugashigacha (server ham shuni tekshiradi)
+const canArrive = (a: Appointment) => (a.status === 'pending' || a.status === 'confirmed') && !a.arrived_at
+  && Date.now() >= new Date(a.starts_at).getTime() - 60 * 60_000 && !isPast(a);
 const inTab = (a: Appointment, tab: Tab) => {
   if (tab === 'cancelled') return a.status === 'cancelled' || a.status === 'no_show';
   if (tab === 'history') return a.status === 'completed' || (a.status === 'confirmed' && isPast(a));
@@ -93,6 +96,11 @@ export default function Bookings() {
       Alert.alert(t("Xatolik"), e instanceof ApiError ? e.message : t("Bajarib bo'lmadi"));
     }
   };
+
+  const arrive = (a: Appointment) => act(async () => {
+    await api(`/appointments/${a.id}/arrived`, { method: 'POST' });
+    Alert.alert(t("Xush kelibsiz!"), t("Mutaxassis va administratorga kelganingiz haqida xabar berildi."));
+  });
 
   const cancel = (a: Appointment) => Alert.alert(t("Bronni bekor qilasizmi?"), dateTimeOf(a.starts_at), [
     { text: t("Yo'q"), style: 'cancel' },
@@ -182,7 +190,20 @@ export default function Bookings() {
                     <Text style={[ty.small, { flex: 1 }]}>{a.cancel_reason}</Text>
                   </View>
                 )}
-                {a.attendance === 'confirmed' && open && (
+                {a.arrived_at && (a.status === 'pending' || a.status === 'confirmed') && !isPast(a) && (
+                  <View style={[s.note, { backgroundColor: c.successSoft }]}>
+                    <Icon name="location" size={16} color={c.success} />
+                    <Text style={[ty.small, { flex: 1, color: c.success, fontWeight: '700' }]}>
+                      {t("Kelganingiz qayd etildi — mutaxassisga xabar berildi")}
+                    </Text>
+                  </View>
+                )}
+                {canArrive(a) && (
+                  <View style={{ marginTop: 12 }}>
+                    <Button title={t("Keldim")} icon="location-outline" onPress={() => { void arrive(a); }} />
+                  </View>
+                )}
+                {a.attendance === 'confirmed' && open && !a.arrived_at && (
                   <View style={[s.note, { backgroundColor: c.successSoft }]}>
                     <Icon name="checkmark-circle" size={16} color={c.success} />
                     <Text style={[ty.small, { color: c.success, fontWeight: '700' }]}>{t("Borishingiz tasdiqlangan")}</Text>

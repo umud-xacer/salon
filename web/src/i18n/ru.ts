@@ -161,4 +161,6 @@ export const RU: Record<string, string> = {
   "Bron yo'q": "Нет записей",
   "Hozircha mijozlar yo'q": "Пока клиентов нет",
   "Bu haftaga bron yo'q": "На этой неделе записей нет",
+  "Mijoz keldi": "Клиент пришёл",
+  "Yana {a} ta": "Ещё {a}",
 };

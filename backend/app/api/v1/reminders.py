@@ -16,6 +16,15 @@ def attend(appointment_id: int = Path(ge=1), db: Session = Depends(get_db)):
     db.commit()
 
 
+@router.post("/appointments/{appointment_id}/arrived")
+def client_arrived(appointment_id: int = Path(ge=1), db: Session = Depends(get_db)) -> dict:
+    """Mijozning "Keldim" tugmasi: mutaxassis va administratorga "Mijoz keldi" (sql/074).
+    notified=false — oldin bosilgan, xabar qayta ketmadi."""
+    notified = db.scalar(text("SELECT app.client_arrived(:id)"), {"id": appointment_id})
+    db.commit()
+    return {"notified": bool(notified)}
+
+
 @router.get("/appointments/{appointment_id}/client-contact", response_model=ClientContactOut)
 def client_contact(appointment_id: int = Path(ge=1), db: Session = Depends(get_db)):
     """Ustaning qo'ng'iroq tugmasi: faqat ochiq ogohlantirish bo'yicha ishlaydi."""

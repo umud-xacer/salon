@@ -77,6 +77,11 @@ async function handleAction(router: ReturnType<typeof useRouter>, r: Notificatio
     router.push({ pathname: '/review', params: { appointmentId: String(data.appointment_id) } });
     return;
   }
+  // Mijoz "Keldim" bosdi (sql/074) — xodim kabinetidagi kunlik jadval
+  if (data.type === 'client_arrived') {
+    router.push('/staff');
+    return;
+  }
   if (typeof data.type === 'string' && data.type.startsWith('promo_') && typeof data.slug === 'string') {
     router.push({ pathname: '/business/[slug]', params: { slug: data.slug } });
     return;

@@ -37,12 +37,9 @@ def cats(client):
     return {c["slug"]: c["id"] for c in client.get("/api/v1/catalog/categories").json()}
 
 
-_chats = iter(range(7_000_000_001, 7_999_999_999))
-
-
 def link_telegram(admin, user_id) -> int:
     """Mutaxassis Telegram'ini ulagan (bot orqali o'z raqamini tasdiqlagan) holat."""
-    chat = next(_chats)
+    chat = 7_000_000_000 + user_id                    # foydalanuvchiga xos: modul qayta yuklansa ham takrorlanmaydi
     with admin.begin() as c:
         c.execute(text("INSERT INTO user_identities (user_id, provider, subject, chat_id) VALUES (:u, 'telegram', :s, :c)"),
                   {"u": user_id, "s": str(chat), "c": chat})

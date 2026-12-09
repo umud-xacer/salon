@@ -828,4 +828,7 @@ export const RU: Record<string, string> = {
   "{n} ta bron": "Записей: {n}",
   "Bron yo'q": "Нет записей",
   "Hozircha mijozlar yo'q. Yangi bron tushsa, shu yerda ko'rinadi va bildirishnoma keladi": "Пока клиентов нет. Новая запись появится здесь, и придёт уведомление",
+  "Keldim": "Я пришёл",
+  "Mutaxassis va administratorga kelganingiz haqida xabar berildi.": "Специалист и администратор уведомлены о вашем приходе.",
+  "Kelganingiz qayd etildi — mutaxassisga xabar berildi": "Ваш приход отмечен — специалист уведомлён",
 };

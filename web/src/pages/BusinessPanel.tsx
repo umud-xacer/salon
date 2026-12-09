@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useParams } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthProvider";
 import { AttendanceAlerts } from "../components/AttendanceAlerts";
+import { ArrivalNotices } from "../components/ArrivalNotices";
 import { BranchSwitcher, chainMemberships } from "../components/BranchSwitcher";
 import { AppShell } from "../layouts/AppShell";
 import { panelVocab, sectionsFor, sectionUrl } from "../modules/registry";
@@ -64,6 +65,7 @@ export function BusinessPanel() {
         <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>
       <AttendanceAlerts />
+      <ArrivalNotices />
     </AppShell>
     </VocabContext.Provider>
   );
