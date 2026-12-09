@@ -46,6 +46,19 @@ class BulkProductsOut(BaseModel):
     rows: list[BulkRowResult]
 
 
+class BarcodeSuggestion(BaseModel):
+    name: str
+    unit: str | None = None
+    category: str | None = None
+    source: str                 # own | community | openbeautyfacts | openfoodfacts | openproductsfacts | upcitemdb
+
+
+class BarcodeLookupOut(BaseModel):
+    """Skaner natijasi: omborda bor mahsulot (product) yoki yangi mahsulot uchun nom taklifi (suggestion) yoki hech narsa."""
+    product: "ProductOut | None" = None
+    suggestion: BarcodeSuggestion | None = None
+
+
 class ProductTemplateOut(BaseModel):
     name: str
     category: str
@@ -144,3 +157,6 @@ class StaffStockMoveOut(BaseModel):
     note: str | None
     created_by_name: str | None
     created_at: datetime
+
+
+BarcodeLookupOut.model_rebuild()      # ProductOut pastroqda e'lon qilingan

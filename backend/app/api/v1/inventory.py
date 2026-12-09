@@ -8,10 +8,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_permission
-from app.schemas.inventory import (BulkProductsIn, BulkProductsOut, BulkRowResult, CountIn, InventorySummary,
+from app.schemas.inventory import (BarcodeLookupOut, BarcodeSuggestion, BulkProductsIn, BulkProductsOut, BulkRowResult, CountIn, InventorySummary,
                                    MovementIn, MovementOut, ProductCreate, ProductIn, ProductOut, ProductTemplateOut,
                                    ProductUpdate, StaffStockIn, StaffStockMoveOut, StaffStockOut)
 from app.services import audit
+from app.services.barcode_lookup import lookup_external
 from app.services.product_templates import normalize_name, normalize_unit, templates_for
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["inventory"])
@@ -183,10 +184,50 @@ def create_products_bulk(body: BulkProductsIn, business_id: int = Depends(_manag
         if item.barcode:
             codes.add(item.barcode)
         audit.log(db, business_id, "create", "product", product_id, {"bulk": True})
+        _learn(db, business_id, item)
         rows.append(BulkRowResult(row=i, status="created", product_id=product_id))
     db.commit()
     count = lambda s: sum(r.status == s for r in rows)      # noqa: E731
     return BulkProductsOut(created=count("created"), duplicates=count("duplicate"), invalid=count("invalid"), rows=rows)
+
+
+_EXTERNAL_MISS_TTL_DAYS = 7      # topilmagan kod tashqi manbadan 7 kunda bir qayta so'raladi
+
+
+def _learn(db: Session, business_id: int, item: ProductIn) -> None:
+    """Kod bilan saqlangan mahsulot nomini eslab qoladi (sql/077) — keyingi safar skaner shu nomni taklif qiladi."""
+    if item.barcode:
+        c = _clean(item)
+        db.execute(text("SELECT app.barcode_learn(:b, :code, :name, :unit, :category)"),
+                   {"b": business_id, "code": item.barcode, "name": c["name"], "unit": c["unit"], "category": c["category"]})
+
+
+@router.get("/products/barcode-lookup/{barcode}", response_model=BarcodeLookupOut)
+def barcode_lookup(barcode: str = Path(pattern=r"^[0-9A-Za-z-]{4,64}$"), business_id: int = Depends(_manage),
+                   db: Session = Depends(get_db)):
+    """Skaner: 1) omborda bormi; 2) shu muassasa yoki kamida 2 ta muassasa avval bergan nom; 3) tashqi manba keshi;
+    4) ochiq bazalardan (qisqa timeout). Hech biri topmasa — bo'sh javob, oyna qo'lda yozishga o'tadi."""
+    row = db.execute(text(f"{_PRODUCT_SELECT} WHERE p.business_id = :b AND p.barcode = :c"),
+                     {"b": business_id, "c": barcode}).mappings().first()
+    if row is not None:
+        return BarcodeLookupOut(product=ProductOut(**row))
+    hit = db.execute(text("""
+        SELECT name, unit, category, source, fetched_at >= now() - make_interval(days => :ttl) AS fresh
+          FROM app.barcode_suggest(:b, :c)
+    """), {"b": business_id, "c": barcode, "ttl": _EXTERNAL_MISS_TTL_DAYS}).mappings().first()
+    if hit is not None and hit["name"]:
+        return BarcodeLookupOut(suggestion=BarcodeSuggestion(name=hit["name"], unit=hit["unit"],
+                                                             category=hit["category"], source=hit["source"]))
+    if hit is not None and hit["fresh"]:            # yaqinda so'ralgan va topilmagan
+        return BarcodeLookupOut()
+    found = lookup_external(barcode)
+    if found.result is None and not found.definitive:
+        return BarcodeLookupOut()        # ichki kod, izlash o'chiq yoki tarmoq xatosi — "topilmadi" keshlanmaydi
+    name, category, source = found.result if found.result else (None, None, "none")
+    db.execute(text("SELECT app.barcode_external_save(:b, :c, :n, :cat, :s)"),
+               {"b": business_id, "c": barcode, "n": name, "cat": category, "s": source})
+    db.commit()
+    return BarcodeLookupOut(suggestion=BarcodeSuggestion(name=name, category=category, source=source) if name else None)
 
 
 @router.post("/products", response_model=ProductOut, status_code=201)
@@ -199,6 +240,7 @@ def create_product(body: ProductCreate, business_id: int = Depends(_manage), db:
         VALUES (:b, :name, :sku, :category, :barcode, :unit, :cost, :sale, :min) RETURNING id
     """), {"b": business_id, **_clean(body)})
     audit.log(db, business_id, "create", "product", product_id)
+    _learn(db, business_id, body)
     if body.initial_qty > 0:        # mahsulot va birinchi kirim bitta tranzaksiyada: yarim saqlanib qolmaydi
         _insert_movement(db, business_id, product_id, "purchase", body.initial_qty, body.cost_price, None)
     db.commit()
@@ -217,6 +259,7 @@ def update_product(body: ProductUpdate, product_id: int = Path(ge=1), business_i
     """), {"id": product_id, "b": business_id, "active": body.is_active, **_clean(body)}).rowcount
     if not updated:
         raise _NOT_FOUND
+    _learn(db, business_id, body)
     audit.log(db, business_id, "update", "product", product_id,
               {"cost_price": body.cost_price, "sale_price": body.sale_price, "is_active": body.is_active})
     db.commit()

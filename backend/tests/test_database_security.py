@@ -634,3 +634,27 @@ def test_staff_stock_write_only_through_function(world):
     with api_session(None) as db:
         for table in ("staff_stock", "staff_stock_moves", "staff_stock_view", "staff_stock_moves_view"):
             assert db.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
+
+
+def test_barcode_names_only_through_functions(world):
+    """sql/077: o'rganilgan nomlar va tashqi kesh jadvallariga to'g'ridan-to'g'ri kirish yo'q;
+    funksiyalar faqat 'inventory.manage' bilan (B direktori A muassasasi nomidan yozolmaydi va o'qiyolmaydi)."""
+    a, b = world["a"], world["b"]
+    with api_session(uid(a["owner"])) as db:
+        for sql in ("SELECT count(*) FROM barcode_names", "SELECT count(*) FROM barcode_external",
+                    "INSERT INTO barcode_names (barcode, business_id, name) VALUES ('12345678', 1, 'x1')",
+                    "INSERT INTO barcode_external (barcode, source) VALUES ('12345678', 'none')"):
+            with pytest.raises(DBAPIError) as e:
+                db.execute(text(sql))
+            assert sqlstate(e) == "42501"
+            db.rollback()
+        db.execute(text("SELECT app.barcode_learn(:b, '77700011', 'Sinov nomi', 'dona', NULL)"), {"b": a["id"]})
+        db.commit()
+    with api_session(uid(b["owner"])) as db:
+        for sql in ("SELECT * FROM app.barcode_suggest(:b, '77700011')",
+                    "SELECT app.barcode_learn(:b, '77700011', 'Soxta', 'dona', NULL)",
+                    "SELECT app.barcode_external_save(:b, '77700011', NULL, NULL, 'none')"):
+            with pytest.raises(DBAPIError) as e:
+                db.execute(text(sql), {"b": a["id"]})
+            assert sqlstate(e) == "42501"
+            db.rollback()

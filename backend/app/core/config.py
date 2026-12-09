@@ -32,6 +32,9 @@ class Settings(BaseSettings):
 
     # API himoyasi (app/core/ip_guard.py): oshib ketsa kalit ip_block_minutes ga bloklanadi
     ip_guard_enabled: bool = True
+    # Skanerda topilmagan kod nomini ochiq bazalardan izlash (Open Food/Beauty/Products Facts, UPCitemdb). test — o'chiq
+    barcode_lookup_external: bool = True
+    barcode_lookup_timeout: float = 3.0
     ip_block_minutes: int = Field(default=10, ge=1, le=1440)
     ip_anon_rpm: int = Field(default=1200, ge=10)          # kirmagan: bir IP, daqiqasiga (operator NAT hisobga olingan)
     ip_user_rpm: int = Field(default=600, ge=10)           # kirgan foydalanuvchi + IP, daqiqasiga

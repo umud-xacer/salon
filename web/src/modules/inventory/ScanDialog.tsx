@@ -1,6 +1,6 @@
 // "Skanerlash" oynasi: kamera -> kod bo'yicha qidiruv -> topilsa kirim/chiqim, topilmasa tezkor qo'shish.
 // Bir amal tugagach yana skaner ochiladi — ketma-ket bir nechta mahsulotni o'tkazish uchun.
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ScanLine } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -10,12 +10,15 @@ import { formatMoney, formatQty } from "../../components/format";
 import { Modal } from "../../components/Modal";
 import { Badge, Button, ErrorNote, inputClass, Spinner, Tabs } from "../../components/ui";
 import { t } from "../../i18n";
-import { createScanned, findByBarcode, moveStock, normalizeBarcode, type QuickMove } from "./barcode";
+import { api } from "../../api/client";
+import { UNITS } from "./BulkAdd";
+import { createScanned, findByBarcode, lookupBarcode, moveStock, normalizeBarcode, SOURCE_LABELS,
+         type BarcodeSuggestion, type QuickMove } from "./barcode";
 
 type Step =
   | { at: "scan" }
   | { at: "found"; product: Product }
-  | { at: "missing"; code: string };
+  | { at: "missing"; code: string; suggestion: BarcodeSuggestion | null };
 
 export function ScanDialog({ businessId, canManage, onChanged, onEdit, onClose }: {
   businessId: number;
@@ -30,8 +33,12 @@ export function ScanDialog({ businessId, canManage, onChanged, onEdit, onClose }
   const [done, setDone] = useState("");       // oxirgi bajarilgan amal xabari
 
   const lookup = useMutation({
-    mutationFn: (code: string) => findByBarcode(businessId, code).then((product) => ({ code, product })),
-    onSuccess: ({ code, product }) => setStep(product ? { at: "found", product } : { at: "missing", code }),
+    // Boshqaruvchi: topilmasa nom ham izlanadi (o'z bazasi -> o'rganilgan -> ochiq bazalar). Ko'ruvchi: faqat qidiruv
+    mutationFn: async (code: string) => canManage
+      ? { code, ...(await lookupBarcode(businessId, code)) }
+      : { code, product: await findByBarcode(businessId, code), suggestion: null },
+    onSuccess: ({ code, product, suggestion }) =>
+      setStep(product ? { at: "found", product } : { at: "missing", code, suggestion }),
   });
   // Amal tugagach kamera hali o'sha mahsulotga qarab turadi — shu kod bir necha soniya qayta ochilmasin
   const justDone = useRef({ code: "", until: 0 });
@@ -66,7 +73,9 @@ export function ScanDialog({ businessId, canManage, onChanged, onEdit, onClose }
               <CheckCircle2 size={16} className="mt-0.5 shrink-0" aria-hidden /> <span>{done}</span>
             </p>
           )}
-          {lookup.isPending ? <Spinner /> : <BarcodeScanner onDetected={(text) => search(text, true)} />}
+          {lookup.isPending ? (
+            <div className="py-6 text-center text-sm text-muted"><Spinner />{canManage && t("Mahsulot nomi izlanmoqda...")}</div>
+          ) : <BarcodeScanner onDetected={(text) => search(text, true)} />}
           {badCode && (
             <p role="alert" className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">
               {t("Bu kod mahsulot shtrix-kodi emas (4–64 ta harf yoki raqam bo'lishi kerak). Boshqasini o'qiting.")}
@@ -87,7 +96,8 @@ export function ScanDialog({ businessId, canManage, onChanged, onEdit, onClose }
           onDone={again} onEdit={() => { onEdit(step.product); }} />
       )}
       {step.at === "missing" && (
-        <Missing businessId={businessId} code={step.code} canManage={canManage} onChanged={onChanged} onDone={again} />
+        <Missing businessId={businessId} code={step.code} suggestion={step.suggestion} canManage={canManage}
+          onChanged={onChanged} onDone={again} />
       )}
     </Modal>
   );
@@ -180,15 +190,28 @@ function Found({ businessId, product: p, canManage, onChanged, onDone, onEdit }:
   );
 }
 
-function Missing({ businessId, code, canManage, onChanged, onDone }: {
+function Missing({ businessId, code, suggestion, canManage, onChanged, onDone }: {
   businessId: number;
   code: string;
+  suggestion: BarcodeSuggestion | null;
   canManage: boolean;
   onChanged: () => Promise<unknown>;
   onDone: (message?: string) => void;
 }) {
-  const [name, setName] = useState("");
-  const [unit, setUnit] = useState("dona");
+  const [name, setName] = useState(suggestion?.name ?? "");
+  const [unit, setUnit] = useState(suggestion?.unit ?? "dona");
+  const [category, setCategory] = useState(suggestion?.category ?? "");
+  // Nom topilmasa — tayyor ro'yxatdan (muassasa turiga mos) yozish paytida taklif
+  const templates = useQuery({
+    queryKey: ["product-templates", businessId],
+    queryFn: () => api<{ name: string; unit: string; category: string }[]>(`/businesses/${businessId}/products/templates`),
+    enabled: canManage,
+  });
+  const pickTemplate = (v: string) => {
+    setName(v);
+    const tpl = templates.data?.find((x) => x.name === v);
+    if (tpl) { setUnit(tpl.unit); setCategory(tpl.category); }
+  };
   const [cost, setCost] = useState("0");
   const [sale, setSale] = useState("");
   const [qty, setQty] = useState("1");
@@ -196,7 +219,7 @@ function Missing({ businessId, code, canManage, onChanged, onDone }: {
   const save = useMutation({
     mutationFn: () => createScanned(businessId, {
       barcode: code, name: name.trim(), unit: unit.trim(), cost_price: Number(cost), sale_price: Number(sale),
-      initial_qty: Number(qty),
+      initial_qty: Number(qty), category: category.trim() || null,
     }),
     onSuccess: async (created) => {
       await onChanged();
@@ -224,7 +247,13 @@ function Missing({ businessId, code, canManage, onChanged, onDone }: {
       </div>
       <label className="block text-sm">{t("Nomi")}
         <input className={inputClass} required data-autofocus autoFocus minLength={2} maxLength={120} value={name}
-          onChange={(e) => setName(e.target.value)} />
+          list="scan-templates" onChange={(e) => pickTemplate(e.target.value)} />
+        <datalist id="scan-templates">{templates.data?.map((x) => <option key={x.name} value={x.name} />)}</datalist>
+        <span className="mt-1 block text-xs text-muted">
+          {suggestion
+            ? t("Nom avtomatik topildi: {a}. Tekshirib, kerak bo'lsa o'zgartiring.", { a: t(SOURCE_LABELS[suggestion.source] ?? suggestion.source) })
+            : t("Nom topilmadi — yozing yoki tayyor ro'yxatdan tanlang. Saqlagach, bu kod eslab qolinadi.")}
+        </span>
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm">{t("Sotuv narxi")}
@@ -243,8 +272,11 @@ function Missing({ businessId, code, canManage, onChanged, onDone }: {
           <input className={inputClass} required maxLength={20} list="scan-units" value={unit}
             onChange={(e) => setUnit(e.target.value)} />
           <datalist id="scan-units">
-            {["dona", "ml", "l", "g", "kg", "quti"].map((u) => <option key={u} value={u} />)}
+            {UNITS.map((u) => <option key={u} value={u} />)}
           </datalist>
+        </label>
+        <label className="block text-sm sm:col-span-2">{t("Kategoriya")}
+          <input className={inputClass} maxLength={80} value={category} onChange={(e) => setCategory(e.target.value)} />
         </label>
       </div>
       {save.error && <ErrorNote error={save.error} />}

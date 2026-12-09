@@ -27,6 +27,34 @@ export async function findByBarcode(businessId: number, code: string): Promise<P
   }
 }
 
+/** Yangi mahsulot uchun nom taklifi: shu muassasa avval bergan nom, 2+ muassasa bergan nom yoki ochiq bazalar */
+export interface BarcodeSuggestion {
+  name: string;
+  unit: string | null;
+  category: string | null;
+  source: string;
+}
+
+export const SOURCE_LABELS: Record<string, string> = {
+  own: "avval shu kod bilan saqlagan nomingiz",
+  community: "boshqa muassasalar shu kodga bergan nom",
+  openbeautyfacts: "Open Beauty Facts ochiq bazasi",
+  openfoodfacts: "Open Food Facts ochiq bazasi",
+  openproductsfacts: "Open Products Facts ochiq bazasi",
+  upcitemdb: "UPCitemdb bazasi",
+};
+
+/** Boshqaruvchi uchun: omborda bor mahsulot yoki nom taklifi. Server tashqi manbani ~3 s dan ortiq kutmaydi;
+ *  shunda ham xato bo'lsa — oddiy qidiruvga tushadi (oyna hech qachon qotib qolmaydi). */
+export async function lookupBarcode(businessId: number, code: string):
+  Promise<{ product: Product | null; suggestion: BarcodeSuggestion | null }> {
+  try {
+    return await api(`/businesses/${businessId}/products/barcode-lookup/${encodeURIComponent(code)}`);
+  } catch {
+    return { product: await findByBarcode(businessId, code), suggestion: null };
+  }
+}
+
 export type QuickMove = "purchase" | "usage";
 
 /** Tezkor kirim yoki ombordan kamaytirish. Yangilangan mahsulotni (yangi qoldiq bilan) qaytaradi. */
@@ -43,6 +71,7 @@ export interface QuickProduct {
   cost_price: number;
   sale_price: number;
   initial_qty: number;
+  category?: string | null;
 }
 
 /** Yangi mahsulot + birinchi kirim bitta so'rovda (server ikkalasini bitta tranzaksiyada saqlaydi). */
