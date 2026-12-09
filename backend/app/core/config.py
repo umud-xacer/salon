@@ -116,12 +116,9 @@ class Settings(BaseSettings):
     reminder_lead_minutes: int = Field(default=30, ge=5, le=240)
     # Mijoz javob bermasa, bron vaqtiga shuncha daqiqa qolganda usta va qabulxonaga ogohlantirish
     reminder_alert_before_minutes: int = Field(default=20, ge=1, le=120)
-    # Bron tasdiqlangach mijoz shuncha daqiqa ichida "Boraman" demasa — mutaxassisga ogohlantirish va SMS (sql/072)
+    # Bron tasdiqlangach mijoz shuncha daqiqa ichida "Boraman" demasa — mutaxassisga ilova/panel ogohlantirishi va,
+    # Telegram'ini ulagan bo'lsa, bot xabari (sql/072, 073). Bot: TELEGRAM_BOT_TOKEN (kirish boti bilan bir xil)
     confirm_followup_minutes: int = Field(default=30, ge=5, le=240)
-    # SMS qismi: Eskiz'da SMS_UNCONFIRMED_TEMPLATE matni moderatsiyadan o'tgach yoqiladi. false — faqat ilova/panel xabari
-    unconfirmed_sms_enabled: bool = False
-    sms_unconfirmed_template: str = ("Chronix: mijoz ({client}, {phone}) {time} dagi bronni tasdiqlamadi. "
-                                     "Iltimos, telefon qilib bog'laning.")
 
     # Yandex HTTP Geocoder (manzil ↔ koordinata). Kalit faqat serverda — mobil ilovaga berilmaydi.
     # Xaritaning o'zi mobil ilovada Yandex MapKit (alohida, mobil kalit) bilan chiziladi.

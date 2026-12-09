@@ -43,9 +43,20 @@ def create_reminders() -> int:
         return count
 
 
+def unconfirmed_text(row, minutes: int) -> str:
+    return (f"⚠️ Mijoz bronni tasdiqlamadi\n\n"
+            f"🏢 {row['business_name']}\n"
+            f"👤 {row['client_name'] or 'Ismi kiritilmagan'}\n"
+            f"📞 {row['client_phone'] or '—'}\n"
+            f"🕒 {row['slot_time']}\n\n"
+            f"Bron tasdiqlanganiga {minutes} daqiqa bo'ldi, mijoz «Boraman» demadi. "
+            f"Iltimos, telefon qilib bog'laning.")
+
+
 def unconfirmed_followups() -> int:
-    """Bron tasdiqlangach mijoz N daqiqa "Boraman" demasa: mutaxassisga ogohlantirish + SMS (sql/072).
-    Kuzatuv SMS dan OLDIN alohida tranzaksiyada egallanadi — bitta bron uchun ko'pi bilan bitta SMS."""
+    """Bron tasdiqlangach mijoz N daqiqa "Boraman" demasa: mutaxassisga ilova/panel ogohlantirishi va Telegram
+    (sql/072, 073). Kuzatuv Telegram'dan OLDIN alohida tranzaksiyada egallanadi — bitta bron uchun bitta xabar.
+    Telegram ulanmagan yoki xato bo'lsa ham ilova/panel ogohlantirishi baribir yoziladi (egallash paytida)."""
     s = get_settings()
     with worker_session() as db:
         db.execute(text("SELECT app.close_stale_followups()"))      # bekor/ko'chirilgan/tasdiqlangan — SMS yo'q
@@ -59,23 +70,18 @@ def unconfirmed_followups() -> int:
         if row is None:
             return count
         count += 1
-        outcome = "sms_disabled"
-        if s.unconfirmed_sms_enabled:
-            from app.services import sms
-            if not row["master_phone"]:
-                outcome = "no_phone"
-            else:
-                try:
-                    sms.send_text(row["master_phone"], s.sms_unconfirmed_template.format(
-                        client=row["client_name"] or "ismi kiritilmagan", phone=row["client_phone"] or "-",
-                        time=row["slot_time"],
-                        business=row["business_name"]))
-                    outcome = "sms_sent"
-                except sms.SmsForeign:
-                    outcome = "no_phone"
-                except Exception:
-                    log.exception("Tasdiqlamagan mijoz SMS yuborilmadi, bron %s", row["appointment_id"])
-                    outcome = "sms_failed"
+        if s.telegram_bot_token is None:
+            outcome = "telegram_off"
+        elif not row["master_chat_id"]:
+            outcome = "no_telegram"                 # mutaxassis Telegram'ini ulamagan
+        else:
+            from app.services import telegram_bot
+            try:
+                ok = telegram_bot.send_message(row["master_chat_id"], unconfirmed_text(row, s.confirm_followup_minutes))
+            except Exception:
+                log.exception("Telegram eslatma yuborilmadi, bron %s", row["appointment_id"])
+                ok = False
+            outcome = "tg_sent" if ok else "tg_failed"
         with worker_session() as db:
             db.execute(text("SELECT app.finish_unconfirmed(:id, :o)"), {"id": row["appointment_id"], "o": outcome})
             db.commit()
