@@ -187,8 +187,8 @@ class ProfileUpdate(BaseModel):
     phone: str | None = None
     city: str | None = Field(default=None, max_length=80)
     address: str | None = Field(default=None, max_length=300)
-    lat: float | None = Field(default=None, ge=-90, le=90)
-    lng: float | None = Field(default=None, ge=-180, le=180)
+    lat: float | None = Field(default=None, ge=37, le=46)      # O'zbekiston hududi (sql/076)
+    lng: float | None = Field(default=None, ge=55, le=74)
     is_listed: bool | None = None
     logo_url: HttpUrl | None = None
     cover_url: HttpUrl | None = None

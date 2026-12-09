@@ -8,7 +8,7 @@ import { api, MyLoyalty, Offer } from '../src/api';
 import { useAuth } from '../src/auth';
 import { useAuthGate } from '../src/authGate';
 import { t } from '../src/i18n';
-import { useMyLocation } from '../src/location';
+import { trustedDistance, useMyLocation } from '../src/location';
 import { HotSlots } from '../src/promos';
 import { distanceText } from '../src/SalonCard';
 import { EmptyState, ErrorText, Icon, makeStyles, Pressy, useBottomSpace, useTheme, useType } from '../src/ui';
@@ -113,7 +113,7 @@ export default function Bonuses() {
             <View style={s.heroIcon}><Icon name="gift-outline" size={20} color={c.accent} /></View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={ty.h3} numberOfLines={1}>−{o.percent}% {o.title}</Text>
-              <Text style={ty.small} numberOfLines={1}>{[o.business_name, distanceText(o.distance_m)].filter(Boolean).join(' · ')}</Text>
+              <Text style={ty.small} numberOfLines={1}>{[o.business_name, distanceText(trustedDistance(o.distance_m))].filter(Boolean).join(' · ')}</Text>
               <Text style={ty.tiny} numberOfLines={1}>
                 {o.first_visit_only ? t("Birinchi tashrif uchun") : t("Bron qilishda kodni kiriting")}
                 {o.valid_to ? ` · ${t("{a} gacha", { a: o.valid_to.slice(0, 10).split('-').reverse().join('.') })}` : ''}

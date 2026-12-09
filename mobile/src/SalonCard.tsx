@@ -4,8 +4,11 @@
 import { Image, Pressable, Text, View } from 'react-native';
 
 import { BusinessCard } from './api';
+import { validPoint } from './directions';
 import { useFavorites } from './favorites';
 import { pick, t } from './i18n';
+import { distanceM } from './lastLocation';
+import { useMe } from './location';
 import { Icon, IconName, makeStyles, Pressy, useTheme } from './ui';
 
 export const distanceText = (m: number | null) => {
@@ -38,13 +41,23 @@ function Heart({ id, style }: { id: number; style: object }) {
   );
 }
 
+/**
+ * Mijozdan muassasagacha masofa — faqat haqiqiy GPS'dan va kartadagi aynan o'sha lat/lng'dan ("Yo'nalish" bilan bir xil).
+ * Server distance_m qidiruv markazidan (saqlangan joy, Toshkent markazi yoki o'xshash salonlarda — boshqa salon) bo'lishi
+ * mumkin, shuning uchun bu yerda ishlatilmaydi.
+ */
+export function useDistance(b: { lat: number; lng: number }): number | null {
+  const me = useMe();
+  return me && validPoint(b.lat, b.lng) ? distanceM(me, b.lat, b.lng) : null;
+}
+
 /** Katta karta (Tavsiya etilganlar, Yaqinda ko'rilganlar, Yangi, O'xshash salonlar, qidiruv) */
 export function SalonCardBig({ item: b, onOpen, badge, badgeIcon, width }: {
   item: BusinessCard; onOpen: () => void; badge?: string | null; badgeIcon?: IconName; width?: number;
 }) {
   const { c } = useTheme();
   const s = useStyles();
-  const meta = [distanceText(b.distance_m), b.address ?? b.city].filter(Boolean).join(' · ');
+  const meta = [distanceText(useDistance(b)), b.address ?? b.city].filter(Boolean).join(' · ');
   const line3 = [pick(b.category_name, b.category_name_ru), b.rating_count > 0 ? reviews(b.rating_count) : t("Yangi")].join(' · ');
   return (
     <Pressy onPress={onOpen} style={[s.big, width ? { width } : null]} accessibilityRole="button"
@@ -82,7 +95,7 @@ export function SalonCard({ item: b, onOpen }: {
   const s = useStyles();
   const favorites = useFavorites();
   const on = favorites.has(b.id);
-  const meta = [distanceText(b.distance_m), b.address ?? b.city].filter(Boolean).join(' · ');
+  const meta = [distanceText(useDistance(b)), b.address ?? b.city].filter(Boolean).join(' · ');
   return (
     <Pressy onPress={onOpen} style={s.small} accessibilityRole="button" accessibilityLabel={[b.name, meta].join(', ')} scaleTo={0.98}>
       <Photo b={b} style={s.smallImg} />

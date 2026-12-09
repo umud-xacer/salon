@@ -91,6 +91,24 @@ export async function locateIfAllowed(): Promise<Point | null> {
   }
 }
 
+/** Haqiqiy GPS nuqtasi (yo'q bo'lsa null). Masofa faqat shundan hisoblanadi — saqlangan joy yoki Toshkent markazidan emas */
+export function useMe(): Point | null {
+  const [me, setMe] = useState(state.me);
+  useEffect(() => {
+    const l = (s: State) => setMe(s.me);
+    listeners.add(l);
+    setMe(state.me);
+    return () => { listeners.delete(l); };
+  }, []);
+  return me;
+}
+
+/** Server hisoblagan distance_m (qidiruv markazidan) faqat markaz = haqiqiy GPS bo'lsa ishonchli */
+export function trustedDistance(distance_m: number | null | undefined): number | null {
+  if (distance_m == null || !state.me) return null;
+  return distanceM(state.me, state.coords.latitude, state.coords.longitude) <= 500 ? distance_m : null;
+}
+
 export function useMyLocation() {
   const [s, setS] = useState(state);
   useEffect(() => {

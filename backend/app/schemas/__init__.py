@@ -255,8 +255,9 @@ class BusinessCreate(BaseModel):
     city: str | None = Field(default=None, max_length=80)
     address: str | None = Field(default=None, max_length=300)
     # Lokatsiyasiz salon mijoz ilovasida ko'rinmaydi, shuning uchun yaratishda majburiy
-    lat: float = Field(ge=-90, le=90)
-    lng: float = Field(ge=-180, le=180)
+    # Faqat O'zbekiston hududi (bazada ham CHECK, sql/076): (0,0) yoki almashgan lat/lng yo'nalishni buzadi
+    lat: float = Field(ge=37, le=46)
+    lng: float = Field(ge=55, le=74)
     # Filial bo'lsa direktor maydonlari bo'sh qoldiriladi — asosiy kompaniyaning direktori biriktiriladi
     owner_phone: str | None = None
     owner_full_name: str | None = Field(default=None, min_length=2, max_length=120)
@@ -346,8 +347,8 @@ class BusinessUpdate(BaseModel):
     region: str | None = Field(default=None, max_length=80)
     city: str | None = Field(default=None, max_length=80)
     address: str | None = Field(default=None, max_length=300)
-    lat: float | None = Field(default=None, ge=-90, le=90)
-    lng: float | None = Field(default=None, ge=-180, le=180)
+    lat: float | None = Field(default=None, ge=37, le=46)      # O'zbekiston hududi (sql/076)
+    lng: float | None = Field(default=None, ge=55, le=74)
     parent_id: int | None = Field(default=None, ge=1)        # null = asosiy kompaniya (tarmoqdan ajratish)
     branch_name: str | None = Field(default=None, max_length=80)
 

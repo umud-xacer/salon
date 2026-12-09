@@ -843,4 +843,6 @@ export const RU: Record<string, string> = {
   "{a} ta tovar kam qoldi — administratorga ayting": "Заканчивается товаров: {a} — сообщите администратору",
   "Xodimlarga hali tovar berilmagan": "Сотрудникам ещё ничего не выдано",
   "Tovar berish — veb-panelda: Ombor → Kirim-chiqim → Xodimga berish": "Выдача — в веб-панели: Склад → Приход-расход → Выдать сотруднику",
+  "Xaritani ochib bo'lmadi": "Не удалось открыть карту",
+  "Muassasaning manzili xaritada belgilanmagan": "Адрес заведения не отмечен на карте",
 };

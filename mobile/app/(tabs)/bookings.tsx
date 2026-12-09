@@ -9,6 +9,7 @@ import { api, ApiError, Appointment } from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { useAuthGate } from '../../src/authGate';
 import { pickList, t } from '../../src/i18n';
+import { openDirections, validPoint } from '../../src/directions';
 import { cancelBookingReminder } from '../../src/localReminders';
 import {
   Badge, Button, dateTimeOf, dayOf, EmptyState, FadeIn, Icon, makeStyles, money, Segments, timeOf, useTabSpace, useTheme, useType,
@@ -46,17 +47,12 @@ const EMPTY: Record<Tab, string> = {
 };
 
 function openMap(a: Appointment, route: boolean) {
-  if (a.business_lat == null || a.business_lng == null) return;
+  if (route) { openDirections({ lat: a.business_lat, lng: a.business_lng, address: a.business_address }); return; }
+  if (!validPoint(a.business_lat, a.business_lng)) return;
   const point = `${a.business_lat},${a.business_lng}`;
-  const label = encodeURIComponent(a.business_name ?? t("Salon"));
-  // Telefonda o'rnatilgan xarita ilovasi ochiladi (Google, Yandex, 2GIS...). Bo'lmasa — brauzerda OSM
-  const web = `https://www.openstreetmap.org/?mlat=${a.business_lat}&mlon=${a.business_lng}#map=17/${point.replace(',', '/')}`;
-  const app = Platform.OS === 'ios'
-    ? `https://maps.apple.com/?${route ? 'daddr' : 'q'}=${point}`
-    : route ? `google.navigation:q=${point}` : `geo:${point}?q=${point}(${label})`;
-  Linking.openURL(app).catch(() => (route
-    ? Linking.openURL(`geo:${point}?q=${point}(${label})`).catch(() => Linking.openURL(web))
-    : Linking.openURL(web)).catch(() => {}));
+  // Faqat ko'rsatish: sof koordinata (nom yuborilmaydi — ba'zi ilovalar nom bo'yicha boshqa filialni topadi)
+  const app = Platform.OS === 'ios' ? `https://maps.apple.com/?q=${point}` : `geo:${point}?q=${point}`;
+  Linking.openURL(app).catch(() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${point}`)).catch(() => {});
 }
 
 export default function Bookings() {

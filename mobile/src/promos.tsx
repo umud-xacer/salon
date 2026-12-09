@@ -6,7 +6,7 @@ import { Image, ScrollView, Text, View } from 'react-native';
 
 import { api, HotSlot, MyLoyalty, Offer } from './api';
 import { pick, t } from './i18n';
-import { useMyLocation } from './location';
+import { trustedDistance, useMyLocation } from './location';
 import { distanceText } from './SalonCard';
 import { font, Gradient, Icon, makeStyles, money, Pressy, SectionHeader, useTheme } from './ui';
 
@@ -66,7 +66,7 @@ export function HotSlots({ refreshKey }: { refreshKey: number }) {
             </View>
             <View style={{ paddingTop: 10, gap: 3 }}>
               <Text style={s.title} numberOfLines={1}>{pick(h.service_name, h.service_name_ru)}</Text>
-              <Text style={s.muted} numberOfLines={1}>{[h.business_name, distanceText(h.distance_m)].filter(Boolean).join(' · ')}</Text>
+              <Text style={s.muted} numberOfLines={1}>{[h.business_name, distanceText(trustedDistance(h.distance_m))].filter(Boolean).join(' · ')}</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 6, marginTop: 3 }}>
                 <Text style={s.price} numberOfLines={1}>{money(h.final)}</Text>
                 <Text style={s.old} numberOfLines={1}>{money(h.price)}</Text>

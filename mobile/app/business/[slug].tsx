@@ -18,6 +18,7 @@ import { PharmacyCatalog } from '../../src/PharmacyCatalog';
 import { BusinessDeals } from '../../src/promos';
 import { addRecent } from '../../src/recent';
 import { BusinessReviews } from '../../src/Reviews';
+import { openDirections, validPoint } from '../../src/directions';
 import { distanceText, SalonCardBig } from '../../src/SalonCard';
 import {
   Avatar, Button, ErrorText, Gradient, Icon, IconName, makeStyles, money, Pressy, ScreenScroll, UnderlineTabs, useBottomSpace,
@@ -101,7 +102,7 @@ export default function Business() {
   const branches = (b?.branches ?? [])
     .map((br) => ({ ...br, distance: here ? distanceM(here, br.lat, br.lng) : null }))
     .sort((x, z) => (x.distance ?? 0) - (z.distance ?? 0));
-  const myDistance = b && here && b.lat != null && b.lng != null ? distanceText(distanceM(here, b.lat, b.lng)) : null;
+  const myDistance = b && here && validPoint(b.lat, b.lng) ? distanceText(distanceM(here, b.lat, b.lng as number)) : null;
 
   if (error) return <ScreenScroll><View style={{ height: insets.top }} /><ErrorText text={error} /></ScreenScroll>;
   if (!b) return <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center' }}><ActivityIndicator size="large" color={c.accent} /></View>;
@@ -298,11 +299,10 @@ export default function Business() {
           <Text style={ty.h2}>{t("Manzil")}</Text>
           {b.address && <Text style={ty.body}>{b.address}</Text>}
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {b.lat != null && b.lng != null && (
+            {(validPoint(b.lat, b.lng) || !!b.address) && (
               <View style={{ flex: 1 }}>
                 <Button title={t("Yo'nalish")} icon="navigate-outline" kind="outline" compact
-                  onPress={() => { track('route_open'); return Linking.openURL(`geo:${b.lat},${b.lng}?q=${b.lat},${b.lng}(${encodeURIComponent(b.name)})`).catch(() =>
-                    Linking.openURL(`https://www.openstreetmap.org/?mlat=${b.lat}&mlon=${b.lng}#map=17/${b.lat}/${b.lng}`)); }} />
+                  onPress={() => { track('route_open'); openDirections({ lat: b.lat, lng: b.lng, address: b.address }); }} />
               </View>
             )}
             {b.phone && (
