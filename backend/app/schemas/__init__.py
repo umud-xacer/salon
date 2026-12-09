@@ -414,15 +414,33 @@ class BusinessAdminOut(BaseModel):
 
 class SubscriptionRenew(BaseModel):
     days: int = Field(ge=1, le=3660)
-    amount: int = Field(default=0, ge=0, le=10**12)                # so'm; 0 = pul olinmadi
-    method: Literal["cash", "card", "transfer", "free"] = "cash"
+    # Summani server tarif va muddatdan o'zi hisoblaydi (GET .../subscription/quote). Bu maydon — oynada
+    # ko'ringan summa: yuborilsa va hisob bilan mos kelmasa (narx shu orada o'zgargan) — 409, yozilmaydi.
+    amount: int | None = Field(default=None, ge=0, le=10**12)
+    # Obuna to'lovi faqat Payme yoki Click orqali (naqd, karta, bank o'tkazmasi, "bepul" — yo'q).
+    # Bepul muddat tuzatish — alohida: PATCH .../subscription (to'lov tarixiga yozilmaydi)
+    method: Literal["payme", "click"]
     note: str | None = Field(default=None, max_length=300)
 
-    @model_validator(mode="after")
-    def _free_has_no_amount(self):
-        if self.method == "free" and self.amount:
-            raise ValueError("Bepul uzaytirishda summa bo'lmaydi")
-        return self
+
+class RenewQuoteLine(BaseModel):
+    kind: str                       # base / branch / module / charges
+    label: str
+    amount: int                     # oylik (charges — to'lanmagan qarz summasi)
+
+
+class RenewQuoteOut(BaseModel):
+    """Qo'lda uzaytirish narxi: tarmoqning oylik narxi (onlayn to'lov bilan bir xil) × muddat + to'lanmagan qarzlar."""
+    business_id: int                # obuna yoziladigan muassasa (filial bo'lsa — tarmoq boshi)
+    plan_name: str | None
+    monthly: int                    # tarmoq oylik narxi (asosiy + filiallar + pullik modullar)
+    days: int
+    months: int | None              # 30/60/90/180 kun -> 1/2/3/6 oy; 365 kun -> 12 oy; boshqasi — kunbay
+    discount_pct: int               # paket chegirmasi (faqat oylarga to'g'ri kelsa)
+    period_amount: int
+    charges_amount: int
+    amount: int
+    lines: list[RenewQuoteLine]
 
 
 class SubscriptionPaymentOut(BaseModel):

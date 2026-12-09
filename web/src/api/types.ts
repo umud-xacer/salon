@@ -656,8 +656,22 @@ export interface ExpenseList {
 }
 
 // ─── Super Admin: obuna to'lovlari va platforma statistikasi (W7) ──────────
-export type ManualSubscriptionMethod = "cash" | "card" | "transfer" | "free";
-export type SubscriptionMethod = ManualSubscriptionMethod | "payme" | "click";
+// Eski yozuvlar (tarixda ko'rinadi): naqd, karta, bank o'tkazmasi, bepul. Yangi uzaytirish — faqat Payme/Click
+export type LegacySubscriptionMethod = "cash" | "card" | "transfer" | "free";
+export type RenewMethod = "payme" | "click";
+export type SubscriptionMethod = LegacySubscriptionMethod | RenewMethod;
+export interface RenewQuote {
+  business_id: number;
+  plan_name: string | null;
+  monthly: number;
+  days: number;
+  months: number | null;
+  discount_pct: number;
+  period_amount: number;
+  charges_amount: number;
+  amount: number;
+  lines: { kind: string; label: string; amount: number }[];
+}
 
 // Onlayn obuna to'lovi (app/api/v1/billing.py)
 export type BillingProvider = "payme" | "click";

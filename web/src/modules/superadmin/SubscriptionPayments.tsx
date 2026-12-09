@@ -1,49 +1,67 @@
-// Obunani uzaytirish: necha kun, qancha pul, qaysi usulda. Har bir uzaytirish tarixda qoladi.
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+// Obunani uzaytirish: muddat va to'lov usuli (faqat Payme/Click). Summa qo'lda yozilmaydi — server tarif
+// (tarmoq oylik narxi) va muddatdan hisoblaydi (/subscription/quote); tarixga aynan shu summa yoziladi.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { api, json } from "../../api/client";
-import type { BusinessAdmin, ManualSubscriptionMethod, SubscriptionMethod, SubscriptionPayment } from "../../api/types";
+import type { BusinessAdmin, RenewMethod, RenewQuote, SubscriptionMethod, SubscriptionPayment } from "../../api/types";
 import { formatDate, formatMoney } from "../../components/format";
 import { Button, Empty, ErrorNote, inputClass } from "../../components/ui";
 
 import { t } from "../../i18n";
-const MANUAL_METHODS: Record<ManualSubscriptionMethod, string> = {
-  cash: t("Naqd"), card: t("Karta"), transfer: t("Bank o'tkazmasi"), free: t("Bepul"),
+const RENEW_METHODS: Record<RenewMethod, string> = { payme: "Payme", click: "Click" };
+// Tarixdagi eski yozuvlar uchun nomlar ham saqlanadi
+export const PAYMENT_METHODS: Record<SubscriptionMethod, string> = {
+  cash: t("Naqd"), card: t("Karta"), transfer: t("Bank o'tkazmasi"), free: t("Bepul"), ...RENEW_METHODS,
 };
-// Payme va Click — direktor panelidan onlayn to'lov (qo'lda tanlanmaydi)
-export const PAYMENT_METHODS: Record<SubscriptionMethod, string> = { ...MANUAL_METHODS, payme: "Payme", click: "Click" };
 
-const DAY_PRESETS = [30, 90, 365];
+// 1 oy = 30 kun ... 12 oy = 365 kun (server ham shunday: 365 kun = 12 oylik narx)
+const PERIODS: { months: number; days: number }[] = [
+  { months: 1, days: 30 }, { months: 2, days: 60 }, { months: 3, days: 90 }, { months: 6, days: 180 }, { months: 12, days: 365 },
+];
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => { const h = setTimeout(() => setV(value), ms); return () => clearTimeout(h); }, [value, ms]);
+  return v;
+}
 
 export function RenewForm({ business: b, onDone }: { business: BusinessAdmin; onDone: (r: BusinessAdmin) => void }) {
+  const queryClient = useQueryClient();
   const [days, setDays] = useState("30");
-  const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<ManualSubscriptionMethod>("cash");
+  const [method, setMethod] = useState<RenewMethod>("payme");
   const [note, setNote] = useState("");
-  const free = method === "free";
-  const sum = Number(amount.replace(/\s/g, "")) || 0;
+  const n = Number(days);
+  const validDays = Number.isInteger(n) && n >= 1 && n <= 3660;
+  const qDays = useDebounced(n, 250);
+
+  const quote = useQuery({
+    queryKey: ["superadmin", "renew-quote", b.id, qDays],
+    queryFn: () => api<RenewQuote>(`/superadmin/businesses/${b.id}/subscription/quote?days=${qDays}`),
+    enabled: Number.isInteger(qDays) && qDays >= 1 && qDays <= 3660,
+  });
+  const q = quote.data && quote.data.days === n ? quote.data : null;     // eski muddatniki ko'rsatilmasin
 
   const renew = useMutation({
     mutationFn: () => api<BusinessAdmin>(`/superadmin/businesses/${b.id}/subscription/renew`, json("POST", {
-      days: Number(days), amount: free ? 0 : sum, method, note: note.trim() || null,
+      days: n, method, amount: q!.amount, note: note.trim() || null,
     })),
     onSuccess: (r) => {
-      setAmount("");
       setNote("");
+      void queryClient.invalidateQueries({ queryKey: ["superadmin", "renew-quote", b.id] });
       onDone(r);
     },
+    onError: () => { void quote.refetch(); },                // narx o'zgargan bo'lsa (409) — yangisi ko'rinsin
   });
 
-  const validDays = Number(days) >= 1 && Number(days) <= 3660;
   return (
     <form className="space-y-3 rounded-lg border border-line p-3"
-      onSubmit={(e) => { e.preventDefault(); if (validDays) renew.mutate(); }}>
+      onSubmit={(e) => { e.preventDefault(); if (validDays && q) renew.mutate(); }}>
       <p className="font-medium">{t("Obunani uzaytirish")}</p>
       <div className="flex flex-wrap items-end gap-2">
-        {DAY_PRESETS.map((d) => (
-          <Button key={d} type="button" variant={days === String(d) ? "primary" : "secondary"} onClick={() => setDays(String(d))}>
-            {t("{a} kun", { a: d })}
+        {PERIODS.map((p) => (
+          <Button key={p.days} type="button" variant={days === String(p.days) ? "primary" : "secondary"} onClick={() => setDays(String(p.days))}>
+            {t("{a} oy", { a: p.months })}
           </Button>
         ))}
         <label className="block w-24">{t("Kun")}
@@ -52,22 +70,46 @@ export function RenewForm({ business: b, onDone }: { business: BusinessAdmin; on
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">{t("To'lov usuli")}
-          <select className={inputClass} value={method} onChange={(e) => setMethod(e.target.value as ManualSubscriptionMethod)}>
-            {Object.entries(MANUAL_METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          <select className={inputClass} value={method} onChange={(e) => setMethod(e.target.value as RenewMethod)}>
+            {Object.entries(RENEW_METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
-        <label className="block">{t("Summa, so'm")}
-          <input className={inputClass} inputMode="numeric" disabled={free} placeholder={free ? "—" : t("masalan, 150000")}
-            value={free ? "" : amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d\s]/g, ""))} />
-        </label>
+        <div>
+          <span className="block">{t("Summa, so'm")}</span>
+          <output className={`${inputClass} block bg-page font-semibold tabular-nums`} aria-live="polite">
+            {!validDays ? "—" : q ? formatMoney(q.amount) : t("Hisoblanmoqda…")}
+          </output>
+        </div>
       </div>
+      {q && (
+        <div className="rounded-lg bg-page px-3 py-2 text-xs text-muted">
+          <p>
+            {t("Tarif: {a} · oyiga {b}", { a: q.plan_name ?? t("maxsus narx"), b: formatMoney(q.monthly) })}
+            {" · "}
+            {q.months ? t("{a} oy", { a: q.months }) : t("{a} kun (kunbay: oylik ÷ 30 × kun)", { a: q.days })}
+            {q.discount_pct > 0 && ` · −${q.discount_pct}%`}
+            {` = ${formatMoney(q.period_amount)}`}
+          </p>
+          {q.lines.length > 1 && (
+            <ul className="mt-1 space-y-0.5">
+              {q.lines.map((l, i) => (
+                <li key={i} className="flex justify-between gap-3">
+                  <span>{l.kind === "charges" ? t("To'lanmagan qarzlar") : l.label}</span>
+                  <span className="tabular-nums">{formatMoney(l.amount)}{l.kind === "charges" ? "" : t("/oy")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <label className="block">{t("Izoh (ixtiyoriy)")}
-        <input className={inputClass} maxLength={300} placeholder={t("masalan, chek raqami")} value={note} onChange={(e) => setNote(e.target.value)} />
+        <input className={inputClass} maxLength={300} placeholder={t("masalan, Payme tranzaksiya raqami")} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
+      {quote.error && <ErrorNote error={quote.error} />}
       {renew.error && <ErrorNote error={renew.error} />}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={!validDays || renew.isPending}>
-          {t("+ {a} kun{b}", { a: validDays ? days : "?", b: !free && sum > 0 ? `, ${formatMoney(sum)}` : "" })}
+        <Button type="submit" disabled={!validDays || !q || renew.isPending}>
+          {t("+ {a} kun{b}", { a: validDays ? days : "?", b: q ? `, ${formatMoney(q.amount)}` : "" })}
         </Button>
         {renew.isSuccess && <span className="text-success">{t("Uzaytirildi")}</span>}
       </div>

@@ -17,7 +17,7 @@ from app.core.security import normalize_phone
 from app.models import Business, BusinessMember, BusinessModule, User
 from app.schemas import (AuditOut, UserAdminOut, UserAdminPage, BusinessAdminOut, BusinessCreate, BusinessDeleteIn, BusinessExpiry, BusinessOut, BusinessStatusIn,
                          BusinessUpdate, CountRow, OwnerChange, PhoneLookupOut, PhoneMembership, DailyPoint, ModuleOut, ModuleToggle, MonthlyRevenue, PlatformStats, RatingRow,
-                         StatusIn, SubscriptionPaymentOut, SubscriptionRenew, SubscriptionUpdate)
+                         StatusIn, SubscriptionPaymentOut, SubscriptionRenew, SubscriptionUpdate, RenewQuoteOut)
 from app.schemas.catalog import BusinessTypeCreate, BusinessTypeIn, BusinessTypeOut, BusinessTypeUpdate
 from app.api.v1.members import assign_password
 from app.services import audit, media
@@ -298,13 +298,55 @@ def set_business_status(body: BusinessStatusIn, business_id: int = Path(ge=1), d
     db.commit()
 
 
+def renew_months(days: int) -> int | None:
+    """Oylarga to'g'ri keladigan muddat: 30/60/90/180... kun -> 1/2/3/6 oy, 365 kun -> 12 oy. Boshqasi — kunbay."""
+    if days == 365:
+        return 12
+    return days // 30 if days % 30 == 0 else None
+
+
+def _renew_quote(db: Session, head_id: int, days: int) -> RenewQuoteOut:
+    """Summa faqat shu yerda hisoblanadi — oynadagi raqam ham, to'lov tarixiga yoziladigani ham."""
+    head = db.execute(text("""SELECT b.id, (SELECT p.name FROM billing_plans p WHERE p.id = b.plan_id) AS plan_name
+                                FROM businesses b WHERE b.id = :b"""), {"b": head_id}).mappings().one()
+    rows = list(db.execute(text("SELECT kind, label, amount FROM app.chain_lines(:h)"), {"h": head_id}).mappings())
+    monthly = sum(int(r["amount"] or 0) for r in rows)
+    months = renew_months(days)
+    discount = 0
+    if months:
+        discount = int(db.scalar(text("SELECT discount_pct FROM billing_packages WHERE is_active AND months = :m"),
+                                 {"m": months}) or 0)
+        period = round(monthly * months * (100 - discount) / 100)
+    else:
+        period = round(monthly * days / 30)
+    charges = int(db.scalar(text("SELECT coalesce(sum(amount), 0) FROM billing_charges WHERE head_id = :h AND status = 'due'"),
+                            {"h": head_id}) or 0)
+    lines = [{"kind": r["kind"], "label": r["label"], "amount": int(r["amount"] or 0)} for r in rows]
+    if charges:
+        lines.append({"kind": "charges", "label": "To'lanmagan qarzlar", "amount": charges})
+    return RenewQuoteOut(business_id=head_id, plan_name=head["plan_name"], monthly=monthly, days=days, months=months,
+                         discount_pct=discount, period_amount=period, charges_amount=charges, amount=period + charges,
+                         lines=lines)
+
+
+@router.get("/businesses/{business_id}/subscription/quote", response_model=RenewQuoteOut)
+def renew_quote(days: int = Query(ge=1, le=3660), business_id: int = Path(ge=1), db: Session = Depends(get_db)):
+    biz = _business_or_404(db, business_id)
+    return _renew_quote(db, biz.parent_id or business_id, days)
+
+
 @router.post("/businesses/{business_id}/subscription/renew", response_model=BusinessAdminOut)
 def renew_subscription(body: SubscriptionRenew, business_id: int = Path(ge=1), db: Session = Depends(get_db)):
-    """To'lovdan keyin: qolgan kunlar kuymaydi, salon darhol shu joyidan davom etadi."""
+    """To'lovdan keyin: qolgan kunlar kuymaydi, salon darhol shu joyidan davom etadi.
+    Summa qo'lda yozilmaydi: tarif (tarmoq oylik narxi) × muddat + qarzlar — _renew_quote. Bepul — 0."""
     biz = _business_or_404(db, business_id)
     if biz.parent_id is not None:               # tarmoqda obuna asosiy muassasaga yoziladi
         business_id = biz.parent_id
         biz = _business_or_404(db, business_id)
+    amount = _renew_quote(db, business_id, body.days).amount
+    if body.amount is not None and body.amount != amount:
+        raise HTTPException(409, detail={"code": "amount_changed",
+                                         "message": f"Narx o'zgargan: endi {amount:,} so'm. Oynani yangilab, qayta tekshiring".replace(",", " ")})
     now = datetime.now(timezone.utc)
     biz.subscription_ends_at = max(biz.subscription_ends_at or now, now) + timedelta(days=body.days)
     biz.is_active = True
@@ -316,10 +358,10 @@ def renew_subscription(body: SubscriptionRenew, business_id: int = Path(ge=1), d
     db.execute(text("""
         INSERT INTO subscription_payments (business_id, business_name, days, amount, method, note, ends_at)
         VALUES (:b, :n, :d, :a, :m, :note, :e)"""),
-        {"b": business_id, "n": biz.name, "d": body.days, "a": body.amount, "m": body.method,
+        {"b": business_id, "n": biz.name, "d": body.days, "a": amount, "m": body.method,
          "note": (body.note or "").strip() or None, "e": biz.subscription_ends_at})
     audit.log(db, business_id, "renew", "subscription", business_id,
-              {"days": body.days, "amount": body.amount, "method": body.method, "ends_at": biz.subscription_ends_at})
+              {"days": body.days, "amount": amount, "method": body.method, "ends_at": biz.subscription_ends_at})
     db.commit()
     return _read_business(db, business_id)
 

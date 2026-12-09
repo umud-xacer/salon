@@ -57,7 +57,7 @@ def test_suspended_business_is_locked_but_data_stays_and_resumes(client, superad
     assert client.get(services, headers=owner).status_code == 403
 
     r = client.post(f"/api/v1/superadmin/businesses/{biz['id']}/subscription/renew",
-                    headers=sa(superadmin), json={"days": 30})
+                    headers=sa(superadmin), json={"days": 30, "method": "payme"})
     assert r.status_code == 200 and r.json()["operational"] is True and r.json()["is_active"] is True
     assert [s["id"] for s in client.get(services, headers=owner).json()] == [service_id]
 
@@ -90,7 +90,7 @@ def test_renew_keeps_remaining_days(client, superadmin):
     ends = datetime.now(timezone.utc) + timedelta(days=10)
     subscribe(client, superadmin, biz, subscription_ends_at=ends.isoformat())
     r = client.post(f"/api/v1/superadmin/businesses/{biz['id']}/subscription/renew",
-                    headers=sa(superadmin), json={"days": 30}).json()
+                    headers=sa(superadmin), json={"days": 30, "method": "payme"}).json()
     got = datetime.fromisoformat(r["subscription_ends_at"].replace("Z", "+00:00"))
     assert abs(got - (ends + timedelta(days=30))) < timedelta(seconds=5)
 
@@ -98,7 +98,7 @@ def test_renew_keeps_remaining_days(client, superadmin):
 def test_owner_cannot_extend_or_activate_own_subscription(client, superadmin):
     biz = create_business(client, superadmin)
     r = client.post(f"/api/v1/superadmin/businesses/{biz['id']}/subscription/renew",
-                    headers=auth_header(biz["owner"]), json={"days": 30})
+                    headers=auth_header(biz["owner"]), json={"days": 30, "method": "payme"})
     assert r.status_code == 403
 
     # Bazada ham: API chetlab o'tilsa, guard to'xtatadi

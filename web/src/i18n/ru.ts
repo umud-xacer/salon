@@ -193,4 +193,10 @@ export const RU: Record<string, string> = {
   "Sizga hali tovar berilmagan": "Вам ещё не выдавали товары",
   "Sarfladim": "Израсходовал",
   "Oxirgi harakatlar": "Последние движения",
+  "Hisoblanmoqda…": "Считаем…",
+  "Tarif: {a} · oyiga {b}": "Тариф: {a} · в месяц {b}",
+  "{a} kun (kunbay: oylik ÷ 30 × kun)": "{a} дн. (посуточно: месяц ÷ 30 × дни)",
+  "To'lanmagan qarzlar": "Неоплаченные долги",
+  "/oy": "/мес.",
+  "masalan, Payme tranzaksiya raqami": "например, номер транзакции Payme",
 };

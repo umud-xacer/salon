@@ -65,7 +65,7 @@ def test_audit_filters_and_paging(client, superadmin):
     biz = create_business(client, superadmin)
     for d in (1, 2, 3):
         assert client.post(f"/api/v1/superadmin/businesses/{biz['id']}/subscription/renew", headers=sa(superadmin),
-                           json={"days": d}).status_code == 200
+                           json={"days": d, "method": "click"}).status_code == 200
     url = "/api/v1/superadmin/audit"
     rows = client.get(url, headers=sa(superadmin), params={"business_id": biz["id"], "entity_type": "subscription"}).json()
     assert [a["changes"]["days"] for a in rows] == [3, 2, 1]

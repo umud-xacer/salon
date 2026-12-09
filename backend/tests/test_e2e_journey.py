@@ -70,11 +70,12 @@ def test_full_business_lifecycle(client, superadmin):
 
     # To'lov bilan uzaytiriladi: hamma narsa shu joyidan davom etadi
     r = client.post(f"/api/v1/superadmin/businesses/{biz['id']}/subscription/renew", headers=sa,
-                    json={"days": 30, "amount": 200000, "method": "transfer"})
+                    json={"days": 30, "method": "click"})
     assert r.status_code == 200 and r.json()["operational"] is True, r.text
     assert client.get(f"{CAT}/{biz['slug']}").status_code == 200
     services = client.get(f"{base}/services", headers=owner)
     assert services.status_code == 200 and any(s["id"] == service["id"] for s in services.json())
     assert customer_book(client, customer, master, service, day, "12:00").status_code == 201
     hist = client.get(f"/api/v1/superadmin/businesses/{biz['id']}/subscription/payments", headers=sa).json()
-    assert [p["amount"] for p in hist] == [200000]
+    q = client.get(f"/api/v1/superadmin/businesses/{biz['id']}/subscription/quote", params={"days": 30}, headers=sa).json()
+    assert [(p["amount"], p["method"]) for p in hist] == [(q["amount"], "click")] and q["amount"] > 0
