@@ -45,10 +45,12 @@ def test_template_crud_presets_and_permissions(client, biz):
     bad = {**TEMPLATE, "fields": [{"label": "Tanlov", "type": "radio", "options": []}]}
     assert client.post(url(biz, "forms"), headers=owner, json=bad).status_code == 422
 
-    p = client.post(url(biz, "forms/from-preset?preset=dental"), headers=owner)
-    assert p.status_code == 201 and p.json()["title"] == "Stomatologiya bemor kartasi"
-    assert any(f["alert_label"] == "Qandli diabet" for f in p.json()["fields"])
-    assert {x["key"] for x in client.get(url(biz, "forms/presets"), headers=owner).json()} == {"dental", "cosmetology", "spa"}
+    # Test muassasasi — go'zallik saloni: faqat kosmetologik anketa; stomatologiya kartasi taqiqlangan
+    assert [x["key"] for x in client.get(url(biz, "forms/presets"), headers=owner).json()] == ["cosmetology"]
+    assert client.post(url(biz, "forms/from-preset?preset=dental"), headers=owner).status_code == 403
+    p = client.post(url(biz, "forms/from-preset?preset=cosmetology"), headers=owner)
+    assert p.status_code == 201 and p.json()["title"] == "Kosmetologik protsedura oldi anketasi"
+    assert any(f["alert_label"] == "Allergiya" for f in p.json()["fields"])
 
     upd = client.put(url(biz, f"forms/{t['id']}"), headers=owner, json={**TEMPLATE, "title": "Yangi nom", "fields": TEMPLATE["fields"][:2]})
     assert upd.status_code == 200 and upd.json()["title"] == "Yangi nom" and len(upd.json()["fields"]) == 2
@@ -146,3 +148,22 @@ def test_isolation_between_businesses(client, biz, superadmin):
     assert r.status_code == 404                                                # boshqa muassasa shabloni
     staff = add_member(client, biz, "staff")
     assert client.get(url(biz, f"clients/{c['id']}/forms"), headers=auth_header(staff["tokens"])).status_code == 403
+
+
+def test_presets_follow_business_type(client, superadmin):
+    """Har bir yo'nalishda faqat o'ziga mos tayyor anketa; mos shablon yo'q yo'nalishda — bo'sh ro'yxat."""
+    cats = {c["slug"]: c["id"] for c in client.get("/api/v1/catalog/categories").json()}
+    expect = {"barbershop": [], "dental": ["dental"], "ent": ["ent"], "clinic": ["clinic"], "spa": ["spa"],
+              "face_care": ["cosmetology"], "beauty_salon": ["cosmetology"]}
+    for slug, keys in expect.items():
+        biz = create_business(client, superadmin, modules=("booking",), category_id=cats[slug])
+        owner = auth_header(biz["owner"])
+        got = client.get(url(biz, "forms/presets"), headers=owner).json()
+        assert [x["key"] for x in got] == keys, slug
+        for k in ("dental", "cosmetology", "spa", "ent", "clinic"):
+            r = client.post(url(biz, f"forms/from-preset?preset={k}"), headers=owner)
+            assert r.status_code == (201 if k in keys else 403), (slug, k, r.text)
+        if slug == "ent":
+            assert r.status_code == 403
+            t = client.post(url(biz, "forms/from-preset?preset=ent"), headers=owner).json()
+            assert t["title"] == "LOR bemor kartasi" and any(f["alert_label"] == "Quloq operatsiyasi" for f in t["fields"])

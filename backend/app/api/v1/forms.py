@@ -126,7 +126,54 @@ PRESETS: dict[str, dict] = {
         {"label": "Jarohat yoki operatsiyalar (oxirgi 6 oy)", "type": "textarea"},
         {"label": "Massaj bosimi", "type": "radio", "options": ["Yengil", "O'rtacha", "Kuchli"]},
     ]},
+    "ent": {"title": "LOR bemor kartasi", "require_signature": True,
+            "description": "Birinchi tashrifda to'ldiriladi. Ko'rik va muolajadan oldin shifokor ko'rib chiqadi.", "fields": [
+        {"label": "Shikoyatingiz (quloq, burun, tomoq)", "type": "textarea", "required": True},
+        {"label": "Qancha vaqtdan beri bezovta qiladi?", "type": "radio",
+         "options": ["1 haftagacha", "1 oygacha", "1 oydan ko'p", "Qaytalanib turadi"]},
+        _yn("Dori-darmonlarga allergiyangiz bormi?", "Dori allergiyasi"),
+        {"label": "Qaysi dorilarga allergiya?", "type": "text"},
+        _yn("Mahalliy og'riqsizlantirish (lidokain) dan keyin noxush holat bo'lganmi?", "Anesteziyaga reaksiya"),
+        _yn("Qon ivishi buzilgan yoki qon suyultiruvchi dori ichasizmi?", "Qon ivishi"),
+        _yn("Qon bosimi yoki yurak kasalligi bormi?", "Yurak / qon bosimi"),
+        _yn("Quloqda operatsiya bo'lganmi yoki nog'ora parda teshilganmi?", "Quloq operatsiyasi"),
+        _yn("Homiladorlik bormi?", "Homiladorlik", required=False),
+        {"label": "Doimiy ichadigan dorilar", "type": "textarea"},
+        {"label": "Oldingi tahlil yoki xulosalar", "type": "file"},
+    ]},
+    "clinic": {"title": "Bemorning birlamchi anketasi", "require_signature": True,
+               "description": "Birinchi qabulda to'ldiriladi. Shifokor ko'rikdan oldin ko'rib chiqadi.", "fields": [
+        {"label": "Shikoyatingiz", "type": "textarea", "required": True},
+        _yn("Dori-darmonlarga allergiyangiz bormi?", "Dori allergiyasi"),
+        {"label": "Qaysi dorilarga allergiya?", "type": "text"},
+        _yn("Qandli diabet bormi?", "Qandli diabet"),
+        _yn("Qon bosimi yoki yurak kasalligi bormi?", "Yurak / qon bosimi"),
+        _yn("Qon ivishi buzilgan yoki qon suyultiruvchi dori ichasizmi?", "Qon ivishi"),
+        _yn("Homiladorlik bormi?", "Homiladorlik", required=False),
+        {"label": "Surunkali kasalliklar va operatsiyalar", "type": "textarea"},
+        {"label": "Doimiy ichadigan dorilar", "type": "textarea"},
+        {"label": "Oldingi tahlil natijalari", "type": "file"},
+    ]},
 }
+
+# Qaysi yo'nalishga qaysi shablon (business_categories.slug). Ro'yxatda yo'q yo'nalish (sartaroshxona, dorixona,
+# yangi qo'shilgan tur) — tayyor shablon taklif qilinmaydi, "+ Yangi anketa" orqali o'zi tuzadi: begona soha
+# anketasi (masalan sartaroshxonada stomatologiya kartasi) hech qachon chiqmaydi.
+PRESETS_BY_CATEGORY: dict[str, list[str]] = {
+    "dental": ["dental"],
+    "ent": ["ent"],
+    "clinic": ["clinic"],
+    "beauty_salon": ["cosmetology"],
+    "face_care": ["cosmetology"],
+    "spa": ["spa"],
+}
+
+
+def _allowed_presets(db: Session, business_id: int) -> list[str]:
+    slug = db.scalar(text("""
+        SELECT c.slug FROM businesses b JOIN business_categories c ON c.id = b.category_id WHERE b.id = :b
+    """), {"b": business_id})
+    return PRESETS_BY_CATEGORY.get(slug or "", [])
 
 
 def _templates(db: Session, business_id: int, template_id: int | None = None) -> list[TemplateOut]:
@@ -161,8 +208,9 @@ def list_templates(business_id: int = Depends(_read_templates), db: Session = De
 
 
 @router.get("/forms/presets", response_model=list[dict])
-def presets(business_id: int = Depends(_manage)):
-    return [{"key": k, "title": v["title"], "fields": len(v["fields"])} for k, v in PRESETS.items()]
+def presets(business_id: int = Depends(_manage), db: Session = Depends(get_db)):
+    """Faqat shu muassasa yo'nalishiga mos shablonlar (bo'sh ro'yxat — mos shablon yo'q)."""
+    return [{"key": k, "title": PRESETS[k]["title"], "fields": len(PRESETS[k]["fields"])} for k in _allowed_presets(db, business_id)]
 
 
 @router.post("/forms", response_model=TemplateOut, status_code=201)
@@ -180,8 +228,11 @@ def create_template(body: TemplateIn, business_id: int = Depends(_manage), db: S
 
 
 @router.post("/forms/from-preset", response_model=TemplateOut, status_code=201)
-def from_preset(preset: Literal["dental", "cosmetology", "spa"] = Query(), business_id: int = Depends(_manage),
+def from_preset(preset: Literal["dental", "cosmetology", "spa", "ent", "clinic"] = Query(), business_id: int = Depends(_manage),
                 db: Session = Depends(get_db)):
+    if preset not in _allowed_presets(db, business_id):        # boshqa soha shablonini to'g'ridan-to'g'ri so'rov bilan ham olib bo'lmaydi
+        raise HTTPException(403, detail={"code": "preset_not_for_business",
+                                         "message": "Bu tayyor anketa muassasangiz yo'nalishiga mos emas"})
     return create_template(TemplateIn(**PRESETS[preset]), business_id, db)
 
 

@@ -15,11 +15,8 @@ const TYPES: Record<FormFieldType, string> = {
   text: t("Qisqa matn"), textarea: t("Uzun izoh"), radio: t("Bitta tanlov"), checkbox: t("Bir nechta tanlov"),
   boolean: t("Ha / Yo'q"), date: t("Sana"), number: t("Raqam"), file: t("Rasm / fayl"),
 };
-const PRESETS = [
-  { key: "dental", title: t("Stomatologiya bemor kartasi") },
-  { key: "cosmetology", title: t("Kosmetologik protsedura oldi anketasi") },
-  { key: "spa", title: t("SPA salomatlik so'rovnomasi") },
-];
+// Tayyor shablonlar serverdan — faqat muassasa yo'nalishiga moslari (sartaroshxonada stomatologiya kartasi chiqmaydi)
+type Preset = { key: string; title: string; fields: number };
 
 type Draft = { id?: number; title: string; description: string; is_active: boolean; require_signature: boolean; fields: FormField[] };
 const emptyField = (): FormField => ({ label: "", type: "boolean", options: [], required: false, alert_values: [], alert_label: "" });
@@ -31,6 +28,9 @@ export function FormsPage({ membership }: { membership: Membership }) {
   const list = useQuery({ queryKey: ["form-templates", b], queryFn: () => api<FormTemplate[]>(`/businesses/${b}/forms`) });
   const [editing, setEditing] = useState<Draft | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["form-templates", b] });
+  const presets = useQuery({ queryKey: ["form-presets", b], queryFn: () => api<Preset[]>(`/businesses/${b}/forms/presets`) });
+  const PRESETS = presets.data ?? [];
+  const startNew = () => setEditing({ title: "", description: "", is_active: true, require_signature: false, fields: [emptyField()] });
   const preset = useMutation({
     mutationFn: (key: string) => api<FormTemplate>(`/businesses/${b}/forms/from-preset?preset=${key}`, { method: "POST" }),
     onSuccess: refresh,
@@ -40,17 +40,28 @@ export function FormsPage({ membership }: { membership: Membership }) {
     <>
       <PageTitle title={clinic ? t("Bemor kartalari") : t("Mijoz anketalari")}
         hint={t("Anketalarni mijoz kartochkasidan to'ldirasiz. Xavfli javoblar kalendarda qizil belgi bo'lib ko'rinadi.")}
-        action={<Button onClick={() => setEditing({ title: "", description: "", is_active: true, require_signature: false, fields: [emptyField()] })}>
+        action={<Button onClick={startNew}>
           <span className="inline-flex items-center gap-1"><Plus size={16} aria-hidden />{t("Yangi anketa")}</span>
         </Button>} />
       {list.isPending && <Spinner />}
       {list.error && <ErrorNote error={list.error} />}
       {list.data?.length === 0 && (
         <Card>
-          <Empty>{t("Hali anketa yo'q. Tayyor shablondan boshlang:")}</Empty>
-          <div className="mt-3 flex flex-wrap justify-center gap-2">
-            {PRESETS.map((p) => <Button key={p.key} variant="secondary" disabled={preset.isPending} onClick={() => preset.mutate(p.key)}>{p.title}</Button>)}
-          </div>
+          {PRESETS.length > 0 ? (
+            <>
+              <Empty>{t("Hali anketa yo'q. Tayyor shablondan boshlang:")}</Empty>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {PRESETS.map((p) => <Button key={p.key} variant="secondary" disabled={preset.isPending} onClick={() => preset.mutate(p.key)}>{t(p.title)}</Button>)}
+              </div>
+            </>
+          ) : presets.isSuccess && (
+            <>
+              <Empty>{t("Hali anketa yo'q. Yo'nalishingiz uchun tayyor shablon yo'q — o'zingizga mos savollar bilan anketa tuzing.")}</Empty>
+              <div className="mt-3 flex justify-center">
+                <Button onClick={startNew}><span className="inline-flex items-center gap-1"><Plus size={16} aria-hidden />{t("Yangi anketa")}</span></Button>
+              </div>
+            </>
+          )}
         </Card>
       )}
       <div className="grid gap-3 md:grid-cols-2">
@@ -74,10 +85,10 @@ export function FormsPage({ membership }: { membership: Membership }) {
           </Card>
         ))}
       </div>
-      {list.data && list.data.length > 0 && (
+      {list.data && list.data.length > 0 && PRESETS.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted">
           {t("Tayyor shablon qo'shish:")}
-          {PRESETS.map((p) => <button key={p.key} type="button" className="text-primary hover:underline" disabled={preset.isPending} onClick={() => preset.mutate(p.key)}>{p.title}</button>)}
+          {PRESETS.map((p) => <button key={p.key} type="button" className="text-primary hover:underline" disabled={preset.isPending} onClick={() => preset.mutate(p.key)}>{t(p.title)}</button>)}
         </div>
       )}
       {editing && <Editor businessId={b} draft={editing} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await refresh(); }} />}
