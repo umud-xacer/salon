@@ -2,13 +2,17 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from pydantic import ValidationError
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_permission
-from app.schemas.inventory import (CountIn, InventorySummary, MovementIn, MovementOut, ProductCreate, ProductIn,
-                                   ProductOut, ProductUpdate, StaffStockIn, StaffStockMoveOut, StaffStockOut)
+from app.schemas.inventory import (BulkProductsIn, BulkProductsOut, BulkRowResult, CountIn, InventorySummary,
+                                   MovementIn, MovementOut, ProductCreate, ProductIn, ProductOut, ProductTemplateOut,
+                                   ProductUpdate, StaffStockIn, StaffStockMoveOut, StaffStockOut)
 from app.services import audit
+from app.services.product_templates import normalize_name, normalize_unit, templates_for
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["inventory"])
 
@@ -43,7 +47,7 @@ def _product(db: Session, business_id: int, product_id: int) -> ProductOut:
 
 
 def _clean(body: ProductIn) -> dict:
-    return {"name": body.name.strip(), "sku": (body.sku or "").strip() or None, "unit": body.unit.strip(),
+    return {"name": normalize_name(body.name), "sku": (body.sku or "").strip() or None, "unit": normalize_unit(body.unit),
             "category": (body.category or "").strip() or None, "barcode": body.barcode or None,
             "cost": body.cost_price, "sale": body.sale_price, "min": body.min_qty}
 
@@ -92,8 +96,104 @@ def product_by_barcode(barcode: str = Path(pattern=r"^[0-9A-Za-z-]{4,64}$"), bus
     return ProductOut(**row)
 
 
+# Bazadagi nom ham xuddi shunday solishtiriladi: "Shpris  5 ml" va "shpris 5 ml" — bitta mahsulot
+_NAME_KEY = "lower(regexp_replace(btrim(p.name), '\\s+', ' ', 'g'))"
+
+
+def _name_key(name: str) -> str:
+    return normalize_name(name).lower()
+
+
+@router.get("/products/templates", response_model=list[ProductTemplateOut])
+def product_templates(business_id: int = Depends(_manage), db: Session = Depends(get_db)):
+    """Muassasa turiga mos tayyor ro'yxat (LOR, stomatologiya, klinika, dorixona, salon...). Omborda bori belgilanadi."""
+    slug = db.scalar(text("""
+        SELECT c.slug FROM businesses b JOIN business_categories c ON c.id = b.category_id WHERE b.id = :b
+    """), {"b": business_id})
+    existing = set(db.scalars(text(f"SELECT {_NAME_KEY} FROM products p WHERE p.business_id = :b"), {"b": business_id}))
+    return [ProductTemplateOut(name=n, category=c, unit=u, min_qty=m, exists=_name_key(n) in existing)
+            for n, c, u, m in templates_for(slug)]
+
+
+@router.get("/products/categories", response_model=list[str])
+def product_categories(business_id: int = Depends(_view), db: Session = Depends(get_db)):
+    """Kategoriya maydoni uchun taklif: shu muassasada ishlatilganlar (bir xil yozilsin)."""
+    return list(db.scalars(text("""
+        SELECT category FROM products WHERE business_id = :b AND category IS NOT NULL
+         GROUP BY category ORDER BY count(*) DESC, category LIMIT 100
+    """), {"b": business_id}))
+
+
+_FIELD_LABELS = {"name": "Nomi (2–120 belgi)", "unit": "O'lchov birligi", "cost_price": "Tan narxi",
+                 "sale_price": "Sotuv narxi", "min_qty": "Kam qolish chegarasi", "initial_qty": "Miqdor",
+                 "barcode": "Shtrix-kod (4–64 ta harf/raqam)", "sku": "Kodi", "category": "Kategoriya"}
+
+
+def _row_error(e: ValidationError) -> str:
+    fields = []
+    for err in e.errors():
+        f = str(err["loc"][0]) if err["loc"] else ""
+        label = _FIELD_LABELS.get(f, f)
+        if label not in fields:
+            fields.append(label)
+    return "Noto'g'ri qiymat: " + ", ".join(fields)
+
+
+@router.post("/products/bulk", response_model=BulkProductsOut)
+def create_products_bulk(body: BulkProductsIn, business_id: int = Depends(_manage), db: Session = Depends(get_db)):
+    """Ko'p mahsulotni bir so'rovda qo'shish. Har qator alohida tekshiriladi:
+    - xato qiymat (manfiy narx, bo'sh nom...) -> invalid, qolganlari qo'shilaveradi;
+    - omborda yoki shu ro'yxatda takrorlangan nom -> duplicate (qoldiq ikki mahsulotga bo'linib ketmasin);
+    - shtrix-kod boshqa mahsulotda -> invalid.
+    Miqdor (initial_qty) kirim harakati sifatida yoziladi — qoldiq faqat harakatlar orqali o'zgaradi."""
+    names = set(db.scalars(text(f"SELECT {_NAME_KEY} FROM products p WHERE p.business_id = :b"), {"b": business_id}))
+    codes = set(db.scalars(text("SELECT barcode FROM products WHERE business_id = :b AND barcode IS NOT NULL"),
+                           {"b": business_id}))
+    batch_names: set[str] = set()
+    rows: list[BulkRowResult] = []
+    for i, raw in enumerate(body.items):
+        try:
+            item = ProductCreate.model_validate(raw)
+        except ValidationError as e:
+            rows.append(BulkRowResult(row=i, status="invalid", message=_row_error(e)))
+            continue
+        key = _name_key(item.name)
+        if len(key) < 2:
+            rows.append(BulkRowResult(row=i, status="invalid", message="Noto'g'ri qiymat: Nomi (2–120 belgi)"))
+            continue
+        if key in names or key in batch_names:
+            rows.append(BulkRowResult(row=i, status="duplicate",
+                                      message="Omborda allaqachon bor" if key in names else "Ro'yxatda takrorlangan"))
+            continue
+        if item.barcode and item.barcode in codes:
+            rows.append(BulkRowResult(row=i, status="invalid", message="Bu shtrix-kod boshqa mahsulotda bor"))
+            continue
+        try:
+            with db.begin_nested():           # bir vaqtda boshqa oynadan qo'shilsa — faqat shu qator o'tkaziladi
+                product_id = db.scalar(text("""
+                    INSERT INTO products (business_id, name, sku, category, barcode, unit, cost_price, sale_price, min_qty)
+                    VALUES (:b, :name, :sku, :category, :barcode, :unit, :cost, :sale, :min) RETURNING id
+                """), {"b": business_id, **_clean(item)})
+                if item.initial_qty > 0:
+                    _insert_movement(db, business_id, product_id, "purchase", item.initial_qty, item.cost_price, None)
+        except IntegrityError:
+            rows.append(BulkRowResult(row=i, status="duplicate", message="Omborda allaqachon bor"))
+            continue
+        batch_names.add(key)
+        if item.barcode:
+            codes.add(item.barcode)
+        audit.log(db, business_id, "create", "product", product_id, {"bulk": True})
+        rows.append(BulkRowResult(row=i, status="created", product_id=product_id))
+    db.commit()
+    count = lambda s: sum(r.status == s for r in rows)      # noqa: E731
+    return BulkProductsOut(created=count("created"), duplicates=count("duplicate"), invalid=count("invalid"), rows=rows)
+
+
 @router.post("/products", response_model=ProductOut, status_code=201)
 def create_product(body: ProductCreate, business_id: int = Depends(_manage), db: Session = Depends(get_db)):
+    if db.scalar(text(f"SELECT 1 FROM products p WHERE p.business_id = :b AND {_NAME_KEY} = :k"),
+                 {"b": business_id, "k": _name_key(body.name)}):
+        raise HTTPException(409, detail={"code": "already_exists", "message": "Bu nomdagi mahsulot omborda allaqachon bor"})
     product_id = db.scalar(text("""
         INSERT INTO products (business_id, name, sku, category, barcode, unit, cost_price, sale_price, min_qty)
         VALUES (:b, :name, :sku, :category, :barcode, :unit, :cost, :sale, :min) RETURNING id

@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Plus, ScanLine, Search } from "lucide-react";
+import { AlertTriangle, ListPlus, Plus, ScanLine, Search } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { api, json } from "../../api/client";
@@ -8,6 +8,7 @@ import { formatDate, formatMoney, formatQty, formatTime, MOVE_LABELS } from "../
 import { Modal } from "../../components/Modal";
 import { Badge, Button, Card, Empty, ErrorNote, inputClass, PageTitle, Spinner, Tabs } from "../../components/ui";
 import { vocabFor } from "../vocab";
+import { BulkAddDialog, UNITS } from "./BulkAdd";
 import { ScanDialog } from "./ScanDialog";
 import { IssueForm, StaffStockView } from "./StaffStock";
 
@@ -32,6 +33,7 @@ export function InventoryPage({ membership }: { membership: Membership }) {
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [moving, setMoving] = useState<Product | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [bulk, setBulk] = useState(false);
   const refresh = useRefreshInventory(b);
 
   useEffect(() => {
@@ -51,9 +53,14 @@ export function InventoryPage({ membership }: { membership: Membership }) {
         title={vocabFor(membership.business_kind).inventory}
         hint={summary.data && t("{a} ta mahsulot, jami {b}", { a: summary.data.products, b: formatMoney(summary.data.stock_value) })}
         action={canManage && (
-          <Button className="flex items-center gap-1" onClick={() => setEditing("new")}>
-            <Plus size={16} aria-hidden /> {vocabFor(membership.business_kind).product}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" className="flex items-center gap-1" onClick={() => setBulk(true)}>
+              <ListPlus size={16} aria-hidden /> {t("Ko'p qo'shish")}
+            </Button>
+            <Button className="flex items-center gap-1" onClick={() => setEditing("new")}>
+              <Plus size={16} aria-hidden /> {vocabFor(membership.business_kind).product}
+            </Button>
+          </div>
         )}
       />
       {low > 0 && view !== "low" && (
@@ -96,12 +103,14 @@ export function InventoryPage({ membership }: { membership: Membership }) {
         </>
       )}
       {editing && (
-        <ProductDialog businessId={b} product={editing === "new" ? null : editing} onClose={() => setEditing(null)} />
+        <ProductDialog businessId={b} product={editing === "new" ? null : editing} pharmacy={membership.business_kind === "pharmacy"}
+          onClose={() => setEditing(null)} />
       )}
       {scanning && (
         <ScanDialog businessId={b} canManage={canManage} onChanged={refresh} onClose={() => setScanning(false)}
           onEdit={(p) => { setScanning(false); setEditing(p); }} />
       )}
+      {bulk && <BulkAddDialog businessId={b} onClose={() => setBulk(false)} />}
       {moving && <MoveDialog businessId={b} product={moving} onClose={() => setMoving(null)} />}
     </>
   );
@@ -224,9 +233,10 @@ function Movements({ businessId }: { businessId: number }) {
   );
 }
 
-function ProductDialog({ businessId, product, onClose }: {
+function ProductDialog({ businessId, product, pharmacy = false, onClose }: {
   businessId: number;
   product: Product | null;
+  pharmacy?: boolean;
   onClose: () => void;
 }) {
   const refresh = useRefreshInventory(businessId);
@@ -240,6 +250,15 @@ function ProductDialog({ businessId, product, onClose }: {
   const [sale, setSale] = useState(String(product?.sale_price ?? 0));
   const [min, setMin] = useState(String(product?.min_qty ?? 0));
   const [active, setActive] = useState(product?.is_active ?? true);
+  const [qty, setQty] = useState("");
+  // Yangi mahsulotda asosiysi: nom, birlik, miqdor, narx. Kod/shtrix-kod/sotuv narxi — "Qo'shimcha" ichida
+  const [more, setMore] = useState(!!product || pharmacy);   // dorixonada sotuv narxi katalogda ko'rinadi — doim ochiq
+  const [again, setAgain] = useState(false);
+  const [added, setAdded] = useState(0);
+  const categories = useQuery({
+    queryKey: ["product-categories", businessId],
+    queryFn: () => api<string[]>(`/businesses/${businessId}/products/categories`),
+  });
 
   const save = useMutation({
     mutationFn: () => {
@@ -248,10 +267,17 @@ function ProductDialog({ businessId, product, onClose }: {
                      sale_price: Number(sale), min_qty: Number(min) };
       return product
         ? api(`${url}/${product.id}`, json("PUT", { ...body, is_active: active }))
-        : api(url, json("POST", body));
+        : api(url, json("POST", { ...body, initial_qty: Number(qty || 0) }));
     },
     onSuccess: async () => {
       await refresh();
+      if (!product && again) {
+        // Ketma-ket kiritish: kategoriya va birlik saqlanadi, qolgani tozalanadi
+        setName(""); setSku(""); setBarcode(""); setCost("0"); setSale("0"); setMin("0"); setQty("");
+        setAdded((n) => n + 1);
+        document.querySelector<HTMLInputElement>("dialog [data-autofocus]")?.focus();
+        return;
+      }
       onClose();
     },
   });
@@ -268,38 +294,54 @@ function ProductDialog({ businessId, product, onClose }: {
             onChange={(e) => setName(e.target.value)} />
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm">{t("Kodi (ixtiyoriy)")}
-            <input className={inputClass} maxLength={60} value={sku} onChange={(e) => setSku(e.target.value)} />
-          </label>
-          <label className="block text-sm">{t("Kategoriya (ilovada guruh)")}
-            <input className={inputClass} maxLength={80} placeholder={t("Vitaminlar, og'riq qoldiruvchi...")} value={category}
-              onChange={(e) => setCategory(e.target.value)} />
-          </label>
-          <label className="block text-sm">{t("Shtrix-kod (ixtiyoriy)")}
-            <input className={`${inputClass} font-mono`} maxLength={64} pattern="[0-9A-Za-z\-]{4,64}" inputMode="numeric"
-              placeholder={t("Skaner bilan o'qiting")} value={barcode} onChange={(e) => setBarcode(e.target.value.trim())} />
-          </label>
           <label className="block text-sm">{t("O'lchov birligi")}
             <input className={inputClass} required maxLength={20} list="units" value={unit}
               onChange={(e) => setUnit(e.target.value)} />
             <datalist id="units">
-              {["dona", "ml", "l", "g", "kg", "quti"].map((u) => <option key={u} value={u} />)}
+              {UNITS.map((u) => <option key={u} value={u} />)}
             </datalist>
           </label>
+          <label className="block text-sm">{t("Kategoriya (ilovada guruh)")}
+            <input className={inputClass} maxLength={80} list="product-categories-one" placeholder={t("Vitaminlar, og'riq qoldiruvchi...")} value={category}
+              onChange={(e) => setCategory(e.target.value)} />
+            <datalist id="product-categories-one">{categories.data?.map((c) => <option key={c} value={c} />)}</datalist>
+          </label>
+          {!product && (
+            <label className="block text-sm">{t("Hozirgi miqdor (kirim)")}
+              <input className={inputClass} type="number" inputMode="decimal" min={0} step={0.001} placeholder="0" value={qty}
+                onChange={(e) => setQty(e.target.value)} />
+            </label>
+          )}
           <label className="block text-sm">{t("Tan narxi")}
             <input className={inputClass} type="number" inputMode="numeric" required min={0} step={1} value={cost}
               onChange={(e) => setCost(e.target.value)} />
+          </label>
+          <label className="block text-sm">{t("Kam qolish chegarasi")}
+            <input className={inputClass} type="number" inputMode="decimal" required min={0} step={0.001} value={min}
+              onChange={(e) => setMin(e.target.value)} />
+            <span className="mt-1 block text-xs text-muted">{t("0 bo'lsa, ogohlantirilmaydi")}</span>
+          </label>
+        </div>
+        {!more && (
+          <button type="button" className="text-sm text-primary hover:underline" onClick={() => setMore(true)}>
+            {t("+ Qo'shimcha: kodi, shtrix-kod, sotuv narxi")}
+          </button>
+        )}
+        {more && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm">{t("Kodi (ixtiyoriy)")}
+            <input className={inputClass} maxLength={60} value={sku} onChange={(e) => setSku(e.target.value)} />
+          </label>
+          <label className="block text-sm">{t("Shtrix-kod (ixtiyoriy)")}
+            <input className={`${inputClass} font-mono`} maxLength={64} pattern="[0-9A-Za-z\-]{4,64}" inputMode="numeric"
+              placeholder={t("Skaner bilan o'qiting")} value={barcode} onChange={(e) => setBarcode(e.target.value.trim())} />
           </label>
           <label className="block text-sm">{t("Sotuv narxi")}
             <input className={inputClass} type="number" inputMode="numeric" required min={0} step={1} value={sale}
               onChange={(e) => setSale(e.target.value)} />
           </label>
         </div>
-        <label className="block text-sm">{t("Kam qolish chegarasi")}
-          <input className={inputClass} type="number" inputMode="decimal" required min={0} step={0.001} value={min}
-            onChange={(e) => setMin(e.target.value)} />
-          <span className="mt-1 block text-xs text-muted">{t("0 bo'lsa, ogohlantirilmaydi")}</span>
-        </label>
+        )}
         {product && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
@@ -307,7 +349,15 @@ function ProductDialog({ businessId, product, onClose }: {
           </label>
         )}
         {save.error && <ErrorNote error={save.error} />}
-        <Button type="submit" disabled={save.isPending}>{t("Saqlash")}</Button>
+        {added > 0 && <p className="text-sm text-success" role="status">{t("{a} ta qo'shildi", { a: added })}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={save.isPending} onClick={() => setAgain(false)}>{t("Saqlash")}</Button>
+          {!product && (
+            <Button type="submit" variant="secondary" disabled={save.isPending} onClick={() => setAgain(true)}>
+              {t("Saqlash va yana qo'shish")}
+            </Button>
+          )}
+        </div>
       </form>
     </Modal>
   );

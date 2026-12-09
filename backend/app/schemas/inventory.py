@@ -26,6 +26,34 @@ class ProductCreate(ProductIn):
     initial_qty: Decimal = Field(default=Decimal(0), ge=0, le=MAX_QTY, decimal_places=3)
 
 
+class BulkProductsIn(BaseModel):
+    """Ommaviy qo'shish (jadval, CSV/Excel, tayyor ro'yxat). Qatorlar alohida tekshiriladi: xato qator
+    butun so'rovni rad etmaydi — javobda qaysi qator nima uchun o'tmagani qaytadi (InvenTree importeri kabi)."""
+    items: list[dict] = Field(min_length=1, max_length=500)
+
+
+class BulkRowResult(BaseModel):
+    row: int                                   # so'rovdagi tartib raqami (0 dan)
+    status: Literal["created", "duplicate", "invalid"]
+    product_id: int | None = None
+    message: str | None = None
+
+
+class BulkProductsOut(BaseModel):
+    created: int
+    duplicates: int
+    invalid: int
+    rows: list[BulkRowResult]
+
+
+class ProductTemplateOut(BaseModel):
+    name: str
+    category: str
+    unit: str
+    min_qty: int
+    exists: bool                               # bu nomdagi mahsulot omborda allaqachon bor
+
+
 class ProductUpdate(ProductIn):
     is_active: bool = True
 
