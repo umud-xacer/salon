@@ -1,4 +1,5 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { track } from './analytics';
 import { api, clearTokens, getRefreshToken, loadTokens, LoginOut, Me, saveTokens, setSessionLostHandler } from './api';
@@ -66,6 +67,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })();
   }, [load]);
+
+  // Ilovaga qaytilganda huquq/modul/a'zolikni yangilash: direktor huquq bersa yoki modul yoqsa, xodimga ilovani
+  // to'liq yopib-ochmasdan ko'rinsin (avval /auth/me faqat ishga tushishda o'qilardi). Ko'pi bilan 30 soniyada bir.
+  const lastMe = useRef(0);
+  const hasMe = !!me;
+  useEffect(() => {
+    if (!hasMe) return;
+    lastMe.current = Date.now();
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active' || Date.now() - lastMe.current < 30_000) return;
+      lastMe.current = Date.now();
+      api<Me>('/auth/me').then(setMe).catch(() => {});      // xato (tarmoq) — eski holat qoladi
+    });
+    return () => sub.remove();
+  }, [hasMe]);
 
   const value = useMemo<Auth>(() => ({
     me,

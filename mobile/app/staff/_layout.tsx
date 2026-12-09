@@ -1,13 +1,14 @@
 // Xodim kabineti: pastki menyu — Bronlar (kunlik jadval), Narxlar va Ombor (faqat boshqaruv rollari), Oylik, Bildirishnomalar, Profil.
 // Mijoz ekranlariga kirish Navigator'dagi rol himoyasi bilan yopilgan (app/_layout.tsx).
 import { Tabs } from 'expo-router';
+import { useEffect } from 'react';
 import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../../src/auth';
 import { t } from '../../src/i18n';
-import { canSeeInventory, canSeePrices, canSeeStaffStock, useStaffBusiness } from '../../src/staffBusiness';
+import { canSeeInventory, canSeePayroll, canSeePrices, canSeeStaffStock, useStaffBusiness } from '../../src/staffBusiness';
 import { font, Icon, IconName, useTheme } from '../../src/ui';
 
 const TABS: Record<string, { label: string; on: IconName; off: IconName }> = {
@@ -27,13 +28,22 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const prices = current ? canSeePrices(current) : false;
   const manager = current ? canSeeInventory(current) : false;
   const stock = manager || (current ? canSeeStaffStock(current) : false);
+  const payroll = current ? canSeePayroll(current) : false;
   const pharmacy = current?.business_kind === 'pharmacy';
+  const hidden = (name: string) => (name === 'prices' && !prices) || (name === 'inventory' && !stock) || (name === 'payroll' && !payroll);
+  // Muassasa almashtirilsa yoki huquq/modul olib qo'yilsa — yashirin bo'limda qolib ketmaslik: Bronlarga qaytadi
+  const activeName = state.routes[state.index]?.name;
+  const activeHidden = !!activeName && !!current && hidden(activeName);
+  const indexKey = state.routes.find((r) => r.name === 'index')?.key;
+  useEffect(() => {
+    if (activeHidden && indexKey) navigateToTab(indexKey);
+  }, [activeHidden, indexKey, navigateToTab]);
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line,
       paddingTop: 10, paddingBottom: Math.max(bottom, 10) + 4 }}>
       {state.routes.map((route, i) => {
         const tab = TABS[route.name];
-        if (!tab || (route.name === 'prices' && !prices) || (route.name === 'inventory' && !stock)) return null;
+        if (!tab || hidden(route.name)) return null;
         const on = state.index === i;
         const color = on ? c.accent : c.text;
         return (

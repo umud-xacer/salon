@@ -9,7 +9,7 @@ import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 're
 import { api, ApiError } from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { getLang, t } from '../../src/i18n';
-import { canSeeInventory, canSeeStaffStock, membershipTitle, useStaffBusiness } from '../../src/staffBusiness';
+import { canSeeInventory, canSeeStaffStock, membershipTitle, needsOwnStock, useStaffBusiness } from '../../src/staffBusiness';
 import { MyStock, StaffStockList, useStaffStock } from '../../src/StaffStock';
 import { Badge, EmptyState, FadeIn, Icon, makeStyles, money, useTabSpace, useTheme, useTopInset, useType } from '../../src/ui';
 
@@ -57,9 +57,16 @@ export default function StaffInventory() {
   const allowed = current ? canSeeInventory(current) : false;
   const pharmacy = current?.business_kind === 'pharmacy';
   const stockOnly = !allowed && !!current && canSeeStaffStock(current);
-  const [mode, setMode] = useState<'store' | 'staff'>('store');
+  const [mode, setMode] = useState<'store' | 'staff' | 'mine'>('store');
   const staffStock = useStaffStock(businessId, !allowed);
-  const loadStaff = staffStock.load;
+  // Ombor ko'radi, lekin boshqarmaydi — o'ziga berilgan tovar va sarfi uchun "Tovarlarim" (veb bilan bir xil qoida)
+  const ownTab = allowed && !!current && needsOwnStock(current);
+  const myStock = useStaffStock(businessId, true);
+  const loadMine = myStock.load;
+  const loadStaff = useCallback(async () => {
+    await Promise.all([staffStock.load(), ownTab ? loadMine() : Promise.resolve()]);
+  }, [staffStock.load, ownTab, loadMine]);
+  useEffect(() => { setMode('store'); }, [businessId]);       // muassasa almashsa — boshidan
 
   // Qidiruv: har harfda emas, yozib bo'lgach so'rov ketadi
   useEffect(() => {
@@ -112,7 +119,7 @@ export default function StaffInventory() {
       )}
       {allowed && (
         <View style={[s.filters, { marginTop: 14 }]}>
-          {([['store', title], ['staff', t("Xodimlarda")]] as ['store' | 'staff', string][]).map(([k, label]) => (
+          {([['store', title], ['staff', t("Xodimlarda")], ...(ownTab ? [['mine', t("Tovarlarim")]] : [])] as ['store' | 'staff' | 'mine', string][]).map(([k, label]) => (
             <Pressable key={k} onPress={() => setMode(k)} accessibilityRole="tab" accessibilityState={{ selected: mode === k }}
               style={[s.chip, mode === k && { backgroundColor: c.accent, borderColor: c.accent }]}>
               <Text style={[ty.small, { fontWeight: '700', color: mode === k ? '#fff' : c.text }]}>{label}</Text>
@@ -121,6 +128,9 @@ export default function StaffInventory() {
         </View>
       )}
       {allowed && mode === 'staff' && <StaffStockList rows={staffStock.rows} error={staffStock.error} />}
+      {ownTab && mode === 'mine' && businessId && (
+        <MyStock businessId={businessId} rows={myStock.rows} error={myStock.error} reload={loadMine} />
+      )}
 
       {!stockOnly && (!allowed || error === 'forbidden') && (
         <EmptyState icon="lock-closed-outline" title={t("Ruxsat yo'q")}

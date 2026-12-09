@@ -1,5 +1,5 @@
 // Xodim kabineti: bir nechta muassasada (filialda) ishlasa — qaysi biri ochiq. Tanlov qurilmada saqlanadi.
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { Me, Membership } from './api';
 import { t } from './i18n';
@@ -33,6 +33,15 @@ export const canSeeInventory = (m: Membership) =>
 /** "Tovarlarim": Ombor moduli yoqilgan muassasada har bir xodim o'ziga berilgan tovarlarni ko'radi (sql/075) */
 export const canSeeStaffStock = (m: Membership) => !!m.modules?.includes('inventory');
 
+/** "Oylik" (o'z oyligi): Oylik moduli yoqilgan bo'lsa, direktordan tashqari hammaga (veb "Oyliklarim" bilan bir xil).
+ *  Modul o'chiq bo'lsa oylik umuman hisoblanmaydi — bo'sh tab ko'rsatilmaydi */
+export const canSeePayroll = (m: Membership) =>
+  m.role !== 'owner' && (m.modules ? m.modules.includes('payroll') : true);
+
+/** Ombor ichida "Tovarlarim" bo'limi: ko'rish huquqi bor, lekin boshqarish yo'q (o'z sarfini shu yerda kiritadi) */
+export const needsOwnStock = (m: Membership) =>
+  canSeeStaffStock(m) && !m.permissions?.includes('inventory.manage');
+
 /** Narxlar setkasi: direktor, administrator, qabulxona (server bilan bir xil huquq — appointments.view_all) */
 export const canSeePrices = (m: Membership) =>
   m.permissions ? m.permissions.includes('appointments.view_all') : m.role !== 'staff';
@@ -40,17 +49,32 @@ export const canSeePrices = (m: Membership) =>
 export const membershipTitle = (m: Membership) =>
   m.branch_name ? `${m.business_name} · ${m.branch_name}` : m.business_name;
 
+// Tanlov — bitta umumiy holat. Avval har bir ekran (pastki menyu, Bronlar, Ombor, Oylik...) o'z nusxasini
+// ochilishda o'qirdi: Bronlar'da filial almashtirilsa, menyu va boshqa tablar eski muassasada qolardi.
+let selected: number | null = saved();
+const listeners = new Set<(id: number | null) => void>();
+const setSelected = (id: number | null) => {
+  selected = id;
+  listeners.forEach((l) => l(id));
+};
+
 export function useStaffBusiness(me: Me | null) {
   const list = me?.memberships ?? [];
-  const [id, setId] = useState<number | null>(saved);
+  const [id, setId] = useState<number | null>(selected);
+  useEffect(() => {
+    listeners.add(setId);
+    setId(selected);
+    return () => { listeners.delete(setId); };
+  }, []);
   const current = list.find((m) => m.business_id === id) ?? list[0] ?? null;
   const select = useCallback((businessId: number) => {
-    setId(businessId);
+    setSelected(businessId);
     SecureStore.setItemAsync(KEY, String(businessId)).catch(() => {});
   }, []);
   return { list, current, select };
 }
 
 export function clearStaffBusiness() {
+  setSelected(null);
   return SecureStore.deleteItemAsync(KEY).catch(() => {});
 }

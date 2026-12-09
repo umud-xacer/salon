@@ -65,6 +65,9 @@ export interface Section {
   module?: string;                // yoqilgan bo'lishi shart bo'lgan modul
   anyPermission?: string[];       // shulardan biri bo'lsa kifoya
   ownerOnly?: boolean;            // faqat direktor (masalan, obuna to'lovi)
+  alsoStaff?: boolean;            // xodim panelida ham — xodimga shu huquq shaxsan berilgan bo'lsa (mobil bilan bir xil)
+  notOwner?: boolean;             // direktordan tashqari (o'z oyligi direktorda yo'q)
+  unlessPermission?: string[];    // shulardan biri bo'lsa yashiriladi (to'liq bo'lim allaqachon bor)
   term?: Exclude<keyof Vocab, "titles">;   // nomi muassasa turiga qarab (Ustalar/Shifokorlar...)
   uz: string;                     // manzil: /b/1/kassa
   uzByKind?: Partial<Record<BusinessKind, string>>;   // turga qarab: dorixonada /farmatsevtlar
@@ -92,7 +95,7 @@ export const SECTIONS: Section[] = [
     anyPermission: ["finance.view"], page: ReportsPage,
   },
   {
-    path: "inventory", uz: "ombor", uzByKind: { pharmacy: "dorilar" }, label: "Ombor", term: "inventory", icon: Package, panel: "admin", module: "inventory",
+    path: "inventory", uz: "ombor", uzByKind: { pharmacy: "dorilar" }, label: "Ombor", term: "inventory", icon: Package, panel: "admin", module: "inventory", alsoStaff: true,
     anyPermission: ["inventory.view"], page: InventoryPage,
   },
   {
@@ -118,7 +121,7 @@ export const SECTIONS: Section[] = [
   },
   {
     // Narxlar setkasi — faqat o'qish: qabulxona ham ko'radi (Xizmatlar sahifasi unga yopiq), usta esa "Xizmatlarim"da
-    path: "price-grid", uz: "narxlar", label: "Narxlar setkasi", icon: Tags, panel: "admin", module: "booking",
+    path: "price-grid", uz: "narxlar", label: "Narxlar setkasi", icon: Tags, panel: "admin", alsoStaff: true, module: "booking",
     anyPermission: ["appointments.view_all"], page: PriceGridPage,
   },
   {
@@ -142,6 +145,12 @@ export const SECTIONS: Section[] = [
   { path: "reviews", uz: "baholar", label: "Baholar", icon: Star, panel: "admin", anyPermission: ["business.manage"], page: ReviewsPage },
   { path: "business", uz: "salon", uzByKind: { pharmacy: "dorixona", clinic: "klinika" }, label: "Salon", term: "businessPage", icon: Store, iconByKind: { clinic: Hospital, pharmacy: Pill }, panel: "admin", anyPermission: ["business.manage"], page: BusinessPage },
   { path: "billing", uz: "obuna", label: "Obuna", icon: CreditCard, panel: "admin", ownerOnly: true, page: BillingPage },
+  // Administrator va qabulxona ham oylik oladi va ombordan tovar olishi mumkin — mobil ilovadagidek o'zinikini
+  // ko'rsin. To'liq bo'lim (Oylik / Ombor) huquqi bo'lsa, u yerda hammasi bor — dublikat menyu yo'q.
+  { path: "my-payroll", uz: "oyliklarim", label: "Oyliklarim", icon: WalletCards, panel: "admin", module: "payroll", notOwner: true,
+    unlessPermission: ["payroll.manage"], page: MyPayrollPage },
+  { path: "my-stock", uz: "tovarlarim", label: "Tovarlarim", icon: Package, panel: "admin", module: "inventory",
+    unlessPermission: ["inventory.manage"], page: MyStockPage },
   { path: "bookings", uz: "bronlarim", label: "Mening bronlarim", icon: CalendarDays, panel: "staff", page: MyBookingsPage },
   { path: "schedule", uz: "jadvalim", label: "Ish jadvalim", icon: Clock3, panel: "staff", page: MySchedulePage },
   {
@@ -150,8 +159,10 @@ export const SECTIONS: Section[] = [
   },
   { path: "my-services", uz: "xizmatlarim", label: "Xizmatlarim", icon: Scissors, iconByKind: { clinic: Stethoscope }, panel: "staff", page: MyServicesPage },
   { path: "my-reviews", uz: "baholarim", label: "Baholarim", icon: Star, panel: "staff", page: MyReviewsPage },
-  { path: "my-payroll", uz: "oyliklarim", label: "Oyliklarim", icon: WalletCards, panel: "staff", module: "payroll", page: MyPayrollPage },
-  { path: "my-stock", uz: "tovarlarim", label: "Tovarlarim", icon: Package, panel: "staff", module: "inventory", page: MyStockPage },
+  { path: "my-payroll", uz: "oyliklarim", label: "Oyliklarim", icon: WalletCards, panel: "staff", module: "payroll",
+    unlessPermission: ["payroll.manage"], page: MyPayrollPage },
+  { path: "my-stock", uz: "tovarlarim", label: "Tovarlarim", icon: Package, panel: "staff", module: "inventory",
+    unlessPermission: ["inventory.manage"], page: MyStockPage },
 ];
 
 /** Bo'lim manzili muassasa turiga qarab (o'zbekcha). path — eski inglizcha nom, yo'naltirish uchun. */
@@ -163,9 +174,11 @@ export function sectionsFor(m: Membership): Section[] {
   const v = panelVocab(m);
   return SECTIONS.filter(
     (s) =>
-      s.panel === m.panel &&
+      (s.panel === m.panel || (s.alsoStaff === true && m.panel === "staff")) &&
       (!s.module || m.modules.includes(s.module)) &&
       (!s.ownerOnly || m.role === "owner") &&
+      (!s.notOwner || m.role !== "owner") &&
+      (!s.unlessPermission || !s.unlessPermission.some((p) => m.permissions.includes(p))) &&
       (!s.anyPermission || s.anyPermission.some((p) => m.permissions.includes(p))),
   ).map((s) => ({ ...s, label: s.term ? v[s.term] : t(s.labelByKind?.[m.business_kind as BusinessKind] ?? s.label), icon: s.iconByKind?.[m.business_kind as BusinessKind] ?? s.icon }));
 }
