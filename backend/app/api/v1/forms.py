@@ -26,6 +26,7 @@ _NOT_FOUND = HTTPException(404, detail={"code": "not_found", "message": "Topilma
 
 
 class FieldIn(BaseModel):
+    id: int | None = Field(default=None, ge=1)     # mavjud savol (tahrirda shu ID saqlanadi), None — yangi savol
     label: str = Field(min_length=2, max_length=300)
     help: str | None = Field(default=None, max_length=300)
     type: FieldType
@@ -193,13 +194,28 @@ def _templates(db: Session, business_id: int, template_id: int | None = None) ->
 
 
 def _write_fields(db: Session, business_id: int, template_id: int, fields: list[FieldIn]) -> None:
-    db.execute(text("DELETE FROM form_fields WHERE template_id = :t"), {"t": template_id})
+    """Savollar ID si saqlanadi: mavjudi yangilanadi, yangisi qo'shiladi, olib tashlangani o'chiriladi.
+    Avval hammasi o'chirib qayta yozilardi — shu payt boshqa oynada to'ldirilayotgan anketa javoblari
+    (eski ID lar bilan) mos kelmay "Majburiy savol" xatosiga uchrardi."""
+    existing = set(db.scalars(text("SELECT id FROM form_fields WHERE template_id = :t AND business_id = :b"),
+                              {"t": template_id, "b": business_id}))
+    keep = {f.id for f in fields if f.id in existing}
+    db.execute(text("DELETE FROM form_fields WHERE template_id = :t AND business_id = :b AND NOT (id = ANY(CAST(:keep AS bigint[])))"),
+               {"t": template_id, "b": business_id, "keep": list(keep)})
     for i, f in enumerate(fields):
-        db.execute(text("""
-            INSERT INTO form_fields (business_id, template_id, sort_order, label, help, type, options, required,
-                                     alert_values, alert_label)
-            VALUES (:b, :t, :i, :label, :help, :type, :options, :required, :alert_values, :alert_label)
-        """), {"b": business_id, "t": template_id, "i": i, **f.model_dump()})
+        data = {"b": business_id, "t": template_id, "i": i, **f.model_dump(exclude={"id"})}
+        if f.id in keep:
+            db.execute(text("""
+                UPDATE form_fields SET sort_order = :i, label = :label, help = :help, type = :type, options = :options,
+                       required = :required, alert_values = :alert_values, alert_label = :alert_label
+                 WHERE id = :id AND template_id = :t AND business_id = :b
+            """), {**data, "id": f.id})
+        else:                       # yangi savol (yoki boshqa anketaning ID si yuborilgan bo'lsa — yangi sifatida)
+            db.execute(text("""
+                INSERT INTO form_fields (business_id, template_id, sort_order, label, help, type, options, required,
+                                         alert_values, alert_label)
+                VALUES (:b, :t, :i, :label, :help, :type, :options, :required, :alert_values, :alert_label)
+            """), data)
 
 
 @router.get("/forms", response_model=list[TemplateOut])
@@ -233,13 +249,18 @@ def from_preset(preset: Literal["dental", "cosmetology", "spa", "ent", "clinic"]
     if preset not in _allowed_presets(db, business_id):        # boshqa soha shablonini to'g'ridan-to'g'ri so'rov bilan ham olib bo'lmaydi
         raise HTTPException(403, detail={"code": "preset_not_for_business",
                                          "message": "Bu tayyor anketa muassasangiz yo'nalishiga mos emas"})
+    # Ikki marta bosilsa ikki nusxa bo'lmasin: allaqachon qo'shilgan — uni tahrirlab savol qo'shiladi
+    if db.scalar(text("SELECT 1 FROM form_templates WHERE business_id = :b AND lower(title) = lower(:t)"),
+                 {"b": business_id, "t": PRESETS[preset]["title"]}):
+        raise HTTPException(409, detail={"code": "already_added",
+                                         "message": "Bu anketa allaqachon qo'shilgan — “Tahrirlash” orqali savol qo'shing"})
     return create_template(TemplateIn(**PRESETS[preset]), business_id, db)
 
 
 @router.put("/forms/{template_id}", response_model=TemplateOut)
 def update_template(body: TemplateIn, template_id: int = Path(ge=1), business_id: int = Depends(_manage),
                     db: Session = Depends(get_db)):
-    """Maydonlar butunlay almashtiriladi. Eski anketalar buzilmaydi: ularda maydonlar surati saqlangan."""
+    """Savol qo'shish/o'zgartirish/o'chirish. Eski to'ldirilgan anketalar buzilmaydi: ularda savollar surati saqlangan."""
     n = db.execute(text("""
         UPDATE form_templates SET title = :title, description = :description, is_active = :is_active,
                require_signature = :require_signature, updated_at = now()
@@ -265,10 +286,18 @@ def delete_template(template_id: int = Path(ge=1), business_id: int = Depends(_m
 
 
 # ─── To'ldirish ────────────────────────────────────────────────────────────────────────────────
+class ExtraItem(BaseModel):
+    """To'ldirish paytida qo'shilgan savol (shablonda yo'q) — faqat shu anketaga yoziladi."""
+    label: str = Field(min_length=2, max_length=300)
+    answer: str = Field(min_length=1, max_length=2000)
+
+
 class SubmissionIn(BaseModel):
     template_id: int = Field(ge=1)
     answers: dict[str, Any] = Field(default_factory=dict)
     appointment_id: int | None = Field(default=None, ge=1)
+    extra: list[ExtraItem] = Field(default_factory=list, max_length=20)
+    note: str | None = Field(default=None, max_length=5000)        # qo'shimcha izoh (mutaxassis yoki mijoz)
 
 
 class SubmissionOut(BaseModel):
@@ -365,6 +394,16 @@ def submit(body: SubmissionIn, client_id: int = Path(ge=1), business_id: int = D
         raise _NOT_FOUND
     answers = _validate(db, business_id, client_id, t.fields, body.answers)
     snapshot = [f.model_dump() for f in t.fields]
+    # Qo'shimcha savollar va izoh — shu anketaning surati ichida (shablonga tegmaydi, keyin o'zgarmaydi).
+    # ID lar shablon savollariniki (butun son) bilan to'qnashmaydi
+    for i, x in enumerate(body.extra, 1):
+        snapshot.append({"id": f"extra-{i}", "label": x.label.strip(), "type": "textarea", "help": None, "options": [],
+                         "required": False, "alert_values": [], "alert_label": None, "extra": True})
+        answers[f"extra-{i}"] = x.answer.strip()
+    if body.note and body.note.strip():
+        snapshot.append({"id": "note", "label": "Qo'shimcha izoh", "type": "textarea", "help": None, "options": [],
+                         "required": False, "alert_values": [], "alert_label": None, "extra": True})
+        answers["note"] = body.note.strip()
     sid = db.scalar(text("""
         INSERT INTO client_form_submissions (business_id, client_id, template_id, title, fields, answers, appointment_id)
         VALUES (:b, :c, :t, :title, CAST(:fields AS jsonb), CAST(:answers AS jsonb), :a) RETURNING id

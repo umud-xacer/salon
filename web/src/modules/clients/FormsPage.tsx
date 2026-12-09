@@ -29,11 +29,15 @@ export function FormsPage({ membership }: { membership: Membership }) {
   const [editing, setEditing] = useState<Draft | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["form-templates", b] });
   const presets = useQuery({ queryKey: ["form-presets", b], queryFn: () => api<Preset[]>(`/businesses/${b}/forms/presets`) });
-  const PRESETS = presets.data ?? [];
+  // Allaqachon qo'shilgan tayyor anketa qayta taklif qilinmaydi — uni "Tahrirlash" orqali kengaytiradi
+  const have = new Set((list.data ?? []).map((x) => x.title.trim().toLowerCase()));
+  const PRESETS = (presets.data ?? []).filter((p) => !have.has(p.title.trim().toLowerCase()));
+  const edit = (x: FormTemplate) => setEditing({ ...x, description: x.description ?? "", fields: x.fields.map((f) => ({ ...f, alert_label: f.alert_label ?? "" })) });
   const startNew = () => setEditing({ title: "", description: "", is_active: true, require_signature: false, fields: [emptyField()] });
   const preset = useMutation({
     mutationFn: (key: string) => api<FormTemplate>(`/businesses/${b}/forms/from-preset?preset=${key}`, { method: "POST" }),
-    onSuccess: refresh,
+    // Shablon darhol muassasa bazasida saqlanadi; tahrir oynasi ochiladi — xohlasa o'z savollarini qo'shadi
+    onSuccess: async (created) => { await refresh(); edit(created); },
   });
 
   return (
@@ -45,6 +49,7 @@ export function FormsPage({ membership }: { membership: Membership }) {
         </Button>} />
       {list.isPending && <Spinner />}
       {list.error && <ErrorNote error={list.error} />}
+      {preset.error && <ErrorNote error={preset.error} />}
       {list.data?.length === 0 && (
         <Card>
           {PRESETS.length > 0 ? (
@@ -73,7 +78,7 @@ export function FormsPage({ membership }: { membership: Membership }) {
                 <p className="text-xs text-muted">{t("{a} ta savol · {b} marta to'ldirilgan", { a: x.fields.length, b: x.submissions })}
                   {x.require_signature && ` · ${t("imzo bilan")}`}{!x.is_active && ` · ${t("o'chirilgan")}`}</p>
               </div>
-              <Button variant="secondary" onClick={() => setEditing({ ...x, description: x.description ?? "", fields: x.fields.map((f) => ({ ...f, alert_label: f.alert_label ?? "" })) })}>{t("Tahrirlash")}</Button>
+              <Button variant="secondary" onClick={() => edit(x)}>{t("Tahrirlash / savol qo'shish")}</Button>
             </div>
             <div className="mt-2 flex flex-wrap gap-1">
               {x.fields.filter((f) => f.alert_label).map((f) => (
@@ -107,7 +112,8 @@ function Editor({ businessId, draft, onClose, onSaved }: { businessId: number; d
   });
   const body = () => ({
     title: d.title.trim(), description: d.description.trim() || null, is_active: d.is_active, require_signature: d.require_signature,
-    fields: d.fields.map((f) => ({ label: f.label.trim(), help: f.help?.trim() || null, type: f.type, options: f.options, required: f.required,
+    // id — mavjud savol (server shu ID ni saqlaydi, to'ldirilayotgan anketa javoblari yo'qolmaydi), yo'q bo'lsa yangi
+    fields: d.fields.map((f) => ({ id: f.id ?? null, label: f.label.trim(), help: f.help?.trim() || null, type: f.type, options: f.options, required: f.required,
       alert_values: f.alert_values, alert_label: f.alert_label?.trim() || null })),
   });
   const save = useMutation({

@@ -165,5 +165,68 @@ def test_presets_follow_business_type(client, superadmin):
             assert r.status_code == (201 if k in keys else 403), (slug, k, r.text)
         if slug == "ent":
             assert r.status_code == 403
-            t = client.post(url(biz, "forms/from-preset?preset=ent"), headers=owner).json()
+            assert client.post(url(biz, "forms/from-preset?preset=ent"), headers=owner).status_code == 409   # bir marta
+            t = client.get(url(biz, "forms"), headers=owner).json()[0]
             assert t["title"] == "LOR bemor kartasi" and any(f["alert_label"] == "Quloq operatsiyasi" for f in t["fields"])
+
+
+def test_edit_keeps_question_ids_and_old_answers(client, biz):
+    """Savol qo'shilganda mavjud savollar ID si o'zgarmaydi: ochiq turgan to'ldirish oynasi javoblari yo'qolmaydi,
+    eski to'ldirilgan anketalar o'z suratida qoladi; boshqa anketaning ID si yuborilsa — yangi savol bo'ladi."""
+    owner = auth_header(biz["owner"])
+    t = client.post(url(biz, "forms"), headers=owner, json=TEMPLATE).json()
+    ids = [x["id"] for x in t["fields"]]
+    c = new_client(client, biz)
+    base = url(biz, f"clients/{c['id']}")
+    old = client.post(f"{base}/forms", headers=owner, json={"template_id": t["id"], "answers": {
+        str(ids[0]): "Eski shikoyat", str(ids[1]): False}}).json()
+
+    other = client.post(url(biz, "forms"), headers=owner, json={**TEMPLATE, "title": "Boshqa anketa"}).json()
+    fields = [{**f} for f in t["fields"][:3]] + [
+        {"label": "Yangi savol: oxirgi tashrif", "type": "date"},
+        {"id": other["fields"][0]["id"], "label": "Begona ID", "type": "text"}]
+    fields[0]["label"] = "Shikoyatingiz (yangilangan)"
+    upd = client.put(url(biz, f"forms/{t['id']}"), headers=owner, json={**TEMPLATE, "fields": fields})
+    assert upd.status_code == 200, upd.text
+    new_ids = [x["id"] for x in upd.json()["fields"]]
+    assert new_ids[:3] == ids[:3] and len(new_ids) == 5
+    assert other["fields"][0]["id"] not in new_ids                                  # boshqa anketaga tegilmadi
+    assert len(client.get(url(biz, "forms"), headers=owner).json()[1]["fields"]) == 5
+
+    # Tahrirdan oldin ochilgan oyna javoblari (eski ID lar) hali ham qabul qilinadi
+    r = client.post(f"{base}/forms", headers=owner, json={"template_id": t["id"], "answers": {
+        str(ids[0]): "Yangi shikoyat", str(ids[1]): True}})
+    assert r.status_code == 201, r.text and "Allergiya" in r.json()["alerts"]
+    subs = client.get(f"{base}/forms", headers=owner).json()
+    first = next(s for s in subs if s["id"] == old["id"])
+    assert first["fields"][0]["label"] == "Shikoyat" and first["answers"][str(ids[0])] == "Eski shikoyat"
+
+
+def test_fill_with_extra_questions_and_note(client, biz):
+    owner = auth_header(biz["owner"])
+    t = client.post(url(biz, "forms"), headers=owner, json=TEMPLATE).json()
+    f = {x["label"]: str(x["id"]) for x in t["fields"]}
+    c = new_client(client, biz)
+    base = url(biz, f"clients/{c['id']}")
+    r = client.post(f"{base}/forms", headers=owner, json={"template_id": t["id"], "answers": {
+        f["Shikoyat"]: "Tish", f["Allergiya bormi?"]: True},
+        "extra": [{"label": "Oxirgi marta qachon tish shifokorida bo'lgansiz?", "answer": "1 yil oldin"}],
+        "note": "  Mijoz penitsillinga allergiyasini aytdi  "})
+    assert r.status_code == 201, r.text
+    s = r.json()
+    assert s["fields"][-2]["label"].startswith("Oxirgi marta") and s["answers"]["extra-1"] == "1 yil oldin"
+    assert s["fields"][-1]["label"] == "Qo'shimcha izoh" and s["answers"]["note"] == "Mijoz penitsillinga allergiyasini aytdi"
+    assert s["alerts"] == ["Allergiya"]
+    tpl = client.get(url(biz, "forms"), headers=owner).json()[0]
+    assert len(tpl["fields"]) == len(TEMPLATE["fields"])                           # shablonga qo'shilmadi
+    bad = client.post(f"{base}/forms", headers=owner, json={"template_id": t["id"], "answers": {
+        f["Shikoyat"]: "Tish", f["Allergiya bormi?"]: False}, "extra": [{"label": "X", "answer": ""}]})
+    assert bad.status_code == 422
+
+
+def test_preset_added_once(client, biz):
+    owner = auth_header(biz["owner"])
+    assert client.post(url(biz, "forms/from-preset?preset=cosmetology"), headers=owner).status_code == 201
+    r = client.post(url(biz, "forms/from-preset?preset=cosmetology"), headers=owner)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "already_added"
+    assert len(client.get(url(biz, "forms"), headers=owner).json()) == 1

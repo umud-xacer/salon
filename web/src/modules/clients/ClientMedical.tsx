@@ -1,7 +1,7 @@
 // Mijoz/bemor kartasi: tibbiy ogohlantirishlar, anketalar (to'ldirish, imzo, chop etish), fayllar va tashriflar tarixi.
 // Tibbiy rasmlar ochiq havolada emas: token bilan olinadi (apiBlobUrl) va brauzer keshida qolmaydi.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertOctagon, CalendarCheck, ClipboardList, FileImage, Printer, StickyNote, Trash2, Upload } from "lucide-react";
+import { AlertOctagon, CalendarCheck, ClipboardList, FileImage, Plus, Printer, StickyNote, Trash2, Upload } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type FormEvent, type MutableRefObject } from "react";
 
 import { api, apiBlobUrl, json } from "../../api/client";
@@ -194,18 +194,42 @@ function Files({ base }: { base: string }) {
   );
 }
 
+type Draft = { answers: Record<string, unknown>; extra: { label: string; answer: string }[]; note: string; at: number };
+
 function FillForm({ base, businessId, clientId, template, onClose, onDone }: {
   base: string; businessId: number; clientId: number; template: FormTemplate; onClose: () => void; onDone: (s: FormSubmission) => void;
 }) {
   const queryClient = useQueryClient();
-  const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  // Qoralama: javoblar shu brauzerda avtomatik saqlanib turadi — oyna tasodifan yopilsa, sahifa yangilansa
+  // yoki saqlashda xato bo'lsa ham yo'qolmaydi. Muvaffaqiyatli saqlangach o'chiriladi.
+  const draftKey = `form-draft:${businessId}:${clientId}:${template.id}`;
+  const [restored] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(draftKey) ?? "null") as Draft | null; } catch { return null; }
+  });
+  const [answers, setAnswers] = useState<Record<string, unknown>>(() => restored?.answers ?? {});
+  const [extra, setExtra] = useState<{ label: string; answer: string }[]>(() => restored?.extra ?? []);
+  const [note, setNote] = useState(() => restored?.note ?? "");
   const [uploading, setUploading] = useState<number | null>(null);
+  useEffect(() => {
+    const tx = setTimeout(() => {
+      const empty = !Object.keys(answers).length && !extra.length && !note.trim();
+      try {
+        if (empty) localStorage.removeItem(draftKey);
+        else localStorage.setItem(draftKey, JSON.stringify({ answers, extra, note, at: Date.now() } satisfies Draft));
+      } catch { /* xotira to'la yoki yopiq rejim — oddiy ishlashda davom etadi */ }
+    }, 400);
+    return () => clearTimeout(tx);
+  }, [answers, extra, note, draftKey]);
+  const extraItems = extra.map((x) => ({ label: x.label.trim(), answer: x.answer.trim() })).filter((x) => x.label || x.answer);
   const sigRef = useRef<SignaturePadHandle>(null);
   const set = (id: number, v: unknown) => setAnswers((a) => ({ ...a, [String(id)]: v }));
 
   const save = useMutation({
     mutationFn: async () => {
-      let s = await api<FormSubmission>(`${base}/forms`, json("POST", { template_id: template.id, answers }));
+      let s = await api<FormSubmission>(`${base}/forms`, json("POST", {
+        template_id: template.id, answers, extra: extraItems, note: note.trim() || null,
+      }));
+      localStorage.removeItem(draftKey);         // javoblar serverda — qoralama kerak emas (imzo keyin alohida yuklanadi)
       const png = sigRef.current?.toBlob ? await sigRef.current.toBlob() : null;
       if (png) {
         const form = new FormData();
@@ -240,9 +264,16 @@ function FillForm({ base, businessId, clientId, template, onClose, onDone }: {
     save.mutate();
   };
 
+  const badExtra = extraItems.some((x) => x.label.length < 2 || !x.answer);
   return (
     <Modal title={template.title} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
+        {restored && (
+          <p className="rounded-lg bg-primary/5 px-3 py-2 text-xs text-navy" role="status">
+            {t("Saqlanmagan javoblar tiklandi ({a}).", { a: `${formatDate(new Date(restored.at).toISOString())} ${formatTime(new Date(restored.at).toISOString())}` })}{" "}
+            <button type="button" className="text-primary underline" onClick={() => { setAnswers({}); setExtra([]); setNote(""); }}>{t("Tozalash")}</button>
+          </p>
+        )}
         {template.description && <p className="text-sm text-muted">{template.description}</p>}
         {template.fields.map((f) => {
           const v = answers[String(f.id)];
@@ -305,6 +336,30 @@ function FillForm({ base, businessId, clientId, template, onClose, onDone }: {
             </div>
           );
         })}
+        <div className="space-y-2 rounded-xl border border-dashed border-line p-3">
+          <p className="text-sm font-medium">{t("Qo'shimcha")}</p>
+          <p className="text-xs text-muted">{t("Shablonda yo'q savol yoki ma'lumot — faqat shu anketaga yoziladi. Doimiy savol kerak bo'lsa, “Mijoz anketalari”da shablonni tahrirlang.")}</p>
+          {extra.map((x, i) => (
+            <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+              <input className={inputClass} maxLength={300} placeholder={t("Savol")} aria-label={t("Savol")} value={x.label}
+                onChange={(e) => setExtra((a) => a.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)))} />
+              <input className={inputClass} maxLength={2000} placeholder={t("Javob")} aria-label={t("Javob")} value={x.answer}
+                onChange={(e) => setExtra((a) => a.map((y, j) => (j === i ? { ...y, answer: e.target.value } : y)))} />
+              <button type="button" className="mt-1 p-2 text-muted hover:text-danger" aria-label={t("O'chirish")}
+                onClick={() => setExtra((a) => a.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
+            </div>
+          ))}
+          {extra.length < 20 && (
+            <button type="button" className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+              onClick={() => setExtra((a) => [...a, { label: "", answer: "" }])}>
+              <Plus size={14} aria-hidden />{t("Savol qo'shish")}
+            </button>
+          )}
+          {badExtra && <p className="text-xs text-danger">{t("Qo'shimcha savolning nomi (kamida 2 belgi) va javobi bo'lishi kerak")}</p>}
+          <label className="block text-sm">{t("Qo'shimcha izoh")}
+            <textarea className={inputClass} rows={2} maxLength={5000} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+        </div>
         <div className="space-y-1">
           <span className="text-sm font-medium">{t("Mijoz imzosi")}{template.require_signature && <span className="text-danger"> *</span>}</span>
           <p className="text-xs text-muted">{t("Ma'lumotlar to'g'riligini va muolajaga roziligini tasdiqlab, barmoq yoki sichqoncha bilan imzo qo'yadi.")}</p>
@@ -313,7 +368,7 @@ function FillForm({ base, businessId, clientId, template, onClose, onDone }: {
         {save.error && <ErrorNote error={save.error} />}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>{t("Bekor qilish")}</Button>
-          <Button type="submit" disabled={save.isPending || uploading !== null}>{t("Saqlash")}</Button>
+          <Button type="submit" disabled={save.isPending || uploading !== null || badExtra}>{t("Saqlash")}</Button>
         </div>
       </form>
     </Modal>
