@@ -66,7 +66,12 @@ export async function locate(): Promise<Point | null> {
   const lastP = last ? { latitude: last.coords.latitude, longitude: last.coords.longitude } : null;
   if (lastP) moveTo(lastP);
   try {
-    const { coords: c } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    // Balanced (Wi-Fi/tarmoq) va GPS parallel — qaysi biri oldin kelsa. Faqat Balanced bo'lsa, tarmoq joylashuvi
+    // yo'q joyda (bino ichi, ba'zi telefonlar, emulyator) javob kelmay osilib qolardi — masofa esa endi faqat GPS'dan.
+    const { coords: c } = await Promise.any([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+    ]);
     const p = { latitude: c.latitude, longitude: c.longitude };
     moveTo(p);
     return p;
