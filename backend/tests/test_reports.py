@@ -6,7 +6,9 @@ import pytest
 from openpyxl import load_workbook
 
 from tests.conftest import auth_header, create_business
-from tests.test_finance import book, ctx, pay, today, url  # noqa: F401  (ctx — fixture)
+from tests.test_confirm_followup import admin  # noqa: F401  (fixture)
+from tests.test_finance import book, ctx, h, pay, today, url  # noqa: F401  (ctx — fixture)
+from tests.test_no_show import move, status
 
 
 @pytest.fixture()
@@ -19,14 +21,17 @@ def report(client, biz, f, t, headers=None):
                       params={"date_from": f, "date_to": t})
 
 
-def test_report_totals(client, biz, ctx):
+def test_report_totals(client, biz, ctx, admin):
     owner = auth_header(biz["owner"])
     a = book(client, biz, ctx, "10:00", status="completed")
     b = book(client, biz, ctx, "12:00", status="completed")
     c = book(client, biz, ctx, "14:00", status="confirmed")
     assert client.post(f"/api/v1/appointments/{c['id']}/cancel", headers=owner,
                        json={"reason": "Mijoz kelolmaydi"}).status_code == 200
-    book(client, biz, ctx, "16:00", status="no_show")
+    # "Kelmadi" endi faqat bron boshlangach (TZ 2026-12-11): bron hozirgi vaqtga suriladi
+    ns = book(client, biz, ctx, "16:00", status="confirmed")
+    move(admin, ns["id"], -1)
+    assert status(client, biz, h(ctx), ns["id"], "no_show").status_code == 200
     price = a["total_price"]
     pay(client, biz, ctx, a, price, "cash")
     second = pay(client, biz, ctx, b, price, "card").json()["payments"][0]
@@ -57,7 +62,7 @@ def test_report_totals(client, biz, ctx):
     days = {x["date"]: x for x in d["daily"]}
     assert len(d["daily"]) == (date.fromisoformat(t) - date.fromisoformat(f)).days + 1
     assert days[f]["income"] == 2 * price and days[f]["refunds"] == price and days[f]["expenses"] == 7000
-    assert days[t]["bookings"] == 3
+    assert days[t]["bookings"] == 2 and days[f]["bookings"] == 1
 
 
 def test_previous_period_comparison(client, biz, ctx):

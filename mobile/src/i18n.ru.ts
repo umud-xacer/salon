@@ -736,7 +736,7 @@ export const RU: Record<string, string> = {
   "Direktor bo'lsangiz va muassasangiz hali ro'yxatda bo'lmasa:": "Если вы директор и вашего заведения ещё нет в системе:",
   "Men mijozman — ilovaga o'tish": "Я клиент — перейти в приложение",
   "Mijoz kelmadimi?": "Клиент не пришёл?",
-  "Bron «Kelinmadi» deb belgilanadi.": "Запись будет отмечена как «Неявка».",
+  "Bron «Kelinmadi» deb belgilanadi va hisobotda «Kelmagan»ga yoziladi.": "Запись будет отмечена как «Неявка» и попадёт в отчёт как «Не пришли».",
   "Ha, kelmadi": "Да, не пришёл",
   "Qo'ng'iroq qilib bo'lmadi": "Не удалось позвонить",
   "Muassasani tanlang": "Выберите заведение",

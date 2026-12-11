@@ -27,6 +27,15 @@ _IN = ("{col} >= CAST(:f AS timestamp) AT TIME ZONE z.timezone "
        "AND {col} < CAST(:t1 AS timestamp) AT TIME ZONE z.timezone")
 _LOCAL_DAY = "CAST({col} AT TIME ZONE z.timezone AS date)"
 
+# "Kelmagan" va "Yopilmagan" (TZ 2026-12-11). Bron vaqti TUGAGAN, lekin hech kim yakuniy holat bosmagan:
+#  - "Mijoz keldi" belgisi yo'q faol bron (pending/confirmed) — mijoz kelmagan: "Kelmagan"ga qo'shiladi
+#    ("belgilanmagan" sifatida alohida ham ko'rsatiladi);
+#  - belgisi bor yoki boshlangan (in_progress) — mijoz kelgan, lekin bron yopilmagan: "Yopilmagan".
+# Kutilayotgan (vaqti tugamagan) bron hech biriga kirmaydi. Ustunlar: ap.status, ap.over, ap.arrived.
+_OVERDUE = "(status IN ('pending', 'confirmed') AND over AND NOT arrived)"
+_UNCLOSED = "(over AND (status = 'in_progress' OR (status IN ('pending', 'confirmed') AND arrived)))"
+
+
 def _period(date_from: date = Query(), date_to: date = Query()) -> tuple[date, date]:
     if date_to < date_from or (date_to - date_from).days >= MAX_DAYS:
         raise HTTPException(422, detail={"code": "invalid_period", "message": "Davr noto'g'ri (ko'pi bilan 1 yil)"})
@@ -82,6 +91,11 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
         SELECT a.source::text AS source, count(*) AS n FROM appointments a CROSS JOIN {_TZ}
          WHERE a.business_id = :b AND {in_period} AND a.status <> 'cancelled' GROUP BY 1
     """), p).mappings()}
+    tail = db.execute(text(f"""
+        SELECT count(*) FILTER (WHERE {_OVERDUE}) AS overdue, count(*) FILTER (WHERE {_UNCLOSED}) AS unclosed
+          FROM (SELECT a.status, a.ends_at < now() AS over, a.checked_in_at IS NOT NULL AS arrived
+                  FROM appointments a CROSS JOIN {_TZ} WHERE a.business_id = :b AND {in_period}) ap
+    """), p).mappings().one()
     done = db.execute(text(f"""
         SELECT count(*) AS n, coalesce(sum(a.total_price - a.discount), 0)::bigint AS revenue
           FROM appointments a CROSS JOIN {_TZ}
@@ -113,7 +127,8 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
     # mutanosib bo'linadi, "Muassasa hisobiga" qatorlar hech kimga yozilmaydi, qatorsiz eski bron — mutaxassisga.
     staff = db.execute(text(f"""
         WITH ap AS (
-            SELECT a.id, a.member_id, a.status, (a.total_price - a.discount) AS net
+            SELECT a.id, a.member_id, a.status, (a.total_price - a.discount) AS net,
+                   a.ends_at < now() AS over, a.checked_in_at IS NOT NULL AS arrived
               FROM appointments a CROSS JOIN {_TZ}
              WHERE a.business_id = :b AND {in_period}
         ), ln AS (
@@ -132,7 +147,10 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
             SELECT member_id,
                    count(*) FILTER (WHERE status <> 'cancelled') AS bookings,
                    count(*) FILTER (WHERE status = 'completed') AS completed,
-                   count(*) FILTER (WHERE status = 'no_show') AS no_show
+                   count(*) FILTER (WHERE status = 'no_show' OR {_OVERDUE}) AS no_show,
+                   count(*) FILTER (WHERE {_OVERDUE}) AS no_show_unmarked,
+                   count(*) FILTER (WHERE {_UNCLOSED}) AS unclosed,
+                   count(*) FILTER (WHERE status = 'cancelled') AS cancelled
               FROM ap GROUP BY member_id
         ), earned AS (
             SELECT member_id, round(sum(amount))::bigint AS revenue, sum(lines)::int AS services
@@ -140,7 +158,9 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
         )
         SELECT m.id AS member_id, coalesce(u.full_name, 'Xodim') AS name,
                coalesce(v.bookings, 0) AS bookings, coalesce(v.completed, 0) AS completed,
-               coalesce(v.no_show, 0) AS no_show, coalesce(e.revenue, 0) AS revenue,
+               coalesce(v.no_show, 0) AS no_show, coalesce(v.no_show_unmarked, 0) AS no_show_unmarked,
+               coalesce(v.unclosed, 0) AS unclosed, coalesce(v.cancelled, 0) AS cancelled,
+               coalesce(e.revenue, 0) AS revenue,
                coalesce(e.services, 0) AS services
           FROM visits v FULL JOIN earned e ON e.member_id = v.member_id
           JOIN business_members m ON m.id = coalesce(v.member_id, e.member_id)
@@ -203,6 +223,8 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
         bookings=BookingStats(total=total, by_status=statuses, by_source=sources, completed=done["n"],
                               completed_revenue=done["revenue"],
                               avg_check=done["revenue"] // done["n"] if done["n"] else 0,
+                              no_show=statuses.get("no_show", 0) + tail["overdue"], no_show_unmarked=tail["overdue"],
+                              unclosed=tail["unclosed"],
                               cancel_rate=round(100 * statuses.get("cancelled", 0) / total, 1) if total else 0.0),
         services=[ServiceRow(**s) for s in services],
         categories=[CategoryRow(**c) for c in categories],

@@ -113,7 +113,7 @@ export default function StaffToday() {
   const arrived = (a: StaffAppointment) => act(a, () =>
     api<StaffAppointment>(`/businesses/${businessId}/appointments/${a.id}/arrived`, { method: 'POST', body: { arrived: !a.arrived_at } }));
 
-  const noShow = (a: StaffAppointment) => Alert.alert(t("Mijoz kelmadimi?"), t("Bron «Kelinmadi» deb belgilanadi."), [
+  const noShow = (a: StaffAppointment) => Alert.alert(t("Mijoz kelmadimi?"), t("Bron «Kelinmadi» deb belgilanadi va hisobotda «Kelmagan»ga yoziladi."), [
     { text: t("Yo'q"), style: 'cancel' },
     { text: t("Ha, kelmadi"), style: 'destructive', onPress: () => { void setStatus(a, 'no_show'); } },
   ]);
@@ -264,13 +264,14 @@ export default function StaffToday() {
                       <View style={{ flex: 1 }}><Button title={t("Tasdiqlash")} compact busy={busy} onPress={() => { void setStatus(a, 'confirmed'); }} /></View>
                     )}
                     {a.status === 'confirmed' && (
-                      <>
-                        <View style={{ flex: 1 }}>
-                          <Button title={a.arrived_at ? t("Boshlash") : t("Mijoz keldi")} compact busy={busy}
-                            onPress={() => { void (a.arrived_at ? setStatus(a, 'in_progress') : arrived(a)); }} />
-                        </View>
-                        <IconAction icon="close-circle-outline" label={t("Kelmadi")} onPress={() => noShow(a)} />
-                      </>
+                      <View style={{ flex: 1 }}>
+                        <Button title={a.arrived_at ? t("Boshlash") : t("Mijoz keldi")} compact busy={busy}
+                          onPress={() => { void (a.arrived_at ? setStatus(a, 'in_progress') : arrived(a)); }} />
+                      </View>
+                    )}
+                    {/* "Kelmadi": faqat bron boshlangach va "Mijoz keldi" belgisi yo'q bo'lsa (server ham tekshiradi) */}
+                    {(a.status === 'pending' || a.status === 'confirmed') && !a.arrived_at && new Date(a.starts_at).getTime() <= Date.now() && (
+                      <IconAction icon="close-circle-outline" label={t("Kelmadi")} onPress={() => noShow(a)} />
                     )}
                     {a.status === 'in_progress' && (
                       <View style={{ flex: 1 }}><Button title={t("Yakunlash")} compact busy={busy} onPress={() => { void setStatus(a, 'completed'); }} /></View>

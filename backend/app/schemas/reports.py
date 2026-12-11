@@ -32,6 +32,9 @@ class BookingStats(BaseModel):
     completed_revenue: int
     avg_check: int
     cancel_rate: float     # foiz
+    no_show: int = 0           # "Kelmadi" belgilangan + vaqti tugagan, kelmagan (belgilanmagan)
+    no_show_unmarked: int = 0  # shundan hech kim belgilamagan (vaqti tugagan, "Mijoz keldi" yo'q)
+    unclosed: int = 0          # mijoz kelgan/boshlangan, vaqti tugagan, lekin yakunlanmagan
 
 
 class ServiceRow(BaseModel):
@@ -54,7 +57,10 @@ class StaffRow(BaseModel):
     name: str
     bookings: int
     completed: int
-    no_show: int
+    no_show: int    # "Kelmadi" belgilangan + vaqti tugagan va mijoz kelmagan (reports._OVERDUE)
+    no_show_unmarked: int = 0  # shundan belgilanmagan
+    unclosed: int = 0          # mijoz kelgan/boshlangan, vaqti tugagan, yakunlanmagan
+    cancelled: int = 0
     revenue: int    # xizmatni bajargan ijrochi bo'yicha (qatorlar ulushi), chegirmadan keyin
     services: int = 0  # bajargan xizmat qatorlari (bajarilgan bronlarda)
 

@@ -161,9 +161,16 @@ function ReportView({ r }: { r: Report }) {
           {bk.total === 0 ? <Empty>{t("Bu davrda bron yo'q")}</Empty> : (
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
               <dt className="text-muted">{t("Jami")}</dt><dd className="text-right tabular-nums">{bk.total}</dd>
-              {Object.entries(bk.by_status).map(([k, v]) => (
+              {Object.entries(bk.by_status).filter(([k]) => k !== "no_show").map(([k, v]) => (
                 <Row key={k} label={STATUS_LABELS[k] ?? k} value={v} />
               ))}
+              {(bk.no_show ?? bk.by_status.no_show ?? 0) > 0 && (
+                <Row label={t("Kelmagan")} value={bk.no_show ?? bk.by_status.no_show ?? 0} />
+              )}
+              {(bk.no_show_unmarked ?? 0) > 0 && (
+                <Row label={t("shundan belgilanmagan (vaqti o'tgan)")} value={bk.no_show_unmarked!} />
+              )}
+              {(bk.unclosed ?? 0) > 0 && <Row label={t("Yopilmagan")} value={bk.unclosed!} />}
               <dt className="text-muted">{t("Bekor qilish ulushi")}</dt><dd className="text-right tabular-nums">{bk.cancel_rate}%</dd>
               {Object.entries(bk.by_source).map(([k, v]) => (
                 <Row key={k} label={t("Manba: {a}", { a: SOURCE_LABELS[k] ?? k })} value={v} />
@@ -206,8 +213,12 @@ function ReportView({ r }: { r: Report }) {
       <Card>
         <h2 className="mb-1 text-sm font-medium">{t("Xodimlar")}</h2>
         <p className="mb-3 text-xs text-slate-500">{t("Summa — xodim o'zi bajargan xizmatlar bo'yicha (chegirmadan keyin). \"Muassasa hisobiga\" xizmatlar hech kimga yozilmaydi.")}</p>
-        <Table empty={t("Bu davrda bron yo'q")} head={[t("Xodim"), t("Bronlar"), t("Bajarilgan"), t("Kelmagan"), t("Xizmatlar"), t("Summa")]}
-          rows={r.staff.map((s) => [s.name, s.bookings, s.completed, s.no_show, s.services ?? 0, formatMoney(s.revenue)])} />
+        <p className="mb-3 text-xs text-slate-500">{t("Kelmagan — \"Kelmadi\" belgilangan va vaqti o'tib, mijoz kelmagan (hech kim belgilamagan) bronlar; qavsda — belgilanmaganlari. Yopilmagan — mijoz kelgan, lekin bron yakunlanmagan.")}</p>
+        <Table empty={t("Bu davrda bron yo'q")}
+          head={[t("Xodim"), t("Bronlar"), t("Bajarilgan"), t("Kelmagan"), t("Yopilmagan"), t("Bekor qilingan"), t("Xizmatlar"), t("Summa")]}
+          rows={r.staff.map((s) => [s.name, s.bookings, s.completed,
+            s.no_show_unmarked ? `${s.no_show} (${s.no_show_unmarked})` : s.no_show,
+            s.unclosed ?? 0, s.cancelled ?? 0, s.services ?? 0, formatMoney(s.revenue)])} />
       </Card>
     </div>
   );

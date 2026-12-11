@@ -1636,4 +1636,12 @@ export const RU_PAGES: Record<string, string> = {
   // Bron ogohlantirishlari: ixcham tugma (2026-12-07)
   "{a} ta ogohlantirish": "Уведомлений: {a}",
   "Ogohlantirishlarni yig'ish": "Свернуть уведомления",
+  // Hisobot: "Kelmagan" va "Yopilmagan" (2026-12-11)
+  "shundan belgilanmagan (vaqti o'tgan)": "из них не отмечены (время прошло)",
+  "Yopilmagan": "Не закрыты",
+  "Kelmagan — \"Kelmadi\" belgilangan va vaqti o'tib, mijoz kelmagan (hech kim belgilamagan) bronlar; qavsda — belgilanmaganlari. Yopilmagan — mijoz kelgan, lekin bron yakunlanmagan.": "Не пришли — отмеченные «Не пришёл» и записи, время которых прошло, а клиент не отмечен пришедшим (в скобках — неотмеченные). Не закрыты — клиент пришёл, но запись не завершена.",
+  "Mijoz kelmadimi? Bron «Kelmadi» deb belgilanadi va hisobotda «Kelmagan»ga yoziladi.": "Клиент не пришёл? Запись будет отмечена «Не пришёл» и попадёт в отчёт как «Не пришли».",
+  "Ha, kelmadi": "Да, не пришёл",
+  "\"Kelmadi\" belgisini bekor qilish": "Отменить отметку «Не пришёл»",
+  "\"Kelmadi\" bron boshlangach belgilanadi": "«Не пришёл» можно отметить после начала записи",
 };

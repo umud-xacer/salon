@@ -331,11 +331,13 @@ export interface Report {
   methods: { method: string; income: number; refunds: number }[];
   expenses_by_category: { name: string; amount: number }[];
   bookings: { total: number; by_status: Record<string, number>; by_source: Record<string, number>;
-              completed: number; completed_revenue: number; avg_check: number; cancel_rate: number };
+              completed: number; completed_revenue: number; avg_check: number; cancel_rate: number;
+              no_show?: number; no_show_unmarked?: number; unclosed?: number };
   services: { name: string; name_ru?: string | null; count: number; revenue: number }[];
   categories?: { category_id: number | null; name: string | null; name_ru?: string | null; count: number;
                  revenue: number }[];
-  staff: { member_id: number; name: string; bookings: number; completed: number; no_show: number; revenue: number; services?: number }[];
+  staff: { member_id: number; name: string; bookings: number; completed: number; no_show: number; revenue: number; services?: number;
+           no_show_unmarked?: number; unclosed?: number; cancelled?: number }[];
   cancel_reasons?: { reason: string | null; count: number }[];
   clients: { total: number; new: number; returning: number };
   daily: ReportDay[];

@@ -177,13 +177,46 @@ def booked_days(start: date, days: int = Query(default=14, ge=1, le=62), member_
 @router.patch("/businesses/{business_id}/appointments/{appointment_id}/status", response_model=AppointmentOut)
 def set_status(body: StatusIn, appointment_id: int = Path(ge=1), business_id: int = Depends(_require_viewer),
                db: Session = Depends(get_db)):
-    """Tasdiqlash va tashrif holatlari. Oddiy xodimga nima mumkinligini guard_appointments hal qiladi."""
+    """Tasdiqlash va tashrif holatlari. Oddiy xodimga nima mumkinligini guard_appointments hal qiladi.
+
+    "Kelmadi" (no_show) qoidalari (TZ 2026-12-11, hisobotdagi "Kelmagan" bilan bir xil ma'no):
+      - faqat faol (pending/confirmed) bronga — boshlangan (in_progress) bron "kelmadi" bo'la olmaydi;
+      - "Mijoz keldi" belgisi bor bronga emas — avval belgini olib tashlash kerak;
+      - bron boshlanish vaqtidan oldin emas (mijoz hali kechikmagan).
+    Xato bosilgan "Kelmadi"ni 'appointments.manage' egasi qaytaradi: no_show -> confirmed.
+    """
+    cur = db.execute(text("""
+        SELECT status::text AS status, checked_in_at, starts_at <= now() AS started,
+               app.has_perm(business_id, 'appointments.manage') AS manage
+          FROM appointments WHERE id = :id AND business_id = :b FOR UPDATE
+    """), {"id": appointment_id, "b": business_id}).mappings().first()
+    if cur is None:
+        raise _NOT_FOUND
+    if body.status == "no_show" and cur["status"] in ("pending", "confirmed"):
+        if cur["checked_in_at"] is not None:
+            raise HTTPException(409, detail={"code": "client_arrived",
+                                             "message": "Mijoz keldi deb belgilangan. Avval \"Keldi\" belgisini olib tashlang"})
+        if not cur["started"]:
+            raise HTTPException(409, detail={"code": "too_early",
+                                             "message": "Bron vaqti hali kelmagan — \"Kelmadi\" bron boshlangach belgilanadi"})
+    if body.status == "no_show" and cur["status"] == "in_progress":
+        raise HTTPException(409, detail={"code": "not_changeable",
+                                         "message": "Xizmat boshlangan — mijoz kelgan, \"Kelmadi\" bo'lmaydi"})
+    if body.status == "confirmed" and cur["status"] == "no_show":
+        if not cur["manage"]:
+            raise _NOT_FOUND
+        db.execute(text("UPDATE appointments SET status = 'confirmed' WHERE id = :id AND business_id = :b"),
+                   {"id": appointment_id, "b": business_id})
+        audit.log(db, business_id, "no_show_undo", "appointment", appointment_id, {"status": "confirmed"})
+        db.commit()
+        return _get(db, appointment_id)
     updated = db.execute(text("""
         UPDATE appointments
            SET status = CAST(:st AS appointment_status),
                checked_in_at = CASE WHEN :st = 'in_progress' THEN coalesce(checked_in_at, now()) ELSE checked_in_at END,
                completed_at  = CASE WHEN :st = 'completed'   THEN now() ELSE completed_at END
          WHERE id = :id AND business_id = :b AND status IN ('pending', 'confirmed', 'in_progress')
+           AND NOT (:st = 'no_show' AND (status = 'in_progress' OR checked_in_at IS NOT NULL OR starts_at > now()))
     """), {"st": body.status, "id": appointment_id, "b": business_id}).rowcount
     if not updated:
         raise _NOT_FOUND

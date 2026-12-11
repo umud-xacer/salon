@@ -25,6 +25,9 @@ export function AppointmentDialog({ membership, appointment: a, masterName, onCl
   const v = useVocab();
   const queryClient = useQueryClient();
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmNoShow, setConfirmNoShow] = useState(false);
+  // "Kelmadi" faqat bron boshlangach (server ham shuni tekshiradi, TZ 2026-12-11)
+  const started = new Date(a.starts_at).getTime() <= Date.now();
   const canManage = membership.permissions.includes("appointments.manage");
   // Mutaxassis o'ziga yozilgan bronni tasdiqlaydi (sql/072); jadvalda unga faqat o'z bronlari ko'rinadi
   const canConfirm = canManage || (membership.permissions.includes("appointments.manage_own") && a.member_id === membership.member_id);
@@ -150,7 +153,25 @@ export function AppointmentDialog({ membership, appointment: a, masterName, onCl
                     onConfirm={(reason) => cancel.mutate(reason)} />
       )}
 
-      {!confirmCancel && (canManage || canArrive || canConfirm) && (OPEN.includes(a.status) || a.status === "in_progress") && (
+      {confirmNoShow && OPEN.includes(a.status) && !a.arrived_at && (
+        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-900">
+          <p>{t("Mijoz kelmadimi? Bron «Kelmadi» deb belgilanadi va hisobotda «Kelmagan»ga yoziladi.")}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button disabled={busy} variant="danger" onClick={() => setStatus.mutate("no_show")}>{t("Ha, kelmadi")}</Button>
+            <Button disabled={busy} variant="secondary" onClick={() => setConfirmNoShow(false)}>{t("Yo'q")}</Button>
+          </div>
+        </div>
+      )}
+
+      {canManage && a.status === "no_show" && (
+        <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
+          <Button disabled={busy} variant="secondary" onClick={() => setStatus.mutate("confirmed")}>
+            {t("\"Kelmadi\" belgisini bekor qilish")}
+          </Button>
+        </div>
+      )}
+
+      {!confirmCancel && !confirmNoShow && (canManage || canArrive || canConfirm) && (OPEN.includes(a.status) || a.status === "in_progress") && (
         <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
           {canConfirm && a.status === "pending" && !a.arrived_at && (
             <Button disabled={busy} onClick={() => setStatus.mutate("confirmed")}>
@@ -168,15 +189,18 @@ export function AppointmentDialog({ membership, appointment: a, masterName, onCl
                       onClick={() => setStatus.mutate("in_progress")}>
                 {t("Boshlash")}
               </Button>
-              {!a.arrived_at && (
-                <Button disabled={busy} variant="secondary" onClick={() => setStatus.mutate("no_show")}>
-                  {t("Kelmadi")}
-                </Button>
-              )}
               <Button variant="danger" onClick={() => setConfirmCancel(true)}>
                 {t("Bekor qilish")}
               </Button>
             </>
+          )}
+          {OPEN.includes(a.status) && canArrive && !a.arrived_at && started && !confirmNoShow && (
+            <Button disabled={busy} variant="secondary" onClick={() => setConfirmNoShow(true)}>
+              {t("Kelmadi")}
+            </Button>
+          )}
+          {OPEN.includes(a.status) && canArrive && !a.arrived_at && !started && (
+            <span className="self-center text-xs text-muted">{t("\"Kelmadi\" bron boshlangach belgilanadi")}</span>
           )}
           {OPEN.includes(a.status) && canArrive && a.arrived_at && (
             <Button disabled={busy} variant="secondary" onClick={() => arrive.mutate(false)}>

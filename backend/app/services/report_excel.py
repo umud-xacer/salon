@@ -68,7 +68,9 @@ def build_workbook(business_name: str, r: ReportOut, payments: list) -> bytes:
     ], money_cols={2})
     row = _table(ws, row + 1, ["Bronlar", "Soni"], [
         ["Jami", b.total], ["Bajarilgan", b.completed],
-        *[[STATUSES.get(k, k), v] for k, v in b.by_status.items() if k != "completed"],
+        *[[STATUSES.get(k, k), v] for k, v in b.by_status.items() if k not in ("completed", "no_show")],
+        ["Kelmagan (jami)", b.no_show], ["  shundan belgilanmagan (vaqti o'tgan)", b.no_show_unmarked],
+        ["Yopilmagan (mijoz kelgan, yakunlanmagan)", b.unclosed],
         ["Bekor qilish ulushi, %", b.cancel_rate],
         *[[f"Manba: {SOURCES.get(k, k)}", v] for k, v in b.by_source.items()],
         ["Mijozlar (jami)", r.clients.total], ["Yangi mijozlar", r.clients.new], ["Qaytgan mijozlar", r.clients.returning],
@@ -92,9 +94,11 @@ def build_workbook(business_name: str, r: ReportOut, payments: list) -> bytes:
     _widths(ws, [40, 10, 18])
 
     ws = wb.create_sheet("Xodimlar")
-    _table(ws, 1, ["Xodim", "Bronlar", "Bajarilgan", "Kelmagan", "Xizmatlar", "Summa (bajargan xizmatlari)"],
-           [[s.name, s.bookings, s.completed, s.no_show, s.services, s.revenue] for s in r.staff], money_cols={6})
-    _widths(ws, [30, 10, 12, 10, 11, 26])
+    _table(ws, 1, ["Xodim", "Bronlar", "Bajarilgan", "Kelmagan", "shundan belgilanmagan", "Yopilmagan",
+                   "Bekor qilingan", "Xizmatlar", "Summa (bajargan xizmatlari)"],
+           [[s.name, s.bookings, s.completed, s.no_show, s.no_show_unmarked, s.unclosed, s.cancelled, s.services,
+             s.revenue] for s in r.staff], money_cols={9})
+    _widths(ws, [30, 10, 12, 10, 14, 12, 14, 11, 26])
 
     ws = wb.create_sheet("Xarajatlar")
     _table(ws, 1, ["Toifa", "Summa"], [[e.name, e.amount] for e in r.expenses_by_category], money_cols={2})
