@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_any_permission, require_permission
-from app.schemas.finance import (AppointmentPayments, CashDay, ExpenseCategoryIn, ExpenseCategoryOut, ExpenseIn,
+from app.schemas.finance import (AppointmentPayments, CashDay, ConfirmPaymentIn, ExpenseCategoryIn, ExpenseCategoryOut, ExpenseIn,
                                  ExpenseList, ExpenseOut, MethodTotal, PaymentIn, PaymentOut, RefundIn,
                                  UnpaidAppointment)
 from app.services import audit
@@ -50,7 +50,7 @@ def _cash_viewer(business_id: int = Path(ge=1), db: Session = Depends(get_db)) -
 
 def _appointment_payments(db: Session, business_id: int, appointment_id: int) -> AppointmentPayments:
     a = db.execute(text("""
-        SELECT status::text AS status, total_price - discount AS total FROM appointments
+        SELECT status::text AS status, total_price - discount AS total, payment_confirmed_at FROM appointments
          WHERE id = :id AND business_id = :b
     """), {"id": appointment_id, "b": business_id}).mappings().first()
     if a is None:
@@ -60,7 +60,8 @@ def _appointment_payments(db: Session, business_id: int, appointment_id: int) ->
     payments = [PaymentOut(**r) for r in rows]
     paid = sum(p.amount for p in payments if p.status == "paid")
     return AppointmentPayments(appointment_id=appointment_id, payable=a["status"] not in ("cancelled", "no_show"),
-                               total=a["total"], paid=paid, due=max(a["total"] - paid, 0), payments=payments)
+                               total=a["total"], paid=paid, due=max(a["total"] - paid, 0), payments=payments,
+                               status=a["status"], payment_confirmed_at=a["payment_confirmed_at"])
 
 
 @router.get("/appointments/{appointment_id}/payments", response_model=AppointmentPayments)
@@ -76,6 +77,19 @@ def accept_payment(body: PaymentIn, appointment_id: int = Path(ge=1), business_i
     note = (body.note or "").strip() or None
     db.execute(text("SELECT app.accept_payment(:b, :a, :amount, :m, :note)"),
                {"b": business_id, "a": appointment_id, "amount": body.amount, "m": body.method, "note": note})
+    db.commit()
+    return _appointment_payments(db, business_id, appointment_id)
+
+
+@router.post("/appointments/{appointment_id}/payment-received", response_model=AppointmentPayments)
+def confirm_payment(body: ConfirmPaymentIn, appointment_id: int = Path(ge=1), business_id: int = Depends(_accept),
+                    db: Session = Depends(get_db)):
+    """"To'lov qabul qilindi" (TZ 2026-12-11): ish yakunlangach qolgan qarz bitta to'lov bo'lib yoziladi va bron
+    tasdiqlanadi — shundan keyingina hisobot, "Shu oy" va oylikka tushadi. Takroriy bosish dublikat yozmaydi
+    (bron qatori qulflanadi, tasdiqlangan bo'lsa hech narsa qilinmaydi) — app.confirm_payment (sql/080)."""
+    note = (body.note or "").strip() or None
+    db.execute(text("SELECT app.confirm_payment(:b, :a, :m, :note)"),
+               {"b": business_id, "a": appointment_id, "m": body.method, "note": note})
     db.commit()
     return _appointment_payments(db, business_id, appointment_id)
 

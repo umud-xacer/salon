@@ -7,7 +7,7 @@ from openpyxl import load_workbook
 
 from tests.conftest import auth_header, create_business
 from tests.test_confirm_followup import admin  # noqa: F401  (fixture)
-from tests.test_finance import book, ctx, h, pay, today, url  # noqa: F401  (ctx — fixture)
+from tests.test_finance import book, confirm, ctx, h, pay, today, url  # noqa: F401  (ctx — fixture)
 from tests.test_no_show import move, status
 
 
@@ -48,14 +48,17 @@ def test_report_totals(client, biz, ctx, admin):
     assert {x["method"]: (x["income"], x["refunds"]) for x in d["methods"]} == {"cash": (price, 0), "card": (price, price)}
     assert d["expenses_by_category"] == [{"name": "Toifasiz", "amount": 7000}]
 
+    # b ning to'lovi qaytarildi — tasdiq olinadi: summalardan chiqadi, "To'lov kutilmoqda"ga o'tadi (sql/080)
     bk = d["bookings"]
-    assert bk["total"] == 4 and bk["completed"] == 2 and bk["by_status"]["cancelled"] == 1
+    assert bk["total"] == 4 and bk["completed"] == 1 and bk["by_status"]["cancelled"] == 1
+    assert bk["by_status"]["completed"] == 2 and bk["awaiting_payment"] == 1 and bk["awaiting_payment_sum"] == price
     assert bk["by_status"]["no_show"] == 1 and bk["cancel_rate"] == 25.0
-    assert bk["completed_revenue"] == 2 * price and bk["avg_check"] == price
-    assert d["services"] == [{"name": ctx["service"]["name"], "name_ru": None, "count": 2, "revenue": 2 * price}]
+    assert bk["completed_revenue"] == price and bk["avg_check"] == price
+    assert d["services"] == [{"name": ctx["service"]["name"], "name_ru": None, "count": 1, "revenue": price}]
 
     (staff,) = d["staff"]
-    assert (staff["bookings"], staff["completed"], staff["no_show"], staff["revenue"]) == (3, 2, 1, 2 * price)
+    assert (staff["bookings"], staff["completed"], staff["no_show"], staff["revenue"]) == (3, 1, 1, price)
+    assert staff["awaiting_payment"] == 1
     # Har bir bron yangi telefon bilan — 3 ta (bekor qilingan hisobga olinmaydi) yangi mijoz
     assert d["clients"] == {"total": 3, "new": 3, "returning": 0}
 
@@ -130,6 +133,10 @@ def test_staff_money_breakdown_explains_discount_and_percent(client, biz, ctx, a
         c.execute(text("UPDATE appointments SET discount = total_price / 10 WHERE id IN (:a, :b)"),
                   {"a": a["id"], "b": b["id"]})
     mid = ctx["master"]["member"]["id"]
+    d = report(client, biz, str(ctx["day"]), str(ctx["day"])).json()
+    assert d["staff"][0]["revenue"] == 0 and d["staff"][0]["awaiting_payment"] == 2   # to'lov hali tasdiqlanmagan
+    for x in (a, b):
+        assert confirm(client, biz, ctx, x).status_code == 200
     with admin.begin() as c:                                   # oylik stavkasi: 40%
         c.execute(text("INSERT INTO member_compensation (member_id, business_id, commission_percent) VALUES (:m, :b, 40)"),
                   {"m": mid, "b": biz["id"]})

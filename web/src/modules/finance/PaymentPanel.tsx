@@ -1,6 +1,8 @@
 // Bitta bron to'lovi: qolgan qarz, to'lov qabul qilish, qaytarish. Kalendar va Kassa oynalarida bir xil ishlaydi.
+// Yakunlangan bron: "To'lov qabul qilindi" — qolgan qarz bitta to'lov bo'lib yoziladi va bron tasdiqlanadi; hisobot,
+// "Shu oy" va oylikka faqat shundan keyin tushadi (sql/080). Takroriy bosishdan server ham himoyalaydi.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import { api, json } from "../../api/client";
 import type { AppointmentPayments, Membership, Payment } from "../../api/types";
@@ -21,7 +23,10 @@ export function PaymentPanel({ membership, appointmentId, onPaid }: {
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ["payments", b, appointmentId] });
     await queryClient.invalidateQueries({ queryKey: ["cash-day", b] });
+    await queryClient.invalidateQueries({ queryKey: ["appointments", b] });
+    await queryClient.invalidateQueries({ queryKey: ["calendar", b] });
   };
+  const [partial, setPartial] = useState(false);
 
   if (query.isPending) return <Spinner />;
   if (query.error) return <div className="mt-3"><ErrorNote error={query.error} /></div>;
@@ -29,12 +34,16 @@ export function PaymentPanel({ membership, appointmentId, onPaid }: {
   // payments.accept_own — qabulxonasiz muassasada xodim o'z mijozidan (panel faqat o'z bronlarini ochadi, baza ham tekshiradi)
   const canAccept = membership.permissions.includes("payments.accept") || membership.permissions.includes("payments.accept_own");
   const canRefund = membership.permissions.includes("payments.refund");
+  // Ish yakunlangan, to'lov hali tasdiqlanmagan — asosiy amal "To'lov qabul qilindi"
+  const awaiting = data.payable && data.status === "completed" && !data.payment_confirmed_at;
 
   return (
     <section className="mt-5 border-t border-line pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium">{t("To'lov")}</h3>
-        {data.due === 0 ? <Badge tone="green">{t("To'langan")}</Badge> : (
+        {data.payment_confirmed_at ? (
+          <Badge tone="green">{t("To'lov qabul qilindi · {a}", { a: formatTime(data.payment_confirmed_at) })}</Badge>
+        ) : data.due === 0 ? <Badge tone="green">{t("To'langan")}</Badge> : (
           <span className="text-sm">{t("Qolgan:")}{" "}<b className="tabular-nums">{formatMoney(data.due)}</b></span>
         )}
       </div>
@@ -45,11 +54,75 @@ export function PaymentPanel({ membership, appointmentId, onPaid }: {
           ))}
         </ul>
       )}
-      {canAccept && data.payable && data.due > 0 && (
+      {awaiting && canAccept && (
+        <ConfirmPaid key={data.due} url={`/businesses/${b}/appointments/${appointmentId}/payment-received`}
+          due={data.due} onDone={async () => { await refresh(); onPaid?.(); }} />
+      )}
+      {awaiting && !canAccept && (
+        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {t("Ish yakunlangan, to'lov hali tasdiqlanmagan. Kassa yoki qabulxona «To'lov qabul qilindi»ni bosgach hisobotga tushadi.")}
+        </p>
+      )}
+      {canAccept && data.payable && data.due > 0 && (!awaiting || partial) && (
         <AcceptForm key={data.due} url={url} due={data.due}
           onDone={async () => { await refresh(); onPaid?.(); }} />
       )}
+      {awaiting && canAccept && data.due > 0 && !partial && (
+        <button type="button" className="mt-2 text-xs text-muted underline" onClick={() => setPartial(true)}>
+          {t("Qismlab to'lash")}
+        </button>
+      )}
     </section>
+  );
+}
+
+/** "To'lov qabul qilindi": usul tanlanadi, so'ng tasdiq so'raladi (tasodifiy bosish pul yozmasin) */
+function ConfirmPaid({ url, due, onDone }: { url: string; due: number; onDone: () => Promise<void> }) {
+  const [method, setMethod] = useState("cash");
+  const [asking, setAsking] = useState(false);
+  const sent = useRef(false);            // tez ketma-ket bosish — bitta so'rov (server ham dublikat yozmaydi)
+  const confirm = useMutation({
+    mutationFn: () => api(url, json("POST", { method })),
+    onSuccess: onDone,
+  });
+  return (
+    <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-3">
+      <p className="text-sm">
+        {due > 0
+          ? t("Ish yakunlandi. Mijozdan {a} olindimi?", { a: formatMoney(due) })
+          : t("Ish yakunlandi. To'lov oldindan olingan — tasdiqlang.")}
+      </p>
+      {due > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {Object.entries(METHOD_LABELS).map(([code, label]) => (
+            <button key={code} type="button" disabled={confirm.isPending} onClick={() => setMethod(code)}
+              className={`rounded-full border px-3 py-1 text-sm ${method === code
+                ? "border-primary bg-primary text-white" : "border-line bg-white hover:bg-page"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {confirm.error && <div className="mt-2"><ErrorNote error={confirm.error} /></div>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {!asking ? (
+          <Button onClick={() => setAsking(true)}>{t("To'lov qabul qilindi")}</Button>
+        ) : (
+          <>
+            <Button disabled={confirm.isPending} onClick={() => {
+              if (sent.current) return;
+              sent.current = true;
+              confirm.mutate(undefined, { onError: () => { sent.current = false; } });
+            }}>
+              {due > 0
+                ? t("Ha, {a} · {b}", { a: formatMoney(due), b: METHOD_LABELS[method] ?? method })
+                : t("Ha, tasdiqlayman")}
+            </Button>
+            <Button variant="secondary" disabled={confirm.isPending} onClick={() => setAsking(false)}>{t("Yo'q")}</Button>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

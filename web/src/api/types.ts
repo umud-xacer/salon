@@ -67,6 +67,7 @@ export interface Appointment {
   confirm_by?: string | null;        // 'pending': shu vaqtgacha tasdiqlanmasa — avtomatik bekor qilinadi
   cancel_reason?: string | null;
   arrived_at?: string | null;        // "Mijoz keldi" belgisi
+  payment_confirmed_at?: string | null;  // "To'lov qabul qilindi" (sql/080)
   processing_offset_min?: number;    // kutish oynasi (usta bo'sh) — bron boshidan daqiqa
   processing_min?: number;
   buffer_min?: number;               // tugagach usta band (tozalash)
@@ -332,12 +333,13 @@ export interface Report {
   expenses_by_category: { name: string; amount: number }[];
   bookings: { total: number; by_status: Record<string, number>; by_source: Record<string, number>;
               completed: number; completed_revenue: number; avg_check: number; cancel_rate: number;
-              no_show?: number; no_show_unmarked?: number; unclosed?: number };
+              no_show?: number; no_show_unmarked?: number; unclosed?: number;
+              awaiting_payment?: number; awaiting_payment_sum?: number };
   services: { name: string; name_ru?: string | null; count: number; revenue: number }[];
   categories?: { category_id: number | null; name: string | null; name_ru?: string | null; count: number;
                  revenue: number }[];
   staff: { member_id: number; name: string; bookings: number; completed: number; no_show: number; revenue: number; services?: number;
-           no_show_unmarked?: number; unclosed?: number; cancelled?: number;
+           no_show_unmarked?: number; unclosed?: number; cancelled?: number; awaiting_payment?: number;
            gross?: number; discount?: number; commission_percent?: number | null; commission?: number | null }[];
   staff_totals?: { services_gross: number; house_gross: number; gross: number; revenue: number } | null;
   cancel_reasons?: { reason: string | null; count: number }[];
@@ -459,6 +461,8 @@ export interface AppointmentPayments {
   paid: number;
   due: number;
   payments: Payment[];
+  status?: string;                        // bron holati: "To'lov qabul qilindi" faqat yakunlangan bronda
+  payment_confirmed_at?: string | null;   // to'lov tasdiqlangan — hisobot/oylikka shundan keyin tushadi
 }
 
 export interface UnpaidAppointment {

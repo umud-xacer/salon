@@ -11,7 +11,7 @@ import re
 import pytest
 
 from tests.conftest import add_member, auth_header, create_business, otp_login
-from tests.test_finance import at, book, ctx, h, pay, today, url  # noqa: F401  (ctx — fixture)
+from tests.test_finance import at, book, confirm, ctx, h, pay, today, url  # noqa: F401  (ctx — fixture)
 
 # Tashqi tarmoqqa chiqadigan yoki fayl/oqim qaytaradiganlar — alohida testlarda tekshiriladi
 SKIP = re.compile(r"(/events/stream|/geo/|/barcode-lookup|/export\.xlsx|/telegram/|/media/|/sitemap|/robots)")
@@ -69,6 +69,7 @@ def test_one_booking_reaches_every_view(client, superadmin, full):
     c = {"service": service, "master": master, "day": day_from_today(biz, 1), "rec": rec}
     a = book(client, biz, c, "11:00", status="completed")
     owner = auth_header(biz["owner"])
+    assert confirm(client, biz, c, a).status_code == 200            # "To'lov qabul qilindi" (sql/080)
 
     day = str(c["day"])
     cal = client.get(url(biz, "calendar"), headers=owner, params={"date": day})

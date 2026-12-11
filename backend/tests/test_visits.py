@@ -88,6 +88,12 @@ def full_visit(client, biz, ctx):
     return a, r.json()
 
 
+def complete(client, biz, ctx, a):
+    r = client.patch(url(biz, f"appointments/{a['id']}/status"), headers=rec(ctx), json={"status": "completed"})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 def pay(client, biz, ctx, a, amount):
     r = client.post(url(biz, f"appointments/{a['id']}/payments"), headers=rec(ctx),
                     json={"amount": amount, "method": "cash"})
@@ -211,20 +217,30 @@ def test_commission_split_by_performer(client, biz, ctx):
     set_rate(client, biz, ctx["lab"], 0, 10)
     a, _ = full_visit(client, biz, ctx)
     pay(client, biz, ctx, a, 200_000)
+    complete(client, biz, ctx, a)
     rows = generate(client, biz)
     doctor, lab = rows[ctx["doctor"]["member"]["id"]], rows[ctx["lab"]["member"]["id"]]
     assert (doctor["revenue"], doctor["commission"], doctor["clients"]) == (100_000, 30_000, 1)
     assert (lab["revenue"], lab["commission"], lab["clients"]) == (60_000, 6_000, 1)     # rentgen — hech kimga
 
 
-def test_partial_payment_is_split_proportionally(client, biz, ctx):
+def test_partial_payment_waits_for_confirmation(client, biz, ctx):
+    """Qisman to'lov + yakunlash — oylikka tushmaydi; "To'lov qabul qilindi" qolganini yozadi va ulush bo'linadi."""
     set_rate(client, biz, ctx["doctor"], 0, 30)
     set_rate(client, biz, ctx["lab"], 0, 10)
     a, _ = full_visit(client, biz, ctx)
     pay(client, biz, ctx, a, 100_000)                                            # yarmi to'landi
+    complete(client, biz, ctx, a)
     rows = generate(client, biz)
-    assert rows[ctx["doctor"]["member"]["id"]]["revenue"] == 50_000
-    assert rows[ctx["lab"]["member"]["id"]]["revenue"] == 30_000
+    assert rows[ctx["doctor"]["member"]["id"]]["revenue"] == 0
+    assert rows[ctx["lab"]["member"]["id"]]["revenue"] == 0
+    r = client.post(url(biz, f"appointments/{a['id']}/payment-received"), headers=rec(ctx), json={"method": "card"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["paid"], r.json()["due"]) == (200_000, 0)
+    assert [p["amount"] for p in r.json()["payments"]] == [100_000, 100_000]
+    rows = generate(client, biz)
+    assert rows[ctx["doctor"]["member"]["id"]]["revenue"] == 100_000
+    assert rows[ctx["lab"]["member"]["id"]]["revenue"] == 60_000
 
 
 # ─── Avanslar ────────────────────────────────────────────────────────────────
@@ -413,8 +429,14 @@ def test_report_revenue_by_category(client, biz, ctx):
     assert add_line(client, biz, ctx, a, "xray", house=True).status_code == 201
     r = client.patch(url(biz, f"appointments/{a['id']}/status"), headers=rec(ctx), json={"status": "completed"})
     assert r.status_code == 200, r.text
-
     d = now().date().isoformat()
+    # To'lov tasdiqlanmaguncha bo'limlar/xodimlar summasiga tushmaydi ("To'lov kutilmoqda")
+    r = client.get(url(biz, f"reports?date_from={d}&date_to={d}"), headers=owner(biz))
+    assert r.json()["categories"] == [] and r.json()["bookings"]["awaiting_payment"] == 1
+    assert r.json()["bookings"]["awaiting_payment_sum"] == 200_000
+    r = client.post(url(biz, f"appointments/{a['id']}/payment-received"), headers=rec(ctx), json={"method": "cash"})
+    assert r.status_code == 200, r.text
+
     r = client.get(url(biz, f"reports?date_from={d}&date_to={d}"), headers=owner(biz))
     assert r.status_code == 200, r.text
     assert [(c["name"], c["count"], c["revenue"]) for c in r.json()["categories"]] == [

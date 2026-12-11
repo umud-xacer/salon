@@ -15,13 +15,16 @@ import { dyn, pickList, t } from "../../i18n";
 const OPEN = ["pending", "confirmed"];
 const OTHER = "__other__";
 
-export function AppointmentDialog({ membership, appointment: a, masterName, onClose }: {
+export function AppointmentDialog({ membership, appointment, masterName, onClose }: {
   membership: Membership;
   appointment: Appointment;
   masterName: string;
   onClose: () => void;
 }) {
   const b = membership.business_id;
+  // "Yakunlash"dan keyin oyna yopilmaydi: shu yerda "To'lov qabul qilindi" chiqadi (TZ 2026-12-11)
+  const [finished, setFinished] = useState(false);
+  const a: Appointment = finished ? { ...appointment, status: "completed" } : appointment;
   const v = useVocab();
   const queryClient = useQueryClient();
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -37,7 +40,8 @@ export function AppointmentDialog({ membership, appointment: a, masterName, onCl
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["calendar", b] }),
   });
   const showPayments = membership.modules.includes("finance")
-    && (membership.permissions.includes("payments.accept") || membership.permissions.includes("finance.view"))
+    && (membership.permissions.includes("payments.accept") || membership.permissions.includes("finance.view")
+        || membership.permissions.includes("payments.accept_own"))
     && a.status !== "cancelled" && a.status !== "no_show";     // oldindan to'lov: mijoz kelmasidan ham olinadi
   const showLines = membership.permissions.includes("appointments.view_all")
     || membership.permissions.includes("payments.accept");
@@ -53,7 +57,16 @@ export function AppointmentDialog({ membership, appointment: a, masterName, onCl
   const setStatus = useMutation({
     mutationFn: (status: string) =>
       api(`/businesses/${b}/appointments/${a.id}/status`, json("PATCH", { status })),
-    onSuccess: done,
+    onSuccess: async (_, status) => {
+      if (status === "completed" && showPayments) {
+        setFinished(true);
+        await queryClient.invalidateQueries({ queryKey: ["calendar", b] });
+        await queryClient.invalidateQueries({ queryKey: ["appointments", b] });
+        await queryClient.invalidateQueries({ queryKey: ["payments", b, a.id] });
+        return;
+      }
+      await done();
+    },
   });
   const cancel = useMutation({
     mutationFn: (reason: string | null) => api(`/appointments/${a.id}/cancel`, json("POST", { reason })),

@@ -97,7 +97,8 @@ def test_report_counts_overdue_as_no_show_and_unclosed_separately(client, biz, c
                        json={"reason": None}).status_code == 200
 
     row, bk = staff_row(client, biz)
-    assert row["bookings"] == 6 and row["completed"] == 1
+    # Yakunlangan, to'lovi tasdiqlanmagan — "Bajarilgan"ga emas, "To'lov kutilmoqda"ga (sql/080)
+    assert row["bookings"] == 6 and row["completed"] == 0 and row["awaiting_payment"] == 1
     assert (row["no_show"], row["no_show_unmarked"]) == (2, 1)
     assert row["unclosed"] == 2 and row["cancelled"] == 1
     assert (bk["no_show"], bk["no_show_unmarked"], bk["unclosed"]) == (2, 1, 2)

@@ -491,11 +491,11 @@ export function MyPayrollPage({ membership }: { membership: Membership }) {
 export function MyEarningsCard({ businessId }: { businessId: number }) {
   const q = useQuery({
     queryKey: ["my-earnings", businessId],
-    queryFn: () => api<{ completed: number; gross: number; discount: number; revenue: number;
+    queryFn: () => api<{ completed: number; awaiting_payment?: number; gross: number; discount: number; revenue: number;
                          commission_percent: number | null; commission: number | null }>(`/businesses/${businessId}/my-earnings`),
   });
   const e = q.data;
-  if (!e || e.completed === 0) return null;
+  if (!e || (e.completed === 0 && !e.awaiting_payment)) return null;
   return (
     <Card className="mb-4">
       <div className="flex items-baseline justify-between gap-3">
@@ -510,6 +510,11 @@ export function MyEarningsCard({ businessId }: { businessId: number }) {
       {e.commission_percent && (
         <p className="mt-1 text-base font-semibold tabular-nums">
           {t("Sizga: {a} × {b}% = {c}", { a: formatMoney(e.revenue), b: e.commission_percent, c: formatMoney(e.commission ?? 0) })}
+        </p>
+      )}
+      {(e.awaiting_payment ?? 0) > 0 && (
+        <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          {t("Yana {a} ta yakunlangan bron to'lovi tasdiqlanmagan — «To'lov qabul qilindi» bosilgach summaga qo'shiladi.", { a: e.awaiting_payment ?? 0 })}
         </p>
       )}
       <p className="mt-2 text-xs text-muted">{t("Taxminiy. Aniq summa oylik tasdiqlanganda (to'langan summalar bo'yicha) chiqadi.")}</p>

@@ -126,12 +126,20 @@ export function SelfBookingDialog({ membership, onClose }: { membership: Members
 }
 
 /** Bron qatoridagi "To'lov" — faqat o'z mijozidan (qabulxonasiz rejim) */
-export function SelfPaymentButton({ membership, appointmentId }: { membership: Membership; appointmentId: number }) {
+export function SelfPaymentButton({ membership, appointmentId, status, confirmed }: {
+  membership: Membership; appointmentId: number; status?: string; confirmed?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
+  // Yakunlangan, to'lovi tasdiqlanmagan bron — asosiy tugma "To'lov qabul qilindi" (TZ 2026-12-11)
+  const awaiting = status === "completed" && !confirmed;
   return (
     <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>{t("To'lov")}</Button>
+      {status === "completed" && confirmed
+        ? <Button variant="secondary" onClick={() => setOpen(true)}>{t("To'langan ✓")}</Button>
+        : <Button variant={awaiting ? "primary" : "secondary"} onClick={() => setOpen(true)}>
+            {awaiting ? t("To'lov qabul qilindi") : t("To'lov")}
+          </Button>}
       {open && (
         <Modal title={t("To'lov")} onClose={() => setOpen(false)}>
           <PaymentPanel membership={membership} appointmentId={appointmentId}

@@ -93,6 +93,7 @@ _DB_ERRORS = {
     "P0404": (404, "not_found", "Yozuv topilmadi"),
     "P0411": (409, "overpaid", "Summa qolgan qarzdan oshib ketdi"),
     "P0412": (409, "not_payable", "Bekor qilingan yoki mijoz kelmagan bronga to'lov qabul qilinmaydi"),
+    "P0470": (409, "not_finished", "Avval ishni yakunlang, keyin to'lovni tasdiqlang"),
     "P0413": (409, "already_refunded", "Bu to'lov allaqachon qaytarilgan"),
     "P0414": (409, "insufficient_stock", "Omborda yetarli qoldiq yo'q"),
     "P0415": (409, "product_inactive", "Mahsulot yashirilgan, avval uni faollashtiring"),

@@ -1,6 +1,7 @@
 // Xodim kabineti: kunlik bronlar. Mutaxassis faqat o'z mijozlarini ko'radi (server RLS), direktor/admin/qabulxona — butun
 // muassasani. Amallar: tasdiqlash, "Mijoz keldi", boshlash, yakunlash, "Kelmadi", mijozga qo'ng'iroq.
 // Kim nima qila olishini server hal qiladi (guard_appointments, app.mark_arrived) — rad etilsa xabari ko'rsatiladi.
+// Yakunlangan bron: "To'lov qabul qilindi" (TZ 2026-12-11) — tasdiqlangandan keyingina hisobot va oylikka tushadi.
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert, AppState, FlatList, Linking, Platform, Pressable, RefreshControl, ScrollView, ScrollViewInstance, Text, View } from 'react-native';
@@ -144,6 +145,8 @@ export default function StaffToday() {
     }
   };
 
+  // To'lov olish: kassir/qabulxona — istalgan bron; qabulxonasiz muassasada usta — o'z mijozidan (server tekshiradi)
+  const canAccept = !!current?.permissions?.some((p) => p === 'payments.accept' || p === 'payments.accept_own');
   const active = items.filter((a) => a.status !== 'cancelled');
   const done = active.filter((a) => a.status === 'completed').length;
   const revenue = active.filter((a) => a.status !== 'no_show').reduce((sum, a) => sum + a.total_price - (a.discount ?? 0), 0);
@@ -283,11 +286,110 @@ export default function StaffToday() {
                     )}
                   </View>
                 )}
+                {a.status === 'completed' && (
+                  <PaymentConfirm businessId={businessId!} appointment={a} canAccept={canAccept}
+                    onConfirmed={(at) => setItems((xs) => xs.map((x) => (x.id === a.id ? { ...x, payment_confirmed_at: at } : x)))} />
+                )}
               </View>
             </FadeIn>
           );
         }}
       />
+    </View>
+  );
+}
+
+type PayInfo = { due: number; payment_confirmed_at?: string | null };
+const METHODS: { code: string; label: string }[] = [
+  { code: 'cash', label: t("Naqd") }, { code: 'card', label: t("Karta") },
+  { code: 'click', label: 'Click' }, { code: 'payme', label: 'Payme' },
+];
+
+/** Yakunlangan bron kartasidagi "To'lov qabul qilindi": usul tanlanadi va tasdiq so'raladi. Takroriy bosishda
+ *  server yangi to'lov yozmaydi (app.confirm_payment), tugma esa so'rov davomida o'chiq. */
+function PaymentConfirm({ businessId, appointment: a, canAccept, onConfirmed }: {
+  businessId: number;
+  appointment: StaffAppointment;
+  canAccept: boolean;
+  onConfirmed: (at: string | null) => void;
+}) {
+  const { c } = useTheme();
+  const s = useStyles();
+  const ty = useType();
+  const [info, setInfo] = useState<PayInfo | null>(null);
+  const [method, setMethod] = useState('cash');
+  const [busy, setBusy] = useState(false);
+  const base = `/businesses/${businessId}/appointments/${a.id}`;
+
+  if (a.payment_confirmed_at) {
+    return (
+      <Text style={[ty.small, { color: c.success, fontWeight: '700' }]}>
+        {t("To'lov qabul qilindi ✓ {a}", { a: timeOf(a.payment_confirmed_at) })}
+      </Text>
+    );
+  }
+  if (!canAccept) {
+    return <Text style={[ty.small, { color: c.warning }]}>{t("To'lov hali tasdiqlanmagan — qabulxona tasdiqlaydi")}</Text>;
+  }
+
+  const start = async () => {
+    setBusy(true);
+    try {
+      const p = await api<PayInfo>(`${base}/payments`);
+      if (p.payment_confirmed_at) onConfirmed(p.payment_confirmed_at);
+      else setInfo(p);
+    } catch (e) {
+      Alert.alert(t("Bajarib bo'lmadi"), e instanceof ApiError ? e.message : t("Internetni tekshirib, qayta urinib ko'ring"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const send = async () => {
+    setBusy(true);
+    try {
+      const p = await api<PayInfo>(`${base}/payment-received`, { method: 'POST', body: { method } });
+      setInfo(null);
+      onConfirmed(p.payment_confirmed_at ?? new Date().toISOString());
+    } catch (e) {
+      Alert.alert(t("Bajarib bo'lmadi"), e instanceof ApiError ? e.message : t("Internetni tekshirib, qayta urinib ko'ring"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ask = () => {
+    if (!info) return;
+    const label = METHODS.find((m) => m.code === method)?.label ?? method;
+    Alert.alert(t("To'lov qabul qilindimi?"),
+      info.due > 0 ? t("{a} · {b}. Summa kassa, hisobot va oylikka yoziladi.", { a: money(info.due), b: label })
+        : t("To'lov oldindan olingan. Bron hisobot va oylikka yoziladi."),
+      [{ text: t("Yo'q"), style: 'cancel' }, { text: t("Ha, qabul qilindi"), onPress: () => { void send(); } }]);
+  };
+
+  if (!info) {
+    return <Button title={t("To'lov qabul qilindi")} compact busy={busy} icon="cash-outline" onPress={() => { void start(); }} />;
+  }
+  return (
+    <View style={s.pay}>
+      <Text style={[ty.small, { color: c.text }]}>
+        {info.due > 0 ? t("Mijozdan olinadi: {a}", { a: money(info.due) }) : t("To'lov oldindan olingan")}
+      </Text>
+      {info.due > 0 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {METHODS.map((m) => (
+            <Pressable key={m.code} onPress={() => setMethod(m.code)} disabled={busy} accessibilityRole="radio"
+              accessibilityState={{ selected: method === m.code }}
+              style={[s.chip, method === m.code && { backgroundColor: c.cta, borderColor: c.cta }]}>
+              <Text style={[ty.small, { color: method === m.code ? c.ctaText : c.text, fontWeight: '700' }]}>{m.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}><Button title={t("Tasdiqlash")} compact busy={busy} onPress={ask} /></View>
+        <View style={{ flex: 1 }}><Button title={t("Bekor qilish")} compact kind="outline" disabled={busy} onPress={() => setInfo(null)} /></View>
+      </View>
     </View>
   );
 }
@@ -325,6 +427,8 @@ const useStyles = makeStyles((c) => ({
   stat: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, borderRadius: 18, backgroundColor: c.surface, borderWidth: 1,
     borderColor: c.line, alignItems: 'center', gap: 2 },
   statValue: { fontSize: 18, fontWeight: '800', color: c.text },
+  pay: { gap: 10, padding: 12, borderRadius: 16, backgroundColor: c.surface2 },
+  chip: { paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface },
   card: { padding: 16, borderRadius: 22, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, marginBottom: 12, gap: 10 },
   time: { width: 56, alignItems: 'center', paddingVertical: 6, borderRadius: 14, backgroundColor: c.surface2 },
   timeStart: { fontSize: 17, fontWeight: '800', color: c.text },

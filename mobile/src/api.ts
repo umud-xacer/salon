@@ -244,6 +244,7 @@ export type StaffAppointment = Appointment & {
   client_allergies?: string | null;
   client_medical?: string[];
   arrived_at?: string | null;
+  payment_confirmed_at?: string | null;   // "To'lov qabul qilindi" (sql/080) — hisobot/oylikka shundan keyin
   resource_name?: string | null;
 };
 

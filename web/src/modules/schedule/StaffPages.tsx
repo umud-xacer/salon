@@ -25,7 +25,8 @@ export function MyBookingsPage({ membership }: { membership: Membership }) {
       <ReceptionNotice membership={membership} />
       <BookingList businessId={membership.business_id} showMaster={false}
         actions={pay ? (a) => (a.status === "cancelled" || a.status === "no_show" ? null
-          : <SelfPaymentButton membership={membership} appointmentId={a.id} />) : undefined} />
+          : <SelfPaymentButton membership={membership} appointmentId={a.id} status={a.status}
+              confirmed={!!a.payment_confirmed_at} />) : undefined} />
       {creating && <SelfBookingDialog membership={membership} onClose={() => setCreating(false)} />}
     </>
   );

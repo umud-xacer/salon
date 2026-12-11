@@ -36,6 +36,12 @@ _LOCAL_DAY = "CAST({col} AT TIME ZONE z.timezone AS date)"
 _OVERDUE = "(status IN ('pending', 'confirmed') AND over AND NOT arrived)"
 _UNCLOSED = "(over AND (status = 'in_progress' OR (status IN ('pending', 'confirmed') AND arrived)))"
 
+# "To'lov qabul qilindi" (TZ 2026-12-11, sql/080): bajarilgan bron summalari (xizmatlar, bo'limlar, xodimlar, "Shu oy")
+# faqat to'lov tasdiqlangandan keyin hisoblanadi — oylik (app.generate_payroll) bilan bir xil qoida.
+# Yakunlangan, lekin to'lovi tasdiqlanmagan bronlar alohida sanaladi ("To'lov kutilmoqda").
+_DONE = "(a.status = 'completed' AND a.payment_confirmed_at IS NOT NULL)"
+_AWAITING = "(a.status = 'completed' AND a.payment_confirmed_at IS NULL)"
+
 
 def _period(date_from: date = Query(), date_to: date = Query()) -> tuple[date, date]:
     if date_to < date_from or (date_to - date_from).days >= MAX_DAYS:
@@ -70,30 +76,32 @@ def staff_rows(db: Session, p: dict, member_id: int | None = None) -> list[Staff
     rows = db.execute(text(f"""
         WITH ap AS (
             SELECT a.id, a.member_id, a.status, (a.total_price - a.discount) AS net, a.total_price AS gross_total,
-                   a.ends_at < now() AS over, a.checked_in_at IS NOT NULL AS arrived
+                   a.ends_at < now() AS over, a.checked_in_at IS NOT NULL AS arrived,
+                   {_DONE} AS done, {_AWAITING} AS awaiting
               FROM appointments a CROSS JOIN {_TZ}
              WHERE a.business_id = :b AND {in_period}
         ), ln AS (
             SELECT ap.id, ap.net, coalesce(l.member_id, ap.member_id) AS member_id, l.house, l.price,
                    sum(l.price) OVER (PARTITION BY ap.id) AS lines_total
               FROM ap JOIN appointment_services l ON l.appointment_id = ap.id
-             WHERE ap.status = 'completed'
+             WHERE ap.done
         ), rev AS (
             -- gross — xizmat narxi (chegirmasiz), amount — chegirmadan keyingi ulush; farqi = chegirma ulushi
             SELECT member_id, net::numeric * price / lines_total AS amount, price::numeric AS gross, 1 AS lines
               FROM ln WHERE NOT house AND lines_total > 0
             UNION ALL
             SELECT ap.member_id, ap.net::numeric, ap.gross_total::numeric, 0 FROM ap
-             WHERE ap.status = 'completed'
+             WHERE ap.done
                AND NOT EXISTS (SELECT 1 FROM appointment_services l WHERE l.appointment_id = ap.id)
         ), visits AS (
             SELECT member_id,
                    count(*) FILTER (WHERE status <> 'cancelled') AS bookings,
-                   count(*) FILTER (WHERE status = 'completed') AS completed,
+                   count(*) FILTER (WHERE done) AS completed,              -- to'lovi tasdiqlangan
                    count(*) FILTER (WHERE status = 'no_show' OR {_OVERDUE}) AS no_show,
                    count(*) FILTER (WHERE {_OVERDUE}) AS no_show_unmarked,
                    count(*) FILTER (WHERE {_UNCLOSED}) AS unclosed,
-                   count(*) FILTER (WHERE status = 'cancelled') AS cancelled
+                   count(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+                   count(*) FILTER (WHERE awaiting) AS awaiting_payment
               FROM ap GROUP BY member_id
         ), earned AS (
             SELECT member_id, round(sum(amount))::bigint AS revenue, round(sum(gross))::bigint AS gross,
@@ -104,6 +112,7 @@ def staff_rows(db: Session, p: dict, member_id: int | None = None) -> list[Staff
                coalesce(v.bookings, 0) AS bookings, coalesce(v.completed, 0) AS completed,
                coalesce(v.no_show, 0) AS no_show, coalesce(v.no_show_unmarked, 0) AS no_show_unmarked,
                coalesce(v.unclosed, 0) AS unclosed, coalesce(v.cancelled, 0) AS cancelled,
+               coalesce(v.awaiting_payment, 0) AS awaiting_payment,
                coalesce(e.revenue, 0) AS revenue,
                coalesce(e.services, 0) AS services, coalesce(e.gross, 0) AS gross,
                -- Oylik foizi (member_compensation): RLS — faqat payroll.manage/staff.manage ko'radi, aks holda NULL
@@ -163,7 +172,10 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
                   FROM appointments a CROSS JOIN {_TZ} WHERE a.business_id = :b AND {in_period}) ap
     """), p).mappings().one()
     done = db.execute(text(f"""
-        SELECT count(*) AS n, coalesce(sum(a.total_price - a.discount), 0)::bigint AS revenue
+        SELECT count(*) FILTER (WHERE {_DONE}) AS n,
+               coalesce(sum(a.total_price - a.discount) FILTER (WHERE {_DONE}), 0)::bigint AS revenue,
+               count(*) FILTER (WHERE {_AWAITING}) AS awaiting,
+               coalesce(sum(a.total_price - a.discount) FILTER (WHERE {_AWAITING}), 0)::bigint AS awaiting_sum
           FROM appointments a CROSS JOIN {_TZ}
          WHERE a.business_id = :b AND {in_period} AND a.status = 'completed'
     """), p).mappings().one()
@@ -173,14 +185,14 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
         SELECT coalesce(sum(s.price), 0)::bigint AS gross,
                coalesce(sum(s.price) FILTER (WHERE s.house), 0)::bigint AS house
           FROM appointment_services s JOIN appointments a ON a.id = s.appointment_id CROSS JOIN {_TZ}
-         WHERE a.business_id = :b AND {in_period} AND a.status = 'completed'
+         WHERE a.business_id = :b AND {in_period} AND {_DONE}
     """), p).mappings().one()
     services = db.execute(text(f"""
         SELECT s.service_name AS name, max(nullif(btrim(sv.name_ru), '')) AS name_ru,
                count(*) AS count, sum(s.price)::bigint AS revenue
           FROM appointment_services s JOIN appointments a ON a.id = s.appointment_id
           LEFT JOIN services sv ON sv.id = s.service_id CROSS JOIN {_TZ}
-         WHERE a.business_id = :b AND {in_period} AND a.status = 'completed'
+         WHERE a.business_id = :b AND {in_period} AND {_DONE}
          GROUP BY s.service_name ORDER BY revenue DESC, count DESC, name LIMIT 20
     """), p).mappings()
 
@@ -191,7 +203,7 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
           FROM appointment_services s JOIN appointments a ON a.id = s.appointment_id
           LEFT JOIN services sv ON sv.id = s.service_id
           LEFT JOIN service_categories sc ON sc.id = sv.category_id CROSS JOIN {_TZ}
-         WHERE a.business_id = :b AND {in_period} AND a.status = 'completed'
+         WHERE a.business_id = :b AND {in_period} AND {_DONE}
          GROUP BY sc.id, sc.name, sc.name_ru ORDER BY revenue DESC, count DESC, sc.name NULLS LAST
     """), p).mappings()
 
@@ -250,6 +262,7 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
         expenses_by_category=[ExpenseRow(**e) for e in expense_rows],
         bookings=BookingStats(total=total, by_status=statuses, by_source=sources, completed=done["n"],
                               completed_revenue=done["revenue"],
+                              awaiting_payment=done["awaiting"], awaiting_payment_sum=done["awaiting_sum"],
                               avg_check=done["revenue"] // done["n"] if done["n"] else 0,
                               no_show=statuses.get("no_show", 0) + tail["overdue"], no_show_unmarked=tail["overdue"],
                               unclosed=tail["unclosed"],
@@ -308,6 +321,7 @@ class MyEarningsOut(BaseModel):
     date_from: date
     date_to: date
     completed: int
+    awaiting_payment: int = 0         # yakunlangan, lekin to'lovi hali tasdiqlanmagan (summaga kirmagan)
     services: int
     gross: int
     discount: int
@@ -329,7 +343,8 @@ def my_earnings(business_id: int = Path(ge=1), date_from: date | None = Query(de
     f, t = _period(date_from, date_to)
     rows = staff_rows(db, _params(business_id, f, t), member_id)
     r = rows[0] if rows else None
-    return MyEarningsOut(date_from=f, date_to=t, completed=r.completed if r else 0, services=r.services if r else 0,
+    return MyEarningsOut(date_from=f, date_to=t, completed=r.completed if r else 0,
+                         awaiting_payment=r.awaiting_payment if r else 0, services=r.services if r else 0,
                          gross=r.gross if r else 0, discount=r.discount if r else 0, revenue=r.revenue if r else 0,
                          commission_percent=r.commission_percent if r else None,
                          commission=r.commission if r else None)

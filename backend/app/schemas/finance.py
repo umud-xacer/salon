@@ -40,6 +40,13 @@ class AppointmentPayments(BaseModel):
     paid: int
     due: int
     payments: list[PaymentOut]
+    status: str | None = None                       # bron holati: "To'lov qabul qilindi" faqat completed'da
+    payment_confirmed_at: datetime | None = None    # to'lov tasdiqlangan vaqt (hisobot/oylikka shundan keyin tushadi)
+
+
+class ConfirmPaymentIn(BaseModel):
+    method: Literal["cash", "card", "click", "payme", "uzum"] = "cash"
+    note: str | None = Field(default=None, max_length=300)
 
 
 class UnpaidAppointment(BaseModel):

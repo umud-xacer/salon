@@ -57,7 +57,12 @@ def paid_visit(client, biz, ctx, clock="10:00"):
     r = client.post(url(biz, f"appointments/{a['id']}/payments"), headers=h,
                     json={"amount": a["total_price"], "method": "cash"})
     assert r.status_code == 201, r.text
-    return a, r.json()["payments"][0]
+    paid = r.json()["payments"][0]
+    # Oldindan to'liq to'langan bron yakunlanganda to'lov avtomatik tasdiqlanadi (sql/080) — oylikka shundan keyin
+    r = client.patch(url(biz, f"appointments/{a['id']}/status"), headers=h, json={"status": "completed"})
+    assert r.status_code == 200, r.text
+    assert r.json()["payment_confirmed_at"] is not None
+    return a, paid
 
 
 def generate(client, biz):

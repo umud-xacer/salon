@@ -139,6 +139,13 @@ function ReportView({ r }: { r: Report }) {
           sub={<span className="text-xs text-muted">{t("{a} ta bajarilgan bron", { a: bk.completed })}</span>} />
       </div>
 
+      {(bk.awaiting_payment ?? 0) > 0 && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {t("{a} ta yakunlangan bron ({b}) to'lovi hali tasdiqlanmagan — «To'lov qabul qilindi» bosilmaguncha xizmatlar, xodimlar summasi va oylikka kirmaydi.",
+            { a: bk.awaiting_payment ?? 0, b: formatMoney(bk.awaiting_payment_sum ?? 0) })}
+        </p>
+      )}
+
       <Card>
         <h2 className="mb-3 text-sm font-medium">{t("Kunlik sof tushum")}</h2>
         <DailyChart days={r.daily} />
@@ -227,7 +234,8 @@ function ReportView({ r }: { r: Report }) {
         <p className="mb-3 text-xs text-slate-500">{t("Kelmagan — \"Kelmadi\" belgilangan va vaqti o'tib, mijoz kelmagan (hech kim belgilamagan) bronlar; qavsda — belgilanmaganlari. Yopilmagan — mijoz kelgan, lekin bron yakunlanmagan.")}</p>
         <Table empty={t("Bu davrda bron yo'q")}
           head={[t("Xodim"), t("Bronlar"), t("Bajarilgan"), t("Kelmagan"), t("Yopilmagan"), t("Bekor qilingan"), t("Xizmatlar"), t("Summa")]}
-          rows={r.staff.map((s) => [s.name, s.bookings, s.completed,
+          rows={r.staff.map((s) => [s.name, s.bookings,
+            s.awaiting_payment ? t("{a} (+{b} to'lov kutilmoqda)", { a: s.completed, b: s.awaiting_payment }) : s.completed,
             s.no_show_unmarked ? `${s.no_show} (${s.no_show_unmarked})` : s.no_show,
             s.unclosed ?? 0, s.cancelled ?? 0, s.services ?? 0, formatMoney(s.revenue)])} />
       </Card>

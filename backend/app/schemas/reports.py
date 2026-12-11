@@ -35,6 +35,8 @@ class BookingStats(BaseModel):
     no_show: int = 0           # "Kelmadi" belgilangan + vaqti tugagan, kelmagan (belgilanmagan)
     no_show_unmarked: int = 0  # shundan hech kim belgilamagan (vaqti tugagan, "Mijoz keldi" yo'q)
     unclosed: int = 0          # mijoz kelgan/boshlangan, vaqti tugagan, lekin yakunlanmagan
+    awaiting_payment: int = 0      # yakunlangan, to'lovi tasdiqlanmagan (completed/summaga kirmagan)
+    awaiting_payment_sum: int = 0  # ularning summasi (chegirmadan keyin)
 
 
 class ServiceRow(BaseModel):
@@ -61,6 +63,7 @@ class StaffRow(BaseModel):
     no_show_unmarked: int = 0  # shundan belgilanmagan
     unclosed: int = 0          # mijoz kelgan/boshlangan, vaqti tugagan, yakunlanmagan
     cancelled: int = 0
+    awaiting_payment: int = 0  # yakunlangan, lekin "To'lov qabul qilindi" bosilmagan — summaga kirmagan (sql/080)
     revenue: int    # xizmatni bajargan ijrochi bo'yicha (qatorlar ulushi), chegirmadan keyin
     services: int = 0  # bajargan xizmat qatorlari (bajarilgan bronlarda)
     # Summa tafsiloti (TZ 2026-12-11): gross - discount = revenue

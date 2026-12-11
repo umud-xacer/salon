@@ -33,7 +33,7 @@ type Payroll = {
 const MONTHS_UZ = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
 const MONTHS_RU = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 
-type Earnings = { completed: number; gross: number; discount: number; revenue: number;
+type Earnings = { completed: number; awaiting_payment?: number; gross: number; discount: number; revenue: number;
                  commission_percent: number | null; commission: number | null };
 
 function monthName(iso: string) {
@@ -95,7 +95,7 @@ export default function StaffPayroll() {
         </View>
       )}
 
-      {earn && earn.completed > 0 && (
+      {earn && (earn.completed > 0 || (earn.awaiting_payment ?? 0) > 0) && (
         <View style={s.card}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text style={[ty.h2, { flex: 1 }]}>{t("Shu oy")}</Text>
@@ -112,6 +112,11 @@ export default function StaffPayroll() {
               <Text style={[ty.h2, { color: c.text }]}>{money(earn.commission ?? 0)}</Text>
             </View>
           ) : null}
+          {(earn.awaiting_payment ?? 0) > 0 && (
+            <Text style={[ty.small, { color: c.warning }]}>
+              {t("Yana {a} ta yakunlangan bron to'lovi tasdiqlanmagan — «To'lov qabul qilindi» bosilgach summaga qo'shiladi.", { a: earn.awaiting_payment ?? 0 })}
+            </Text>
+          )}
           <Text style={ty.small}>{t("Taxminiy. Aniq summa oylik tasdiqlanganda (to'langan summalar bo'yicha) chiqadi.")}</Text>
         </View>
       )}

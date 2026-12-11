@@ -49,6 +49,12 @@ def pay(client, biz, ctx, appointment, amount, method="cash", headers=None):
                        json={"amount": amount, "method": method})
 
 
+def confirm(client, biz, ctx, appointment, method="cash", headers=None):
+    """"To'lov qabul qilindi" (sql/080): qolgan qarz yoziladi, bron hisobot/oylikka tushadi."""
+    return client.post(url(biz, f"appointments/{appointment['id']}/payment-received"), headers=headers or h(ctx),
+                       json={"method": method})
+
+
 def today():
     return datetime.now(ZoneInfo("Asia/Tashkent")).date().isoformat()
 
