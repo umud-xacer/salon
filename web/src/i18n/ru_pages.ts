@@ -1645,4 +1645,15 @@ export const RU_PAGES: Record<string, string> = {
   "\"Kelmadi\" belgisini bekor qilish": "Отменить отметку «Не пришёл»",
   "\"Kelmadi\" bron boshlangach belgilanadi": "«Не пришёл» можно отметить после начала записи",
   "Yana {a} ta xizmat ({b}) bo'limga biriktirilmagan": "Ещё услуг без раздела: {a} ({b})",
+  // Xodimlar summasi tafsiloti (2026-12-11)
+  "Xodimlar summasi tafsiloti": "Из чего складывается сумма сотрудников",
+  "Summa = xizmatlar narxi − chegirma. Xodimga = summa × oylik foizi (taxminiy: oylikda foiz to'lov qilingan kun bo'yicha hisoblanadi).": "Сумма = цена услуг − скидка. Сотруднику = сумма × процент из зарплаты (примерно: в зарплате процент считается по дню оплаты).",
+  "Summa = xizmatlar narxi − chegirma. Oylik foizi kiritilmagan yoki uni ko'rish huquqi yo'q.": "Сумма = цена услуг − скидка. Процент зарплаты не задан или нет прав на его просмотр.",
+  "Xizmatlar narxi": "Цена услуг",
+  "Xodimga": "Сотруднику",
+  "Muassasada qoladi": "Остаётся заведению",
+  "\"Xizmatlar\" jami {a}": "Итого «Услуги» {a}",
+  "muassasa hisobiga {a}": "за счёт заведения {a}",
+  "chegirma {a}": "скидка {a}",
+  "xodimlar summasi {a}": "сумма сотрудников {a}",
 };

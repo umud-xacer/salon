@@ -117,3 +117,39 @@ def test_excel_needs_permission(client, biz, ctx):
     r = client.get(url(biz, "reports/export.xlsx"), headers=auth_header(ctx["master"]["tokens"]),
                    params={"date_from": today(), "date_to": today()})
     assert r.status_code == 403
+
+
+def test_staff_money_breakdown_explains_discount_and_percent(client, biz, ctx, admin):
+    """TZ 2026-12-11: "Xizmatlar" 100 000, "Xodimlar" 80 000 — farq (chegirma) va oylik foizi ko'rinsin."""
+    from sqlalchemy import text
+    owner = auth_header(biz["owner"])
+    a = book(client, biz, ctx, "10:00", status="completed")
+    b = book(client, biz, ctx, "12:00", status="completed")
+    price = a["total_price"]
+    with admin.begin() as c:                                   # har bir bronga 10% chegirma
+        c.execute(text("UPDATE appointments SET discount = total_price / 10 WHERE id IN (:a, :b)"),
+                  {"a": a["id"], "b": b["id"]})
+    mid = ctx["master"]["member"]["id"]
+    with admin.begin() as c:                                   # oylik stavkasi: 40%
+        c.execute(text("INSERT INTO member_compensation (member_id, business_id, commission_percent) VALUES (:m, :b, 40)"),
+                  {"m": mid, "b": biz["id"]})
+
+    d = report(client, biz, str(ctx["day"]), str(ctx["day"])).json()
+    (s,) = d["staff"]
+    assert (s["gross"], s["discount"], s["revenue"]) == (2 * price, 2 * price // 10, 2 * price - 2 * price // 10)
+    assert s["commission_percent"] == 40 and s["commission"] == round(s["revenue"] * 0.4)
+    assert d["staff_totals"] == {"services_gross": 2 * price, "house_gross": 0, "gross": 2 * price,
+                                 "revenue": s["revenue"]}
+    assert sum(x["revenue"] for x in d["services"]) == s["gross"]           # "Xizmatlar" jadvali bilan mos
+
+    # Foiz kiritilmagan — foiz va xodim ulushi berilmaydi, chegirma tafsiloti qoladi
+    with admin.begin() as c:
+        c.execute(text("UPDATE member_compensation SET commission_percent = 0 WHERE member_id = :m"), {"m": mid})
+    s = report(client, biz, str(ctx["day"]), str(ctx["day"])).json()["staff"][0]
+    assert s["commission_percent"] is None and s["commission"] is None and s["discount"] == 2 * price // 10
+
+    ws = load_workbook(io.BytesIO(client.get(url(biz, "reports/export.xlsx"), headers=owner,
+                                             params={"date_from": str(ctx["day"]), "date_to": str(ctx["day"])}).content))["Xodimlar"]
+    head = [c.value for c in ws[1]]
+    assert head[9:13] == ["Xizmatlar narxi (chegirmasiz)", "Chegirma", "Oylik foizi, %", "Xodimga (taxminiy)"]
+    assert ws.cell(row=2, column=11).value == 2 * price // 10

@@ -101,10 +101,12 @@ def build_workbook(business_name: str, r: ReportOut, payments: list) -> bytes:
 
     ws = wb.create_sheet("Xodimlar")
     _table(ws, 1, ["Xodim", "Bronlar", "Bajarilgan", "Kelmagan", "shundan belgilanmagan", "Yopilmagan",
-                   "Bekor qilingan", "Xizmatlar", "Summa (bajargan xizmatlari)"],
+                   "Bekor qilingan", "Xizmatlar", "Summa (bajargan xizmatlari)",
+                   "Xizmatlar narxi (chegirmasiz)", "Chegirma", "Oylik foizi, %", "Xodimga (taxminiy)"],
            [[s.name, s.bookings, s.completed, s.no_show, s.no_show_unmarked, s.unclosed, s.cancelled, s.services,
-             s.revenue] for s in r.staff], money_cols={9})
-    _widths(ws, [30, 10, 12, 10, 14, 12, 14, 11, 26])
+             s.revenue, s.gross, s.discount, s.commission_percent, s.commission] for s in r.staff],
+           money_cols={9, 10, 11, 13})
+    _widths(ws, [30, 10, 12, 10, 14, 12, 14, 11, 26, 24, 14, 14, 18])
 
     ws = wb.create_sheet("Xarajatlar")
     _table(ws, 1, ["Toifa", "Summa"], [[e.name, e.amount] for e in r.expenses_by_category], money_cols={2})

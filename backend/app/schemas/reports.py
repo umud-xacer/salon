@@ -63,6 +63,18 @@ class StaffRow(BaseModel):
     cancelled: int = 0
     revenue: int    # xizmatni bajargan ijrochi bo'yicha (qatorlar ulushi), chegirmadan keyin
     services: int = 0  # bajargan xizmat qatorlari (bajarilgan bronlarda)
+    # Summa tafsiloti (TZ 2026-12-11): gross - discount = revenue
+    gross: int = 0                        # xodim bajargan xizmatlar narxi, chegirmasiz
+    discount: int = 0                     # shu xizmatlarga tushgan chegirma ulushi
+    commission_percent: float | None = None   # Oylik foizi (ko'rish huquqi bo'lsa)
+    commission: int | None = None         # revenue x foiz — xodimga (taxminiy; oylik to'lov sanasi bo'yicha)
+
+
+class StaffTotals(BaseModel):
+    services_gross: int    # "Xizmatlar" jadvalidagi jami (chegirmasiz, "Muassasa hisobiga" bilan)
+    house_gross: int       # shundan "Muassasa hisobiga" — hech bir xodimga yozilmaydi
+    gross: int             # xodimlar bajargan xizmatlar (chegirmasiz)
+    revenue: int           # xodimlar summasi (chegirmadan keyin)
 
 
 class ClientStats(BaseModel):
@@ -94,6 +106,7 @@ class ReportOut(BaseModel):
     services: list[ServiceRow]
     categories: list[CategoryRow] = []     # bo'limlar bo'yicha (bajarilgan bronlardagi xizmatlar)
     staff: list[StaffRow]
+    staff_totals: StaffTotals | None = None
     cancel_reasons: list[CancelReasonRow] = []   # bekor qilingan bronlar sabablari bo'yicha
     clients: ClientStats
     daily: list[DayRow]

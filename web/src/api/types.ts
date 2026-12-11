@@ -337,7 +337,9 @@ export interface Report {
   categories?: { category_id: number | null; name: string | null; name_ru?: string | null; count: number;
                  revenue: number }[];
   staff: { member_id: number; name: string; bookings: number; completed: number; no_show: number; revenue: number; services?: number;
-           no_show_unmarked?: number; unclosed?: number; cancelled?: number }[];
+           no_show_unmarked?: number; unclosed?: number; cancelled?: number;
+           gross?: number; discount?: number; commission_percent?: number | null; commission?: number | null }[];
+  staff_totals?: { services_gross: number; house_gross: number; gross: number; revenue: number } | null;
   cancel_reasons?: { reason: string | null; count: number }[];
   clients: { total: number; new: number; returning: number };
   daily: ReportDay[];

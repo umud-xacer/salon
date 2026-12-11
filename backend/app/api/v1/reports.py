@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_permission
 from app.schemas.reports import (BookingStats, CancelReasonRow, CategoryRow, ClientStats, DayRow, ExpenseRow, MethodRow, MoneyStats, ReportOut,
-                                 ServiceRow, StaffRow)
+                                 ServiceRow, StaffRow, StaffTotals)
 
 router = APIRouter(prefix="/businesses/{business_id}/reports", tags=["reports"])
 
@@ -102,6 +102,13 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
          WHERE a.business_id = :b AND {in_period} AND a.status = 'completed'
     """), p).mappings().one()
 
+    # "Xizmatlar" jadvali (chegirmasiz narxlar) va "Xodimlar" summasini solishtirish uchun jami ko'rsatkichlar
+    lines_tot = db.execute(text(f"""
+        SELECT coalesce(sum(s.price), 0)::bigint AS gross,
+               coalesce(sum(s.price) FILTER (WHERE s.house), 0)::bigint AS house
+          FROM appointment_services s JOIN appointments a ON a.id = s.appointment_id CROSS JOIN {_TZ}
+         WHERE a.business_id = :b AND {in_period} AND a.status = 'completed'
+    """), p).mappings().one()
     services = db.execute(text(f"""
         SELECT s.service_name AS name, max(nullif(btrim(sv.name_ru), '')) AS name_ru,
                count(*) AS count, sum(s.price)::bigint AS revenue
@@ -127,7 +134,7 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
     # mutanosib bo'linadi, "Muassasa hisobiga" qatorlar hech kimga yozilmaydi, qatorsiz eski bron — mutaxassisga.
     staff = db.execute(text(f"""
         WITH ap AS (
-            SELECT a.id, a.member_id, a.status, (a.total_price - a.discount) AS net,
+            SELECT a.id, a.member_id, a.status, (a.total_price - a.discount) AS net, a.total_price AS gross_total,
                    a.ends_at < now() AS over, a.checked_in_at IS NOT NULL AS arrived
               FROM appointments a CROSS JOIN {_TZ}
              WHERE a.business_id = :b AND {in_period}
@@ -137,10 +144,11 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
               FROM ap JOIN appointment_services l ON l.appointment_id = ap.id
              WHERE ap.status = 'completed'
         ), rev AS (
-            SELECT member_id, net::numeric * price / lines_total AS amount, 1 AS lines
+            -- gross — xizmat narxi (chegirmasiz), amount — chegirmadan keyingi ulush; farqi = chegirma ulushi
+            SELECT member_id, net::numeric * price / lines_total AS amount, price::numeric AS gross, 1 AS lines
               FROM ln WHERE NOT house AND lines_total > 0
             UNION ALL
-            SELECT ap.member_id, ap.net::numeric, 0 FROM ap
+            SELECT ap.member_id, ap.net::numeric, ap.gross_total::numeric, 0 FROM ap
              WHERE ap.status = 'completed'
                AND NOT EXISTS (SELECT 1 FROM appointment_services l WHERE l.appointment_id = ap.id)
         ), visits AS (
@@ -153,7 +161,8 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
                    count(*) FILTER (WHERE status = 'cancelled') AS cancelled
               FROM ap GROUP BY member_id
         ), earned AS (
-            SELECT member_id, round(sum(amount))::bigint AS revenue, sum(lines)::int AS services
+            SELECT member_id, round(sum(amount))::bigint AS revenue, round(sum(gross))::bigint AS gross,
+                   sum(lines)::int AS services
               FROM rev GROUP BY member_id
         )
         SELECT m.id AS member_id, coalesce(u.full_name, 'Xodim') AS name,
@@ -161,10 +170,13 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
                coalesce(v.no_show, 0) AS no_show, coalesce(v.no_show_unmarked, 0) AS no_show_unmarked,
                coalesce(v.unclosed, 0) AS unclosed, coalesce(v.cancelled, 0) AS cancelled,
                coalesce(e.revenue, 0) AS revenue,
-               coalesce(e.services, 0) AS services
+               coalesce(e.services, 0) AS services, coalesce(e.gross, 0) AS gross,
+               -- Oylik foizi (member_compensation): RLS — faqat payroll.manage/staff.manage ko'radi, aks holda NULL
+               nullif(mc.commission_percent, 0)::float AS commission_percent
           FROM visits v FULL JOIN earned e ON e.member_id = v.member_id
           JOIN business_members m ON m.id = coalesce(v.member_id, e.member_id)
           LEFT JOIN users u ON u.id = m.user_id
+          LEFT JOIN member_compensation mc ON mc.member_id = m.id
          ORDER BY revenue DESC, completed DESC, name
     """), p).mappings()
 
@@ -211,6 +223,12 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
          ORDER BY days.day
     """), p).mappings()
 
+    staff_rows = []
+    for x in staff:
+        row = StaffRow(**x, discount=max(0, x["gross"] - x["revenue"]))
+        if row.commission_percent:
+            row.commission = round(row.revenue * row.commission_percent / 100)
+        staff_rows.append(row)
     total = sum(statuses.values())
     return ReportOut(
         date_from=f, date_to=t,
@@ -228,7 +246,9 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
                               cancel_rate=round(100 * statuses.get("cancelled", 0) / total, 1) if total else 0.0),
         services=[ServiceRow(**s) for s in services],
         categories=[CategoryRow(**c) for c in categories],
-        staff=[StaffRow(**s) for s in staff],
+        staff=staff_rows,
+        staff_totals=StaffTotals(services_gross=lines_tot["gross"], house_gross=lines_tot["house"],
+                                 gross=sum(x.gross for x in staff_rows), revenue=sum(x.revenue for x in staff_rows)),
         cancel_reasons=[CancelReasonRow(**c) for c in cancel_reasons],
         clients=ClientStats(total=clients["total"], new=clients["new"], returning=clients["total"] - clients["new"]),
         daily=[DayRow(**d) for d in daily],

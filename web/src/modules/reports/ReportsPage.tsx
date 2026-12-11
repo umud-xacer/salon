@@ -231,7 +231,53 @@ function ReportView({ r }: { r: Report }) {
             s.no_show_unmarked ? `${s.no_show} (${s.no_show_unmarked})` : s.no_show,
             s.unclosed ?? 0, s.cancelled ?? 0, s.services ?? 0, formatMoney(s.revenue)])} />
       </Card>
+      {r.staff.some((s) => (s.gross ?? 0) > 0) && <StaffMoney r={r} />}
     </div>
+  );
+}
+
+/** Xodim summasi qanday shakllangani (TZ 2026-12-11): xizmatlar narxi − chegirma = summa; foiz bo'lsa — xodimga va
+ *  muassasada qoladigan qism. Pastda "Xizmatlar" jadvali bilan solishtirish formulasi. */
+function StaffMoney({ r }: { r: Report }) {
+  const tot = r.staff_totals;
+  const anyPct = r.staff.some((s) => s.commission_percent);
+  const rows = r.staff.filter((s) => (s.gross ?? 0) > 0).map((s) => {
+    const pct = s.commission_percent ?? null;
+    const disc = s.discount ?? 0;
+    const discPct = s.gross ? Math.round((1000 * disc) / s.gross) / 10 : 0;
+    return [
+      s.name,
+      formatMoney(s.gross ?? 0),
+      disc ? `−${formatMoney(disc)} (${discPct}%)` : "—",
+      formatMoney(s.revenue),
+      ...(anyPct ? [
+        pct ? `${pct}%` : "—",
+        pct ? formatMoney(s.commission ?? 0) : "—",
+        pct ? formatMoney(s.revenue - (s.commission ?? 0)) : "—",
+      ] : []),
+    ];
+  });
+  const discTotal = r.staff.reduce((a, s) => a + (s.discount ?? 0), 0);
+  return (
+    <Card>
+      <h2 className="mb-1 text-sm font-medium">{t("Xodimlar summasi tafsiloti")}</h2>
+      <p className="mb-3 text-xs text-slate-500">
+        {anyPct
+          ? t("Summa = xizmatlar narxi − chegirma. Xodimga = summa × oylik foizi (taxminiy: oylikda foiz to'lov qilingan kun bo'yicha hisoblanadi).")
+          : t("Summa = xizmatlar narxi − chegirma. Oylik foizi kiritilmagan yoki uni ko'rish huquqi yo'q.")}
+      </p>
+      <Table empty="" head={[t("Xodim"), t("Xizmatlar narxi"), t("Chegirma"), t("Summa"),
+        ...(anyPct ? [t("Foiz"), t("Xodimga"), t("Muassasada qoladi")] : [])]} rows={rows} />
+      {/* Formula faqat raqamlar to'liq mos kelsa (xizmat qatorisiz eski bronlar bo'lmasa) */}
+      {tot && tot.services_gross > 0 && tot.services_gross - tot.house_gross === tot.gross && (
+        <p className="mt-3 rounded-lg bg-page px-3 py-2 text-xs tabular-nums text-muted">
+          {t("\"Xizmatlar\" jami {a}", { a: formatMoney(tot.services_gross) })}
+          {tot.house_gross > 0 && <> − {t("muassasa hisobiga {a}", { a: formatMoney(tot.house_gross) })}</>}
+          {discTotal > 0 && <> − {t("chegirma {a}", { a: formatMoney(discTotal) })}</>}
+          {" = "}<span className="font-medium text-ink">{t("xodimlar summasi {a}", { a: formatMoney(tot.revenue) })}</span>
+        </p>
+      )}
+    </Card>
   );
 }
 
