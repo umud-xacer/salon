@@ -859,4 +859,12 @@ export const RU: Record<string, string> = {
   "Telefon bildirishnomalari": "Уведомления на телефоне",
   "Batareya tejashdan chiqarish": "Исключить из экономии батареи",
   "Yangi bronlar": "Новые записи",
+  // Oylik: "Shu oy" va foiz formulasi (2026-12-11)
+  "Shu oy": "Этот месяц",
+  "{a} ta bajarilgan bron": "Выполнено записей: {a}",
+  "Xizmatlar {a} − chegirma {b} = {c}": "Услуги {a} − скидка {b} = {c}",
+  "Xizmatlar summasi: {a}": "Сумма услуг: {a}",
+  "Sizga ({a}%)": "Вам ({a}%)",
+  "Taxminiy. Aniq summa oylik tasdiqlanganda (to'langan summalar bo'yicha) chiqadi.": "Примерно. Точная сумма — после утверждения зарплаты (по оплаченным суммам).",
+  "Foiz: {a}% × {b}": "Процент: {a}% × {b}",
 };

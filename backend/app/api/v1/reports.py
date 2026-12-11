@@ -7,7 +7,8 @@ Oylik to'langanda u xarajatlarga avtomatik yoziladi (015_payroll.sql), shuning u
 import io
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from pydantic import BaseModel
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -57,6 +58,71 @@ def _money(db: Session, p: dict) -> tuple[int, int, int]:
     expenses = db.scalar(text("SELECT coalesce(sum(amount), 0)::bigint FROM expenses "
                               "WHERE business_id = :b AND spent_at BETWEEN :f AND :t"), p)
     return row["income"], row["refunds"], expenses
+
+
+def staff_rows(db: Session, p: dict, member_id: int | None = None) -> list[StaffRow]:
+    """Xodimlar jadvali (hisobot) va xodimning o'z "Shu oy" kartasi (/my-earnings) — bitta formula.
+    member_id berilsa — faqat shu xodim (RLS baribir faqat ko'rinadigan bronlarni beradi)."""
+    in_period = _IN.format(col="a.starts_at")
+    # Xodimlar: bronlar soni — bronning mutaxassisi bo'yicha; tushum — xizmatni BAJARGAN ijrochi bo'yicha
+    # (oylikdagi app.generate_payroll bilan bir xil qoida): bron summasi (chegirmadan keyin) qatorlar narxiga
+    # mutanosib bo'linadi, "Muassasa hisobiga" qatorlar hech kimga yozilmaydi, qatorsiz eski bron — mutaxassisga.
+    rows = db.execute(text(f"""
+        WITH ap AS (
+            SELECT a.id, a.member_id, a.status, (a.total_price - a.discount) AS net, a.total_price AS gross_total,
+                   a.ends_at < now() AS over, a.checked_in_at IS NOT NULL AS arrived
+              FROM appointments a CROSS JOIN {_TZ}
+             WHERE a.business_id = :b AND {in_period}
+        ), ln AS (
+            SELECT ap.id, ap.net, coalesce(l.member_id, ap.member_id) AS member_id, l.house, l.price,
+                   sum(l.price) OVER (PARTITION BY ap.id) AS lines_total
+              FROM ap JOIN appointment_services l ON l.appointment_id = ap.id
+             WHERE ap.status = 'completed'
+        ), rev AS (
+            -- gross — xizmat narxi (chegirmasiz), amount — chegirmadan keyingi ulush; farqi = chegirma ulushi
+            SELECT member_id, net::numeric * price / lines_total AS amount, price::numeric AS gross, 1 AS lines
+              FROM ln WHERE NOT house AND lines_total > 0
+            UNION ALL
+            SELECT ap.member_id, ap.net::numeric, ap.gross_total::numeric, 0 FROM ap
+             WHERE ap.status = 'completed'
+               AND NOT EXISTS (SELECT 1 FROM appointment_services l WHERE l.appointment_id = ap.id)
+        ), visits AS (
+            SELECT member_id,
+                   count(*) FILTER (WHERE status <> 'cancelled') AS bookings,
+                   count(*) FILTER (WHERE status = 'completed') AS completed,
+                   count(*) FILTER (WHERE status = 'no_show' OR {_OVERDUE}) AS no_show,
+                   count(*) FILTER (WHERE {_OVERDUE}) AS no_show_unmarked,
+                   count(*) FILTER (WHERE {_UNCLOSED}) AS unclosed,
+                   count(*) FILTER (WHERE status = 'cancelled') AS cancelled
+              FROM ap GROUP BY member_id
+        ), earned AS (
+            SELECT member_id, round(sum(amount))::bigint AS revenue, round(sum(gross))::bigint AS gross,
+                   sum(lines)::int AS services
+              FROM rev GROUP BY member_id
+        )
+        SELECT m.id AS member_id, coalesce(u.full_name, 'Xodim') AS name,
+               coalesce(v.bookings, 0) AS bookings, coalesce(v.completed, 0) AS completed,
+               coalesce(v.no_show, 0) AS no_show, coalesce(v.no_show_unmarked, 0) AS no_show_unmarked,
+               coalesce(v.unclosed, 0) AS unclosed, coalesce(v.cancelled, 0) AS cancelled,
+               coalesce(e.revenue, 0) AS revenue,
+               coalesce(e.services, 0) AS services, coalesce(e.gross, 0) AS gross,
+               -- Oylik foizi (member_compensation): RLS — faqat payroll.manage/staff.manage ko'radi, aks holda NULL
+               nullif(mc.commission_percent, 0)::float AS commission_percent
+          FROM visits v FULL JOIN earned e ON e.member_id = v.member_id
+          JOIN business_members m ON m.id = coalesce(v.member_id, e.member_id)
+          LEFT JOIN users u ON u.id = m.user_id
+          LEFT JOIN member_compensation mc ON mc.member_id = m.id
+         WHERE (CAST(:only AS BIGINT) IS NULL OR m.id = :only)
+         ORDER BY revenue DESC, completed DESC, name
+    """), {**p, "only": member_id}).mappings()
+
+    out = []
+    for x in rows:
+        row = StaffRow(**x, discount=max(0, x["gross"] - x["revenue"]))
+        if row.commission_percent:
+            row.commission = round(row.revenue * row.commission_percent / 100)
+        out.append(row)
+    return out
 
 
 def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
@@ -129,57 +195,6 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
          GROUP BY sc.id, sc.name, sc.name_ru ORDER BY revenue DESC, count DESC, sc.name NULLS LAST
     """), p).mappings()
 
-    # Xodimlar: bronlar soni — bronning mutaxassisi bo'yicha; tushum — xizmatni BAJARGAN ijrochi bo'yicha
-    # (oylikdagi app.generate_payroll bilan bir xil qoida): bron summasi (chegirmadan keyin) qatorlar narxiga
-    # mutanosib bo'linadi, "Muassasa hisobiga" qatorlar hech kimga yozilmaydi, qatorsiz eski bron — mutaxassisga.
-    staff = db.execute(text(f"""
-        WITH ap AS (
-            SELECT a.id, a.member_id, a.status, (a.total_price - a.discount) AS net, a.total_price AS gross_total,
-                   a.ends_at < now() AS over, a.checked_in_at IS NOT NULL AS arrived
-              FROM appointments a CROSS JOIN {_TZ}
-             WHERE a.business_id = :b AND {in_period}
-        ), ln AS (
-            SELECT ap.id, ap.net, coalesce(l.member_id, ap.member_id) AS member_id, l.house, l.price,
-                   sum(l.price) OVER (PARTITION BY ap.id) AS lines_total
-              FROM ap JOIN appointment_services l ON l.appointment_id = ap.id
-             WHERE ap.status = 'completed'
-        ), rev AS (
-            -- gross — xizmat narxi (chegirmasiz), amount — chegirmadan keyingi ulush; farqi = chegirma ulushi
-            SELECT member_id, net::numeric * price / lines_total AS amount, price::numeric AS gross, 1 AS lines
-              FROM ln WHERE NOT house AND lines_total > 0
-            UNION ALL
-            SELECT ap.member_id, ap.net::numeric, ap.gross_total::numeric, 0 FROM ap
-             WHERE ap.status = 'completed'
-               AND NOT EXISTS (SELECT 1 FROM appointment_services l WHERE l.appointment_id = ap.id)
-        ), visits AS (
-            SELECT member_id,
-                   count(*) FILTER (WHERE status <> 'cancelled') AS bookings,
-                   count(*) FILTER (WHERE status = 'completed') AS completed,
-                   count(*) FILTER (WHERE status = 'no_show' OR {_OVERDUE}) AS no_show,
-                   count(*) FILTER (WHERE {_OVERDUE}) AS no_show_unmarked,
-                   count(*) FILTER (WHERE {_UNCLOSED}) AS unclosed,
-                   count(*) FILTER (WHERE status = 'cancelled') AS cancelled
-              FROM ap GROUP BY member_id
-        ), earned AS (
-            SELECT member_id, round(sum(amount))::bigint AS revenue, round(sum(gross))::bigint AS gross,
-                   sum(lines)::int AS services
-              FROM rev GROUP BY member_id
-        )
-        SELECT m.id AS member_id, coalesce(u.full_name, 'Xodim') AS name,
-               coalesce(v.bookings, 0) AS bookings, coalesce(v.completed, 0) AS completed,
-               coalesce(v.no_show, 0) AS no_show, coalesce(v.no_show_unmarked, 0) AS no_show_unmarked,
-               coalesce(v.unclosed, 0) AS unclosed, coalesce(v.cancelled, 0) AS cancelled,
-               coalesce(e.revenue, 0) AS revenue,
-               coalesce(e.services, 0) AS services, coalesce(e.gross, 0) AS gross,
-               -- Oylik foizi (member_compensation): RLS — faqat payroll.manage/staff.manage ko'radi, aks holda NULL
-               nullif(mc.commission_percent, 0)::float AS commission_percent
-          FROM visits v FULL JOIN earned e ON e.member_id = v.member_id
-          JOIN business_members m ON m.id = coalesce(v.member_id, e.member_id)
-          LEFT JOIN users u ON u.id = m.user_id
-          LEFT JOIN member_compensation mc ON mc.member_id = m.id
-         ORDER BY revenue DESC, completed DESC, name
-    """), p).mappings()
-
     # Sabab matni bron paytidagicha saqlanadi (ro'yxatdan o'chirilgan sabab ham hisobotda qoladi)
     cancel_reasons = db.execute(text(f"""
         SELECT nullif(btrim(a.cancel_reason), '') AS reason, count(*) AS count
@@ -223,12 +238,7 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
          ORDER BY days.day
     """), p).mappings()
 
-    staff_rows = []
-    for x in staff:
-        row = StaffRow(**x, discount=max(0, x["gross"] - x["revenue"]))
-        if row.commission_percent:
-            row.commission = round(row.revenue * row.commission_percent / 100)
-        staff_rows.append(row)
+    staff = staff_rows(db, p)
     total = sum(statuses.values())
     return ReportOut(
         date_from=f, date_to=t,
@@ -246,9 +256,9 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
                               cancel_rate=round(100 * statuses.get("cancelled", 0) / total, 1) if total else 0.0),
         services=[ServiceRow(**s) for s in services],
         categories=[CategoryRow(**c) for c in categories],
-        staff=staff_rows,
+        staff=staff,
         staff_totals=StaffTotals(services_gross=lines_tot["gross"], house_gross=lines_tot["house"],
-                                 gross=sum(x.gross for x in staff_rows), revenue=sum(x.revenue for x in staff_rows)),
+                                 gross=sum(x.gross for x in staff), revenue=sum(x.revenue for x in staff)),
         cancel_reasons=[CancelReasonRow(**c) for c in cancel_reasons],
         clients=ClientStats(total=clients["total"], new=clients["new"], returning=clients["total"] - clients["new"]),
         daily=[DayRow(**d) for d in daily],
@@ -286,3 +296,40 @@ def export(period: tuple[date, date] = Depends(_period), business_id: int = Depe
     return StreamingResponse(io.BytesIO(data),
                              media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+# ─── Xodimning o'zi: "Shu oy" — summa qanday hisoblangani (TZ 2026-12-11) ────────────────────────
+# Hisobotdagi "Xodimlar summasi tafsiloti" bilan aynan bir formula (staff_rows): xizmatlar narxi − chegirma = summa,
+# summa × oylik foizi = xodimga (taxminiy). RLS: xodim faqat o'z bronlari va o'z stavkasini ko'radi.
+my_router = APIRouter(prefix="/businesses/{business_id}", tags=["reports"])
+
+
+class MyEarningsOut(BaseModel):
+    date_from: date
+    date_to: date
+    completed: int
+    services: int
+    gross: int
+    discount: int
+    revenue: int
+    commission_percent: float | None
+    commission: int | None
+
+
+@my_router.get("/my-earnings", response_model=MyEarningsOut)
+def my_earnings(business_id: int = Path(ge=1), date_from: date | None = Query(default=None),
+                date_to: date | None = Query(default=None), db: Session = Depends(get_db)):
+    member_id = db.scalar(text("SELECT app.my_member_in(:b)"), {"b": business_id})
+    if member_id is None:
+        raise HTTPException(403, detail={"code": "forbidden", "message": "Bu amal uchun huquq yo'q"})
+    if date_from is None or date_to is None:                       # standart: joriy oy (muassasa vaqti bo'yicha)
+        today = db.scalar(text("SELECT (now() AT TIME ZONE timezone)::date FROM businesses WHERE id = :b"),
+                          {"b": business_id})
+        date_from, date_to = today.replace(day=1), today
+    f, t = _period(date_from, date_to)
+    rows = staff_rows(db, _params(business_id, f, t), member_id)
+    r = rows[0] if rows else None
+    return MyEarningsOut(date_from=f, date_to=t, completed=r.completed if r else 0, services=r.services if r else 0,
+                         gross=r.gross if r else 0, discount=r.discount if r else 0, revenue=r.revenue if r else 0,
+                         commission_percent=r.commission_percent if r else None,
+                         commission=r.commission if r else None)

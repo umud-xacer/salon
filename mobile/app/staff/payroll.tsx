@@ -33,6 +33,9 @@ type Payroll = {
 const MONTHS_UZ = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
 const MONTHS_RU = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 
+type Earnings = { completed: number; gross: number; discount: number; revenue: number;
+                 commission_percent: number | null; commission: number | null };
+
 function monthName(iso: string) {
   const [y, m] = iso.split('-').map(Number);
   return `${(getLang() === 'ru' ? MONTHS_RU : MONTHS_UZ)[m - 1]} ${y}`;
@@ -47,6 +50,7 @@ export default function StaffPayroll() {
   const s = useStyles();
   const ty = useType();
   const [items, setItems] = useState<Payroll[] | null>(null);
+  const [earn, setEarn] = useState<Earnings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const businessId = current?.business_id;
@@ -54,6 +58,8 @@ export default function StaffPayroll() {
   const load = useCallback(async () => {
     if (!businessId) return;
     try {
+      // "Shu oy" — hisobotdagi bilan bir xil formula (TZ 2026-12-11); xato bo'lsa karta shunchaki ko'rinmaydi
+      api<Earnings>(`/businesses/${businessId}/my-earnings`).then(setEarn).catch(() => setEarn(null));
       setItems(await api<Payroll[]>(`/businesses/${businessId}/my-payroll`));
       setError(null);
     } catch (e) {
@@ -89,6 +95,27 @@ export default function StaffPayroll() {
         </View>
       )}
 
+      {earn && earn.completed > 0 && (
+        <View style={s.card}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={[ty.h2, { flex: 1 }]}>{t("Shu oy")}</Text>
+            <Text style={ty.small}>{t("{a} ta bajarilgan bron", { a: earn.completed })}</Text>
+          </View>
+          <Text style={ty.body}>
+            {earn.discount > 0
+              ? t("Xizmatlar {a} − chegirma {b} = {c}", { a: money(earn.gross), b: money(earn.discount), c: money(earn.revenue) })
+              : t("Xizmatlar summasi: {a}", { a: money(earn.revenue) })}
+          </Text>
+          {earn.commission_percent ? (
+            <View style={s.total}>
+              <Text style={[ty.body, { flex: 1, fontWeight: '700' }]}>{t("Sizga ({a}%)", { a: earn.commission_percent })}</Text>
+              <Text style={[ty.h2, { color: c.text }]}>{money(earn.commission ?? 0)}</Text>
+            </View>
+          ) : null}
+          <Text style={ty.small}>{t("Taxminiy. Aniq summa oylik tasdiqlanganda (to'langan summalar bo'yicha) chiqadi.")}</Text>
+        </View>
+      )}
+
       {error && error !== 'off' && (
         <EmptyState icon="cloud-offline-outline" title={t("Yuklab bo'lmadi")} text={error} action={t("Qayta urinish")} onAction={() => { void load(); }} />
       )}
@@ -110,7 +137,7 @@ export default function StaffPayroll() {
                 <Badge label={p.status === 'paid' ? t("To'langan") : t("Tasdiqlangan")} tone={p.status === 'paid' ? 'success' : 'accent'} />
               </View>
               <Row label={t("Stavka")} value={money(p.base_salary)} />
-              {p.commission > 0 && <Row label={t("Foiz ({a}%)", { a: p.commission_percent })} value={money(p.commission)} />}
+              {p.commission > 0 && <Row label={t("Foiz: {a}% × {b}", { a: p.commission_percent, b: money(p.revenue) })} value={money(p.commission)} />}
               {p.bonus > 0 && <Row label={t("Bonus")} value={money(p.bonus)} />}
               {p.penalties > 0 && <Row label={t("Jarimalar")} value={`− ${money(p.penalties)}`} />}
               {p.deductions > 0 && <Row label={t("Ushlanma")} value={`− ${money(p.deductions)}`} />}

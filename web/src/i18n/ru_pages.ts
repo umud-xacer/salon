@@ -1656,4 +1656,11 @@ export const RU_PAGES: Record<string, string> = {
   "muassasa hisobiga {a}": "за счёт заведения {a}",
   "chegirma {a}": "скидка {a}",
   "xodimlar summasi {a}": "сумма сотрудников {a}",
+  "Muassasaga": "Заведению",
+  "Xizmatlar {a} − chegirma {b} = {c}": "Услуги {a} − скидка {b} = {c}",
+  "Xizmatlar summasi: {a}": "Сумма услуг: {a}",
+  "Sizga: {a} × {b}% = {c}": "Вам: {a} × {b}% = {c}",
+  "Taxminiy. Aniq summa oylik tasdiqlanganda (to'langan summalar bo'yicha) chiqadi.": "Примерно. Точная сумма — после утверждения зарплаты (по оплаченным суммам).",
+  "Foiz: {a}% × {b} = {c}": "Процент: {a}% × {b} = {c}",
+  "Stavka {a} · Bonus {c} · Ushlanma {d}": "Ставка {a} · Бонус {c} · Удержание {d}",
 };

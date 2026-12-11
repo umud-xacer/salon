@@ -241,18 +241,17 @@ function ReportView({ r }: { r: Report }) {
 function StaffMoney({ r }: { r: Report }) {
   const tot = r.staff_totals;
   const anyPct = r.staff.some((s) => s.commission_percent);
+  // Sodda: 5 ustun. "Xodimga" — summa × foiz (foiz qavsda), "Muassasaga" — qolgani
   const rows = r.staff.filter((s) => (s.gross ?? 0) > 0).map((s) => {
     const pct = s.commission_percent ?? null;
     const disc = s.discount ?? 0;
-    const discPct = s.gross ? Math.round((1000 * disc) / s.gross) / 10 : 0;
     return [
       s.name,
       formatMoney(s.gross ?? 0),
-      disc ? `−${formatMoney(disc)} (${discPct}%)` : "—",
+      disc ? `−${formatMoney(disc)}` : "—",
       formatMoney(s.revenue),
       ...(anyPct ? [
-        pct ? `${pct}%` : "—",
-        pct ? formatMoney(s.commission ?? 0) : "—",
+        pct ? `${formatMoney(s.commission ?? 0)} (${pct}%)` : "—",
         pct ? formatMoney(s.revenue - (s.commission ?? 0)) : "—",
       ] : []),
     ];
@@ -267,7 +266,7 @@ function StaffMoney({ r }: { r: Report }) {
           : t("Summa = xizmatlar narxi − chegirma. Oylik foizi kiritilmagan yoki uni ko'rish huquqi yo'q.")}
       </p>
       <Table empty="" head={[t("Xodim"), t("Xizmatlar narxi"), t("Chegirma"), t("Summa"),
-        ...(anyPct ? [t("Foiz"), t("Xodimga"), t("Muassasada qoladi")] : [])]} rows={rows} />
+        ...(anyPct ? [t("Xodimga"), t("Muassasaga")] : [])]} rows={rows} />
       {/* Formula faqat raqamlar to'liq mos kelsa (xizmat qatorisiz eski bronlar bo'lmasa) */}
       {tot && tot.services_gross > 0 && tot.services_gross - tot.house_gross === tot.gross && (
         <p className="mt-3 rounded-lg bg-page px-3 py-2 text-xs tabular-nums text-muted">

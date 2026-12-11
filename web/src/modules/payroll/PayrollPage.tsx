@@ -459,6 +459,7 @@ export function MyPayrollPage({ membership }: { membership: Membership }) {
   return (
     <>
       <PageTitle title={t("Oyliklarim")} hint={t("Tasdiqlangan oyliklar")} />
+      <MyEarningsCard businessId={membership.business_id} />
       {query.isPending && <Spinner />}
       {query.error && <ErrorNote error={query.error} />}
       {query.data?.length === 0 && <Card><Empty>{t("Hali tasdiqlangan oylik yo'q")}</Empty></Card>}
@@ -469,7 +470,8 @@ export function MyPayrollPage({ membership }: { membership: Membership }) {
               <span className="min-w-0 flex-1 basis-40">
                 <span className="block font-medium tabular-nums">{p.period_start.slice(5, 7)}.{p.period_start.slice(0, 4)}</span>
                 <span className="block text-xs text-muted tabular-nums">
-                  {t("Stavka {a} · Foiz {b} · Bonus {c} · Ushlanma {d}", { a: formatMoney(p.base_salary), b: formatMoney(p.commission), c: formatMoney(p.bonus), d: formatMoney(p.deductions) })}
+                  {t("Stavka {a} · Bonus {c} · Ushlanma {d}", { a: formatMoney(p.base_salary), c: formatMoney(p.bonus), d: formatMoney(p.deductions) })}
+                  {p.commission > 0 && <span className="block">{t("Foiz: {a}% × {b} = {c}", { a: p.commission_percent, b: formatMoney(p.revenue), c: formatMoney(p.commission) })}</span>}
                   {p.advances > 0 && ` · ${t("Avans: {a}", { a: formatMoney(p.advances) })}`}
                 </span>
               </span>
@@ -480,5 +482,37 @@ export function MyPayrollPage({ membership }: { membership: Membership }) {
         </ul>
       )}
     </>
+  );
+}
+
+
+/** Xodimning "Shu oy" kartasi (TZ 2026-12-11): hisobotdagi bilan bir xil formula, ikki qatorda.
+ *  Xizmatlar − chegirma = summa; summa × foiz = sizga (taxminiy — aniq oylik to'langan summalar bo'yicha). */
+export function MyEarningsCard({ businessId }: { businessId: number }) {
+  const q = useQuery({
+    queryKey: ["my-earnings", businessId],
+    queryFn: () => api<{ completed: number; gross: number; discount: number; revenue: number;
+                         commission_percent: number | null; commission: number | null }>(`/businesses/${businessId}/my-earnings`),
+  });
+  const e = q.data;
+  if (!e || e.completed === 0) return null;
+  return (
+    <Card>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-medium">{t("Shu oy")}</h2>
+        <span className="text-xs text-muted">{t("{a} ta bajarilgan bron", { a: e.completed })}</span>
+      </div>
+      <p className="mt-2 text-sm tabular-nums">
+        {e.discount > 0
+          ? t("Xizmatlar {a} − chegirma {b} = {c}", { a: formatMoney(e.gross), b: formatMoney(e.discount), c: formatMoney(e.revenue) })
+          : t("Xizmatlar summasi: {a}", { a: formatMoney(e.revenue) })}
+      </p>
+      {e.commission_percent && (
+        <p className="mt-1 text-base font-semibold tabular-nums">
+          {t("Sizga: {a} × {b}% = {c}", { a: formatMoney(e.revenue), b: e.commission_percent, c: formatMoney(e.commission ?? 0) })}
+        </p>
+      )}
+      <p className="mt-2 text-xs text-muted">{t("Taxminiy. Aniq summa oylik tasdiqlanganda (to'langan summalar bo'yicha) chiqadi.")}</p>
+    </Card>
   );
 }

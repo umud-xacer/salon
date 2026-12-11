@@ -153,3 +153,30 @@ def test_staff_money_breakdown_explains_discount_and_percent(client, biz, ctx, a
     head = [c.value for c in ws[1]]
     assert head[9:13] == ["Xizmatlar narxi (chegirmasiz)", "Chegirma", "Oylik foizi, %", "Xodimga (taxminiy)"]
     assert ws.cell(row=2, column=11).value == 2 * price // 10
+
+
+def test_master_sees_own_earnings_same_formula_as_report(client, superadmin, biz, ctx, admin):
+    """Xodim paneli "Shu oy": hisobotdagi tafsilot bilan bir xil raqamlar; faqat o'zini ko'radi (TZ 2026-12-11)."""
+    from sqlalchemy import text
+    a = book(client, biz, ctx, "10:00", status="completed")
+    mid = ctx["master"]["member"]["id"]
+    with admin.begin() as c:
+        c.execute(text("UPDATE appointments SET discount = total_price / 5 WHERE id = :a"), {"a": a["id"]})
+        c.execute(text("INSERT INTO member_compensation (member_id, business_id, commission_percent) VALUES (:m, :b, 40)"),
+                  {"m": mid, "b": biz["id"]})
+    day = str(ctx["day"])
+    master = auth_header(ctx["master"]["tokens"])
+    r = client.get(url(biz, "my-earnings"), headers=master, params={"date_from": day, "date_to": day})
+    assert r.status_code == 200, r.text
+    me = r.json()
+    (row,) = report(client, biz, day, day).json()["staff"]
+    for k in ("gross", "discount", "revenue", "commission_percent", "commission", "completed"):
+        assert me[k] == row[k], k
+    assert me["gross"] - me["discount"] == me["revenue"] and me["commission"] == round(me["revenue"] * 0.4)
+
+    # Qabulxona — o'z bronlari yo'q: nol; begona — 403; standart davr (joriy oy) ishlaydi
+    rec = client.get(url(biz, "my-earnings"), headers=h(ctx), params={"date_from": day, "date_to": day}).json()
+    assert (rec["revenue"], rec["commission"]) == (0, None)
+    other = create_business(client, superadmin)
+    assert client.get(f"/api/v1/businesses/{other['id']}/my-earnings", headers=master).status_code == 403
+    assert client.get(url(biz, "my-earnings"), headers=master).status_code == 200
