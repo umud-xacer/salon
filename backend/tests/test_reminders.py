@@ -271,7 +271,7 @@ def test_booking_events_notify_the_other_side(client, biz, visit, outbox):
     a = r.json()["id"]
     worker.send_pushes()
     assert [x["data"]["type"] for x in outbox[visit["master_device"]]] == ["booking_new"]
-    assert outbox[visit["master_device"]][0]["channelId"] == "default"
+    assert outbox[visit["master_device"]][0]["channelId"] == "booking"     # yuqori muhimlik (sql/078, TZ 2026-12-11)
     assert visit["device"] not in outbox                       # o'zi qilgan ishi haqida xabar kelmaydi
 
     assert client.post(f"{API}/{a}/cancel", headers=auth_header(biz["owner"]), json={}).status_code == 200

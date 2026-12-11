@@ -13,6 +13,9 @@ ALARM_TYPES = {"appointment_reminder", "attendance_alert"}
 ALARM_TTL_SECONDS = 1800
 # Mijozga "Bron tasdiqlandi. Borasizmi?" — bildirishnomada "Boraman / Bormayman" tugmalari (ilovadagi kategoriya)
 ACTION_TYPES = {"booking_confirmed"}
+# Xodimga bron xabarlari: Android'da 'booking' kanali (yuqori muhimlik — ekran qulfida ham ovoz va banner,
+# kanal ilovada yaratiladi, TZ 2026-12-11). Eski ilova versiyasida kanal bo'lmasa Android standart kanalga tushiradi.
+BOOKING_TYPES = {"booking_new", "booking_cancelled", "booking_moved"}
 BOOKING_CATEGORY = "booking_alarm"
 
 
@@ -25,7 +28,7 @@ def build_messages(device: dict, row) -> list[dict]:
         "body": row["body"],
         "data": data,
         "priority": "high",
-        "channelId": "alarm" if alarm else "default",
+        "channelId": "alarm" if alarm else "booking" if row["type"] in BOOKING_TYPES else "default",
         "sound": "alarm.wav" if alarm else "default",
     }
     if row["type"] in ACTION_TYPES:

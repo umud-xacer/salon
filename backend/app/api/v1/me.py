@@ -1,9 +1,14 @@
-"""Foydalanuvchining o'z ma'lumotlari: sevimli salonlar."""
+"""Foydalanuvchining o'z ma'lumotlari: sevimli salonlar, Telegram bildirishnomalarini ulash."""
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, Path
+from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.core import security
+from app.core.config import get_settings
 from app.api.v1.catalog import _CARD_COLUMNS, _PUBLIC_WHERE
 from app.schemas.catalog import BusinessCard
 
@@ -46,3 +51,35 @@ def remove_favorite(business_id: int = Path(ge=1), db: Session = Depends(get_db)
     db.execute(text("DELETE FROM favorite_businesses WHERE user_id = app.uid() AND business_id = :id"),
                {"id": business_id})
     db.commit()
+
+
+# ─── Telegram bildirishnomalari (sql/078, TZ 2026-12-11) ─────────────────────────────────────────
+# Xodimga "Yangi bron" Telegram'da ham keladi — telefon uyqu/fon holatida ham. Ulash: bir martalik maxfiy havola
+# faqat shu foydalanuvchiga; bot /start bilan ochilgach Telegram hisobi shu foydalanuvchiga bog'lanadi.
+class TelegramLinkOut(BaseModel):
+    url: str
+    expires_in: int
+
+
+class TelegramStatusOut(BaseModel):
+    linked: bool
+    available: bool
+
+
+@router.get("/telegram", response_model=TelegramStatusOut)
+def telegram_status(db: Session = Depends(get_db)):
+    return TelegramStatusOut(linked=bool(db.scalar(text("SELECT app.my_telegram_linked()"))),
+                             available=get_settings().telegram_login_enabled)
+
+
+@router.post("/telegram-link", response_model=TelegramLinkOut)
+def telegram_link(db: Session = Depends(get_db)):
+    s = get_settings()
+    if not s.telegram_login_enabled:
+        raise HTTPException(503, detail={"code": "telegram_unavailable", "message": "Telegram hozircha ulanmagan"})
+    nonce = secrets.token_urlsafe(24)
+    db.execute(text("SELECT app.telegram_link_start(:h, :ttl)"),
+               {"h": security.hash_token(nonce), "ttl": s.telegram_login_ttl_seconds})
+    db.commit()
+    return TelegramLinkOut(url=f"https://t.me/{s.telegram_bot_username}?start={nonce}",
+                           expires_in=s.telegram_login_ttl_seconds)

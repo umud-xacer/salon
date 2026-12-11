@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert, AppState, FlatList, Linking, Platform, Pressable, RefreshControl, ScrollView, ScrollViewInstance, Text, View } from 'react-native';
 
+import { StaffAlertsBanner } from '../../src/StaffAlerts';
 import { api, ApiError, StaffAppointment } from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { getLang, pickList, t } from '../../src/i18n';
@@ -201,6 +202,7 @@ export default function StaffToday() {
               <Stat value={String(done)} label={t("Yakunlangan")} />
               <Stat value={money(revenue)} label={isToday ? t("Kunlik tushum") : t("Kutilayotgan tushum")} />
             </View>
+            <StaffAlertsBanner />
             {error && <Text style={{ color: c.danger, marginTop: 12 }}>{error}</Text>}
             <Text style={[ty.h2, { marginTop: 22, marginBottom: 10 }]}>{isToday ? t("Bugungi bronlar") : t("Bronlar")}</Text>
           </View>

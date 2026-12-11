@@ -7,6 +7,7 @@ import { locationPing, normalizePath, track } from "../analytics";
 import { useAuth } from "../auth/AuthProvider";
 import { ChangePasswordDialog } from "../components/ChangePasswordDialog";
 import { ProfileNameDialog } from "../components/ProfileNameDialog";
+import { TelegramLinkButton } from "../components/TelegramLinkButton";
 import { Logo } from "../components/ui";
 import { LangSwitch, t } from "../i18n";
 
@@ -103,6 +104,7 @@ export function AppShell({ nav, title, header, mobileTitle, children }: {
               {t("Parolni o'zgartirish")}
             </button>
           )}
+          {me?.workspace === "business" && <TelegramLinkButton className={footerButton} />}
           <button onClick={() => void signOut()} className={footerButton}>
             <LogOut size={18} aria-hidden />
             {t("Chiqish")}

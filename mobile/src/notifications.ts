@@ -51,6 +51,16 @@ export async function setupChannels() {
       contentType: Notifications.AndroidAudioContentType.SONIFICATION,
     },
   });
+  // Xodimga yangi/bekor/ko'chirilgan bron: yuqori muhimlik — ekran qulfida ham banner, ovoz va tebranish
+  // (server push.py BOOKING_TYPES -> channelId 'booking', TZ 2026-12-11)
+  await Notifications.setNotificationChannelAsync('booking', {
+    name: t("Yangi bronlar"),
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: 'default',
+    enableVibrate: true,
+    vibrationPattern: [0, 400, 250, 400],
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  });
   await Notifications.setNotificationChannelAsync('default', {
     name: t("Bron xabarlari"),
     importance: Notifications.AndroidImportance.DEFAULT,

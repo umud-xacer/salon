@@ -1,6 +1,6 @@
 """Fon jarayoni: bron eslatmalari, ustaga ogohlantirishlar va push yuborish.
 
-    python -m app.worker          # har daqiqada ishlaydi
+    python -m app.worker          # har daqiqada to'liq aylanish; yangi xabar tushsa (LISTEN) — darhol push/Telegram
     python -m app.worker --once   # bir marta (cron yoki tekshiruv uchun)
 
 app_worker roli bilan ulanadi: jadvallarni o'qiy olmaydi, faqat eslatma va push funksiyalarini chaqiradi.
@@ -296,6 +296,35 @@ def trial_watch() -> int:
     return done
 
 
+# ─── Xodimga bron xabarining Telegram nusxasi (sql/078) ─────────────────────────────────────────
+# Push ekran o'chiq/fon holatida kelmasligi mumkin (Android'da FCM ulanmaguncha umuman kelmaydi);
+# Telegram ilovasining o'z push'i bor — xodim Telegram'ini ulagan bo'lsa xabar baribir yetadi.
+_STAFF_ICON = {"booking_new": "🆕", "booking_cancelled": "❌", "booking_moved": "🔁"}
+
+
+def staff_booking_text(row) -> str:
+    return (f"{_STAFF_ICON.get(row['type'], '🔔')} {row['title']}\n\n"
+            f"🏢 {row['business_name'] or ''}\n"
+            f"👤🕒 {row['body'] or ''}\n\n"
+            f"Chronix ilovasi yoki ega.chronix.uz da ko'ring.")
+
+
+def send_staff_telegram() -> int:
+    """Har bir xabar avval egallanadi (alohida tranzaksiya), keyin yuboriladi: ikki marta ketmaydi."""
+    s = get_settings()
+    count = 0
+    while True:
+        with worker_session() as db:
+            row = db.execute(text("SELECT * FROM app.claim_staff_telegram()")).mappings().first()
+            db.commit()
+        if row is None:
+            return count
+        count += 1
+        if row["chat_id"] and s.telegram_bot_token is not None:
+            from app.services import telegram_bot
+            telegram_bot.send_message(row["chat_id"], staff_booking_text(row))
+
+
 def run_once() -> dict:
     expired = expire_subscriptions()
     auto_cancelled = expire_pending()      # eslatmadan oldin: bekor bo'lgan bronga eslatma ketmasin
@@ -309,9 +338,47 @@ def run_once() -> dict:
     broadcast_telegram()
     pushes = send_pushes()                 # yetkazilmagan eslatma shu aylanishda ogohlantirishga aylansin
     alerts = raise_alerts()
-    return {"expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
+    telegram = send_staff_telegram()
+    return {"staff_telegram": telegram, "expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
             "unconfirmed": unconfirmed,
             "pushes": pushes + send_pushes()}
+
+
+def deliver_now() -> dict:
+    """Tezkor yo'l: yangi xabar tushdi — push va xodim Telegram'i darhol (to'liq aylanishni kutmasdan)."""
+    return {"pushes": send_pushes(), "staff_telegram": send_staff_telegram()}
+
+
+def _listener():
+    """LISTEN chronix_notify (sql/078). Ulanib bo'lmasa None — worker oddiy 60 soniyalik rejimda ishlaydi."""
+    try:
+        import psycopg
+        from sqlalchemy.engine import make_url
+        url = make_url(get_settings().worker_database_url).set(drivername="postgresql")
+        conn = psycopg.connect(url.render_as_string(hide_password=False), autocommit=True)
+        conn.execute("LISTEN chronix_notify")
+        return conn
+    except Exception:
+        log.exception("LISTEN ulanmadi — xabarlar 60 soniyalik aylanishda yuboriladi")
+        return None
+
+
+def _wait(conn, seconds: float):
+    """Signal kelguncha yoki vaqt tugaguncha kutadi. Qaytaradi: (signal keldimi, ulanish)."""
+    if conn is None:
+        time.sleep(seconds)
+        return False, _listener()
+    try:
+        got = any(True for _ in conn.notifies(timeout=seconds, stop_after=1))
+        return got, conn
+    except Exception:
+        log.warning("LISTEN ulanishi uzildi — qayta ulanadi")
+        try:
+            conn.close()
+        except Exception:
+            pass
+        time.sleep(min(seconds, 5))
+        return False, _listener()
 
 
 def main() -> None:
@@ -321,14 +388,22 @@ def main() -> None:
     if parser.parse_args().once:
         print(run_once())
         return
+    conn = _listener()
+    next_full = 0.0
     while True:
         try:
-            result = run_once()
+            if time.monotonic() >= next_full:
+                next_full = time.monotonic() + INTERVAL_SECONDS
+                result = run_once()
+            else:
+                result = deliver_now()
             if any(result.values()):
                 log.info("%s", result)
         except Exception:
             log.exception("Worker xatosi")             # baza vaqtincha o'chsa ham jarayon to'xtamasin
-        time.sleep(INTERVAL_SECONDS)
+        got, conn = _wait(conn, max(0.5, next_full - time.monotonic()))
+        if got:
+            time.sleep(0.3)                             # bir tranzaksiyadagi bir nechta xabar birga ketsin
 
 
 if __name__ == "__main__":

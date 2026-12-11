@@ -8,6 +8,7 @@ import { useAuth } from '../../src/auth';
 import { bioCheck, bioKind, bioLockEnabled, setBioAsked, setBioLock } from '../../src/biometric';
 import { getLang, t } from '../../src/i18n';
 import { chooseLanguage, LANG_NAMES } from '../../src/LangSwitch';
+import { StaffAlertsRows } from '../../src/StaffAlerts';
 import { clearStaffBusiness, membershipTitle, ROLE_NAMES } from '../../src/staffBusiness';
 import { Avatar, Icon, IconName, makeStyles, useTabSpace, useTheme, useTopInset, useType } from '../../src/ui';
 
@@ -76,6 +77,11 @@ export default function StaffProfile() {
             </View>
           </View>
         ))}
+      </View>
+
+      {/* Yangi bron xabari ekran o'chiq bo'lsa ham kelishi uchun kanallar (TZ 2026-12-11) */}
+      <View style={s.group}>
+        <StaffAlertsRows Row={Row} />
       </View>
 
       <View style={s.group}>

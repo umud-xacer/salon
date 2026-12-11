@@ -119,7 +119,9 @@ def test_full_flow_for_every_direction(client, superadmin, admin, outbox, cats, 
     assert len(alert) == 1 and alert[0].title == "Mijoz tasdiqlamadi" and alert[0].data["reason"] == "not_confirmed"
 
     # Qayta ishga tushsa ham xabar ikkinchi marta ketmaydi
-    assert worker.unconfirmed_followups() == 0 and worker.run_once()["unconfirmed"] == 0 and len(outbox) == 1
+    # (run_once "Yangi bron" ning Telegram nusxasini ham yuboradi — sql/078; bu yerda faqat ogohlantirish sanaladi)
+    assert worker.unconfirmed_followups() == 0 and worker.run_once()["unconfirmed"] == 0
+    assert len([m for _, m in outbox if "tasdiqlamadi" in m]) == 1
 
     # Mutaxassis jadvalida "bog'laning" belgisi va qo'ng'iroq tugmasi ishlaydi (auditga yoziladi)
     h = auth_header(sc["master"]["tokens"])

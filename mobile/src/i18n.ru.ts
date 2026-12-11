@@ -845,4 +845,18 @@ export const RU: Record<string, string> = {
   "Tovar berish — veb-panelda: Ombor → Kirim-chiqim → Xodimga berish": "Выдача — в веб-панели: Склад → Приход-расход → Выдать сотруднику",
   "Xaritani ochib bo'lmadi": "Не удалось открыть карту",
   "Muassasaning manzili xaritada belgilanmagan": "Адрес заведения не отмечен на карте",
+  // Xodimga bron xabari: Telegram va push holati (2026-12-11)
+  "Telegram'ni ulab bo'lmadi": "Не удалось подключить Telegram",
+  "Bron xabarlarini Telegram'da oling": "Получайте уведомления о записях в Telegram",
+  "Telefon ekrani o'chiq yoki ilova yopiq bo'lsa ham yangi bron haqida darhol bilasiz.": "Вы сразу узнаете о новой записи, даже если экран выключен или приложение закрыто.",
+  "Bu telefonda bildirishnoma ishlamayapti — yangi bron haqida faqat Telegram orqali darhol bilasiz.": "На этом телефоне уведомления не работают — о новой записи вы сразу узнаете только через Telegram.",
+  "Ulash": "Подключить",
+  "Ulangan": "Подключён",
+  "Ishlayapti": "Работают",
+  "Ruxsat berilmagan": "Нет разрешения",
+  "Ishlamayapti": "Не работают",
+  "Telegram bildirishnomalari": "Уведомления в Telegram",
+  "Telefon bildirishnomalari": "Уведомления на телефоне",
+  "Batareya tejashdan chiqarish": "Исключить из экономии батареи",
+  "Yangi bronlar": "Новые записи",
 };

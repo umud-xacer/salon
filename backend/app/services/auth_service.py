@@ -226,6 +226,14 @@ def telegram_bind_chat(db: Session, nonce: str, tg_user_id: int, chat_id: int) -
     return row is not None
 
 
+def telegram_link(db: Session, nonce: str, tg_user_id: int, chat_id: int) -> str | None:
+    """Ilovadagi "Telegram'ni ulash" havolasi (sql/078). None — bu ulash emas, oddiy kirish so'rovi."""
+    result = db.scalar(text("SELECT app.telegram_link_finish(:h, :u, :c)"),
+                       {"h": security.hash_token(nonce), "u": tg_user_id, "c": chat_id})
+    db.commit()
+    return result
+
+
 def telegram_pending(db: Session, tg_user_id: int) -> bool:
     """Shu Telegram foydalanuvchisiga biriktirilgan, hali raqam kutayotgan kirish so'rovi bormi"""
     return bool(db.scalar(text("""

@@ -199,4 +199,8 @@ export const RU: Record<string, string> = {
   "To'lanmagan qarzlar": "Неоплаченные долги",
   "/oy": "/мес.",
   "masalan, Payme tranzaksiya raqami": "например, номер транзакции Payme",
+  // Telegram bildirishnomalari (2026-12-11)
+  "Yangi bron xabarlari Telegram'ga ham kelsin — telefon ekrani o'chiq bo'lsa ham": "Уведомления о новых записях будут приходить и в Telegram — даже при выключенном экране",
+  "Telegram ulangan": "Telegram подключён",
+  "Bron xabarlari — Telegram'ga ulash": "Уведомления о записях — подключить Telegram",
 };

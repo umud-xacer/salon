@@ -41,6 +41,12 @@ MSG = {
                   "Если кнопки не видно, нажмите значок ⌨️ рядом с полем ввода.",
     "bad_phone": "Bu raqamni qabul qilib bo'lmadi. Telegram hisobingizdagi telefon raqamini tekshiring.\n\n"
                  "Не удалось принять этот номер. Проверьте номер телефона в вашем аккаунте Telegram.",
+    "linked": "✅ Telegram ulandi. Endi yangi bron, bekor qilish va vaqt o'zgarishi haqidagi xabarlar shu yerga ham "
+              "keladi — telefon ekrani o'chiq bo'lsa ham.\n\n"
+              "✅ Telegram подключён. Теперь уведомления о новых записях, отменах и переносах будут приходить и сюда — "
+              "даже при выключенном экране.",
+    "link_expired": "Ulash havolasi eskirgan. Chronix'da qaytadan «Telegram'ni ulash» ni bosing.\n\n"
+                    "Ссылка устарела. Нажмите «Подключить Telegram» в Chronix ещё раз.",
     "no_request": "Kirish so'rovi topilmadi yoki eskirgan. Ilovada qaytadan «Telegram orqali kirish» ni bosing.\n\n"
                   "Запрос на вход не найден или устарел. Нажмите «Войти через Telegram» в приложении ещё раз.",
 }
@@ -80,7 +86,11 @@ async def webhook(request: Request, db: Session = Depends(get_auth_db),
     elif text_.startswith("/start"):
         parts = text_.split(maxsplit=1)
         nonce = parts[1].strip() if len(parts) > 1 else ""
-        if not nonce:
+        linked = auth_service.telegram_link(db, nonce, user_id, chat_id) if 16 <= len(nonce) <= 64 else None
+        if linked is not None:
+            log.info("tg-login update: kind=start result=%s", "linked" if linked == "linked" else "link_expired")
+            tg.send_message(chat_id, MSG["linked" if linked == "linked" else "link_expired"], tg.REMOVE_KEYBOARD)
+        elif not nonce:
             tg.send_message(chat_id, MSG["hello"], tg.REMOVE_KEYBOARD)
         elif 16 <= len(nonce) <= 64 and auth_service.telegram_bind_chat(db, nonce, user_id, chat_id):
             log.info("tg-login update: kind=start result=bound")
