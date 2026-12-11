@@ -497,7 +497,7 @@ export function MyEarningsCard({ businessId }: { businessId: number }) {
   const e = q.data;
   if (!e || e.completed === 0) return null;
   return (
-    <Card>
+    <Card className="mb-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-medium">{t("Shu oy")}</h2>
         <span className="text-xs text-muted">{t("{a} ta bajarilgan bron", { a: e.completed })}</span>

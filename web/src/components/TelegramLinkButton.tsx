@@ -33,8 +33,9 @@ export function TelegramLinkButton({ className }: { className: string }) {
   return (
     <button onClick={() => void link()} disabled={busy} className={className}
       title={t("Yangi bron xabarlari Telegram'ga ham kelsin — telefon ekrani o'chiq bo'lsa ham")}>
-      {linked ? <Check size={18} aria-hidden /> : <Send size={18} aria-hidden />}
-      {linked ? t("Telegram ulangan") : t("Bron xabarlari — Telegram'ga ulash")}
+      {linked ? <Check size={18} className="shrink-0" aria-hidden /> : <Send size={18} className="shrink-0" aria-hidden />}
+      {/* Uzun matn ikki qatorga tushsa ham menyudagi boshqa bandlar kabi chapdan tursin */}
+      <span className="text-left">{linked ? t("Telegram ulangan") : t("Bron xabarlari — Telegram'ga ulash")}</span>
     </button>
   );
 }

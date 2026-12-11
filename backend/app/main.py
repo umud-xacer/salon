@@ -77,6 +77,9 @@ async def auth_error_handler(request: Request, exc: AuthError):
 _DB_ERRORS = {
     "42501": (403, "forbidden", "Bu amal uchun huquq yo'q"),              # RLS / guard triggerlar
     "23P01": (409, "time_conflict", "Bu vaqt band"),                       # no_double_booking
+    # Bir vaqtdagi so'rovlar to'qnashuvi (masalan, bir ustaga bir paytda ikki bron) — 500 emas, qayta urinish
+    "40P01": (409, "busy_retry", "Shu payt boshqa o'zgarish ham bo'ldi. Qayta urinib ko'ring"),
+    "40001": (409, "busy_retry", "Shu payt boshqa o'zgarish ham bo'ldi. Qayta urinib ko'ring"),
     "23505": (409, "already_exists", "Bunday yozuv allaqachon mavjud"),
     "23503": (422, "invalid_reference", "Bog'langan yozuv topilmadi yoki boshqa biznesga tegishli"),
     "23514": (422, "constraint_failed", "Qiymat qoidalarga mos emas"),

@@ -306,7 +306,12 @@ def staff_booking_text(row) -> str:
     return (f"{_STAFF_ICON.get(row['type'], '🔔')} {row['title']}\n\n"
             f"🏢 {row['business_name'] or ''}\n"
             f"👤🕒 {row['body'] or ''}\n\n"
-            f"Chronix ilovasi yoki ega.chronix.uz da ko'ring.")
+            f"Chronix ilovasi yoki {_panel_host()} da ko'ring.")
+
+
+def _panel_host() -> str:
+    """Xodim paneli (ega.* — faqat Super Admin, xodim u yerga kira olmaydi)."""
+    return get_settings().business_panel_url.removeprefix("https://").removeprefix("http://").rstrip("/")
 
 
 def send_staff_telegram() -> int:

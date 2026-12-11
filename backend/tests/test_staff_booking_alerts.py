@@ -49,6 +49,7 @@ def test_new_booking_goes_to_master_push_and_telegram_once(client, superadmin, a
     assert worker.send_staff_telegram() >= 1
     mine = [m for chat, m in outbox if chat == sc["chat"]]
     assert len(mine) == 1 and "Yangi bron" in mine[0] and "Mijoz Tasdiqsiz" in mine[0]
+    assert "www.chronix.uz" in mine[0] and "ega." not in mine[0]          # xodim paneli, Super Admin emas
 
     # Qayta ishga tushsa — takrorlanmaydi
     worker.send_staff_telegram()

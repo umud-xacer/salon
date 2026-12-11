@@ -158,3 +158,19 @@ def test_client_search(client, biz, ctx):
     assert [c["phone"] for c in client.get(url, headers=h, params={"q": "zarnigor"}).json()] == [phone]
     assert [c["phone"] for c in client.get(url, headers=h, params={"q": phone[-7:]}).json()] == [phone]
     assert client.get(url, headers=h, params={"q": "%%"}).json() == []
+
+
+@pytest.mark.parametrize("state", ["40P01", "40001"])
+def test_concurrency_errors_are_409_not_500(state):
+    """Deadlock/serialization (bir paytdagi so'rovlar) — foydalanuvchiga "qayta urinib ko'ring", server xatosi emas."""
+    import asyncio
+    import json
+    from types import SimpleNamespace
+    from sqlalchemy.exc import DBAPIError
+    from app.main import db_error_handler
+
+    class Orig(Exception):
+        sqlstate = state
+    req = SimpleNamespace(method="POST", url=SimpleNamespace(path="/x"))
+    r = asyncio.run(db_error_handler(req, DBAPIError("SELECT 1", {}, Orig())))
+    assert r.status_code == 409 and json.loads(r.body)["detail"]["code"] == "busy_retry"
