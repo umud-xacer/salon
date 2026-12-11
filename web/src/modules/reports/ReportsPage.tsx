@@ -125,6 +125,8 @@ function ReportView({ r }: { r: Report }) {
   const v = useVocab();
   const m = r.money;
   const bk = r.bookings;
+  const realCats = (r.categories ?? []).filter((c) => c.category_id !== null);
+  const noCat = (r.categories ?? []).find((c) => c.category_id === null);
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -205,11 +207,20 @@ function ReportView({ r }: { r: Report }) {
         <Table empty={t("Bu davrda bajarilgan xizmat yo'q")} head={[t("Xizmat"), t("Soni"), t("Summa")]}
           rows={r.services.map((s) => [pick(s.name, s.name_ru), s.count, formatMoney(s.revenue)])} />
       </Card>
-      <Card>
-        <h2 className="mb-3 text-sm font-medium">{t("Bo'limlar (bajarilgan bronlar)")}</h2>
-        <Table empty={t("Bu davrda bajarilgan xizmat yo'q")} head={[t("Bo'lim"), t("Soni"), t("Summa")]}
-          rows={(r.categories ?? []).map((c) => [c.name ? pick(c.name, c.name_ru) : t("Bo'limsiz"), c.count, formatMoney(c.revenue)])} />
-      </Card>
+      {/* Bo'limlar: faqat haqiqiy bo'limlar (TZ 2026-12-11). Hammasi "Bo'limsiz" bo'lsa blok "Xizmatlar"ni
+          takrorlardi — u holda ko'rsatilmaydi; biriktirilmaganlari qisqa izoh bo'lib qoladi. */}
+      {realCats.length > 0 && (
+        <Card>
+          <h2 className="mb-3 text-sm font-medium">{t("Bo'limlar (bajarilgan bronlar)")}</h2>
+          <Table empty={t("Bu davrda bajarilgan xizmat yo'q")} head={[t("Bo'lim"), t("Soni"), t("Summa")]}
+            rows={realCats.map((c) => [pick(c.name ?? "", c.name_ru), c.count, formatMoney(c.revenue)])} />
+          {noCat && (
+            <p className="mt-3 text-xs text-muted">
+              {t("Yana {a} ta xizmat ({b}) bo'limga biriktirilmagan", { a: noCat.count, b: formatMoney(noCat.revenue) })}
+            </p>
+          )}
+        </Card>
+      )}
       <Card>
         <h2 className="mb-1 text-sm font-medium">{t("Xodimlar")}</h2>
         <p className="mb-3 text-xs text-slate-500">{t("Summa — xodim o'zi bajargan xizmatlar bo'yicha (chegirmadan keyin). \"Muassasa hisobiga\" xizmatlar hech kimga yozilmaydi.")}</p>

@@ -106,6 +106,8 @@ def test_excel_export(client, biz, ctx):
     wb = load_workbook(io.BytesIO(r.content))
     assert wb.sheetnames == ["Umumiy", "Kunlar", "Xizmatlar", "Bo'limlar", "Xodimlar", "Xarajatlar", "To'lovlar"]
     assert wb["Xizmatlar"]["A2"].value == ctx["service"]["name"]
+    # Bo'lim kiritilmagan: "Bo'limlar" varag'i "Xizmatlar"ni takrorlamaydi (TZ 2026-12-11)
+    assert wb["Bo'limlar"]["A2"].value == "Bo'limlar kiritilmagan" and wb["Bo'limlar"].max_row == 2
     cell = wb["Xarajatlar"]["A2"]
     assert cell.value == '=HYPERLINK("x")' and cell.data_type == "s"
     assert wb["To'lovlar"].max_row == 2

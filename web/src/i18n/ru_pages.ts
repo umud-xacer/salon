@@ -1644,4 +1644,5 @@ export const RU_PAGES: Record<string, string> = {
   "Ha, kelmadi": "Да, не пришёл",
   "\"Kelmadi\" belgisini bekor qilish": "Отменить отметку «Не пришёл»",
   "\"Kelmadi\" bron boshlangach belgilanadi": "«Не пришёл» можно отметить после начала записи",
+  "Yana {a} ta xizmat ({b}) bo'limga biriktirilmagan": "Ещё услуг без раздела: {a} ({b})",
 };

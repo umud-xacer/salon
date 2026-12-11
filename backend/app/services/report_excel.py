@@ -90,7 +90,13 @@ def build_workbook(business_name: str, r: ReportOut, payments: list) -> bytes:
 
     ws = wb.create_sheet("Bo'limlar")
     _table(ws, 1, ["Bo'lim", "Soni", "Summa"],
-           [[c.name or "Bo'limsiz", c.count, c.revenue] for c in r.categories], money_cols={3})
+           # Faqat haqiqiy bo'limlar; biriktirilmaganlari pastda izoh (aks holda "Xizmatlar" takrorlanardi)
+           [[c.name, c.count, c.revenue] for c in r.categories if c.category_id is not None]
+           or [["Bo'limlar kiritilmagan", None, None]], money_cols={3})
+    no_cat = next((c for c in r.categories if c.category_id is None), None)
+    if no_cat and any(c.category_id is not None for c in r.categories):
+        _cell(ws, ws.max_row + 2, 1, f"Yana {no_cat.count} ta xizmat ({no_cat.revenue:,} so'm) bo'limga biriktirilmagan"
+              .replace(",", " "))
     _widths(ws, [40, 10, 18])
 
     ws = wb.create_sheet("Xodimlar")

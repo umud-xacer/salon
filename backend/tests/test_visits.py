@@ -426,4 +426,11 @@ def test_report_revenue_by_category(client, biz, ctx):
     assert (doc["bookings"], doc["completed"], doc["revenue"], doc["services"]) == (1, 1, 100_000, 1)
     assert (lab["bookings"], lab["completed"], lab["revenue"], lab["services"]) == (0, 0, 60_000, 1)
     assert len(staff) == 2
-    assert client.get(url(biz, f"reports/export.xlsx?date_from={d}&date_to={d}"), headers=owner(biz)).status_code == 200
+    x = client.get(url(biz, f"reports/export.xlsx?date_from={d}&date_to={d}"), headers=owner(biz))
+    assert x.status_code == 200
+    # Excel "Bo'limlar": faqat haqiqiy bo'limlar, bo'limsizlari — izoh (TZ 2026-12-11: "Xizmatlar" takrorlanmasin)
+    import io
+    from openpyxl import load_workbook
+    ws = load_workbook(io.BytesIO(x.content))["Bo'limlar"]
+    assert [ws.cell(row=i, column=1).value for i in (2, 3)] == ["Ko'rik", "Laboratoriya"]
+    assert ws.cell(row=ws.max_row, column=1).value == "Yana 1 ta xizmat (40 000 so'm) bo'limga biriktirilmagan"
