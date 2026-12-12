@@ -1,6 +1,7 @@
 """Telegram kirish botining webhooki. Telegram faqat sir sarlavha bilan chaqiradi (setWebhook secret_token).
 
-Bot vazifasi bitta: ilovadan kelgan /start <nonce> dan keyin foydalanuvchining O'Z kontaktini olish.
+Bot vazifasi: ilovadan kelgan /start <nonce> dan keyin foydalanuvchining O'Z kontaktini olish — kirish uchun yoki
+bron xabarlarini ulash uchun (ulashda raqam Chronix profilidagi raqam bilan solishtiriladi, sql/082).
 Kontakt boshqa odamniki bo'lsa (contact.user_id != from.id) — rad etiladi.
 """
 import hmac
@@ -41,9 +42,39 @@ MSG = {
                   "Если кнопки не видно, нажмите значок ⌨️ рядом с полем ввода.",
     "bad_phone": "Bu raqamni qabul qilib bo'lmadi. Telegram hisobingizdagi telefon raqamini tekshiring.\n\n"
                  "Не удалось принять этот номер. Проверьте номер телефона в вашем аккаунте Telegram.",
-    "linked": "✅ Telegram ulandi. Endi yangi bron, bekor qilish va vaqt o'zgarishi haqidagi xabarlar shu yerga ham "
+    "link_ask": "Chronix xabarlarini shu Telegram'ga ulash uchun raqamingizni tasdiqlang: pastdagi «📱 Raqamni yuborish» "
+                "tugmasini bosing. Raqam Chronix profilingizdagi raqam bilan bir xil bo'lishi kerak.\n\n"
+                "Чтобы подключить уведомления Chronix к этому Telegram, подтвердите номер: нажмите «📱 Отправить номер» "
+                "ниже. Номер должен совпадать с номером в вашем профиле Chronix.",
+    "mismatch": "⚠️ Telegram ulanmadi: raqamlar mos kelmadi.\n"
+                "Bu Telegram raqami: {tg}\n"
+                "Chronix profilidagi raqam: {expected}\n\n"
+                "Nima qilish kerak:\n"
+                "1. Telegram'da {expected} raqamli akkauntga o'ting.\n"
+                "2. Chronix'da «Telegram'ni ulash» ni qaytadan bosing.\n\n"
+                "⚠️ Telegram не подключён: номера не совпадают.\n"
+                "Номер этого Telegram: {tg}\n"
+                "Номер в профиле Chronix: {expected}\n\n"
+                "Что делать:\n"
+                "1. Перейдите в Telegram на аккаунт с номером {expected}.\n"
+                "2. В Chronix снова нажмите «Подключить Telegram».",
+    "mismatch_linked": "⚠️ Bu Telegram Chronix'ga ulangan, lekin raqamlar mos kelmadi.\n"
+                       "Bu Telegram raqami: {tg}\n"
+                       "Chronix profilidagi raqam: {expected}\n\n"
+                       "Nima qilish kerak:\n"
+                       "• Telegram'da {expected} raqamli akkauntga o'tib, Chronix'da «Telegram'ni ulash» ni qaytadan "
+                       "bosing — xabarlar o'sha yerga ko'chadi;\n"
+                       "• yoki Chronix'da «Telegram'ni uzish» ni bosing — bu yerga xabar kelmaydi.\n\n"
+                       "⚠️ Этот Telegram подключён к Chronix, но номера не совпадают.\n"
+                       "Номер этого Telegram: {tg}\n"
+                       "Номер в профиле Chronix: {expected}\n\n"
+                       "Что делать:\n"
+                       "• перейдите на аккаунт с номером {expected} и снова нажмите в Chronix «Подключить Telegram» — "
+                       "уведомления переедут туда;\n"
+                       "• или нажмите в Chronix «Отключить Telegram» — сюда сообщения приходить не будут.",
+    "linked": "✅ Raqam tasdiqlandi, Telegram ulandi. Endi yangi bron, bekor qilish va vaqt o'zgarishi haqidagi xabarlar shu yerga ham "
               "keladi — telefon ekrani o'chiq bo'lsa ham.\n\n"
-              "✅ Telegram подключён. Теперь уведомления о новых записях, отменах и переносах будут приходить и сюда — "
+              "✅ Номер подтверждён, Telegram подключён. Теперь уведомления о новых записях, отменах и переносах будут приходить и сюда — "
               "даже при выключенном экране.",
     "link_expired": "Ulash havolasi eskirgan. Chronix'da qaytadan «Telegram'ni ulash» ni bosing.\n\n"
                     "Ссылка устарела. Нажмите «Подключить Telegram» в Chronix ещё раз.",
@@ -78,18 +109,21 @@ async def webhook(request: Request, db: Session = Depends(get_auth_db),
     if isinstance(contact, dict):
         name = " ".join(x for x in (contact.get("first_name"), contact.get("last_name")) if x) \
             or " ".join(x for x in (sender.get("first_name"), sender.get("last_name")) if x)
-        result = auth_service.telegram_contact(db, user_id, contact.get("user_id"),
-                                               str(contact.get("phone_number") or ""), name or "")
-        markup = tg.REMOVE_KEYBOARD if result in ("ok", "no_request") else tg.CONTACT_KEYBOARD
+        result, info = auth_service.telegram_contact(db, user_id, contact.get("user_id"),
+                                                     str(contact.get("phone_number") or ""), name or "")
+        markup = tg.REMOVE_KEYBOARD if result not in ("not_own", "bad_phone") else tg.CONTACT_KEYBOARD
         log.info("tg-login update: kind=contact result=%s", result)          # raqam log'ga yozilmaydi
-        tg.send_message(chat_id, MSG[result], markup)
+        tg.send_message(chat_id, MSG[result].format(**info), markup)
     elif text_.startswith("/start"):
         parts = text_.split(maxsplit=1)
         nonce = parts[1].strip() if len(parts) > 1 else ""
-        linked = auth_service.telegram_link(db, nonce, user_id, chat_id) if 16 <= len(nonce) <= 64 else None
+        linked = auth_service.telegram_link_open(db, nonce, user_id, chat_id) if 16 <= len(nonce) <= 64 else None
         if linked is not None:
-            log.info("tg-login update: kind=start result=%s", "linked" if linked == "linked" else "link_expired")
-            tg.send_message(chat_id, MSG["linked" if linked == "linked" else "link_expired"], tg.REMOVE_KEYBOARD)
+            log.info("tg-login update: kind=start result=%s", "link_ask" if linked == "ask" else "link_expired")
+            if linked == "ask":
+                tg.send_message(chat_id, MSG["link_ask"], tg.CONTACT_KEYBOARD)
+            else:
+                tg.send_message(chat_id, MSG["link_expired"], tg.REMOVE_KEYBOARD)
         elif not nonce:
             tg.send_message(chat_id, MSG["hello"], tg.REMOVE_KEYBOARD)
         elif 16 <= len(nonce) <= 64 and auth_service.telegram_bind_chat(db, nonce, user_id, chat_id):

@@ -84,6 +84,7 @@ def _telegram_chat(db: Session, phone: str) -> int | None:
     return db.execute(text("""
         SELECT i.chat_id FROM user_identities i JOIN users u ON u.id = i.user_id
          WHERE u.phone = :p AND u.status = 'active' AND i.provider = 'telegram' AND i.chat_id IS NOT NULL
+           AND (i.tg_phone IS NULL OR i.tg_phone = u.phone)      -- boshqa raqamli Telegram'ga kirish kodi yuborilmaydi
     """), {"p": phone}).scalar()
 
 
@@ -226,9 +227,10 @@ def telegram_bind_chat(db: Session, nonce: str, tg_user_id: int, chat_id: int) -
     return row is not None
 
 
-def telegram_link(db: Session, nonce: str, tg_user_id: int, chat_id: int) -> str | None:
-    """Ilovadagi "Telegram'ni ulash" havolasi (sql/078). None — bu ulash emas, oddiy kirish so'rovi."""
-    result = db.scalar(text("SELECT app.telegram_link_finish(:h, :u, :c)"),
+def telegram_link_open(db: Session, nonce: str, tg_user_id: int, chat_id: int) -> str | None:
+    """Ilovadagi "Telegram'ni ulash" havolasi (sql/082): 'ask' — endi kontakt so'raladi, 'expired'.
+    None — bu ulash emas, oddiy kirish so'rovi."""
+    result = db.scalar(text("SELECT app.telegram_link_open(:h, :u, :c)"),
                        {"h": security.hash_token(nonce), "u": tg_user_id, "c": chat_id})
     db.commit()
     return result
@@ -243,23 +245,33 @@ def telegram_pending(db: Session, tg_user_id: int) -> bool:
 
 
 def telegram_contact(db: Session, tg_user_id: int, contact_user_id: int | None, raw_phone: str,
-                     full_name: str) -> str:
-    """Bot kontakt oldi. Natija: ok | not_own | bad_phone | no_request."""
+                     full_name: str) -> tuple[str, dict]:
+    """Bot kontakt oldi. Natija: ok | not_own | bad_phone | no_request (kirish);
+    linked | mismatch | mismatch_linked | link_expired ("Telegram'ni ulash", sql/082) va xabar uchun qiymatlar."""
     if contact_user_id != tg_user_id:
-        return "not_own"                                     # boshqa odamning kontakti — rad
+        return "not_own", {}                                     # boshqa odamning kontakti — rad
     try:
         phone = security.normalize_phone(raw_phone)
     except ValueError:
-        return "bad_phone"
+        return "bad_phone", {}
+    link = db.execute(text("SELECT result, expected, was_linked FROM app.telegram_link_contact(:u, :p)"),
+                      {"u": tg_user_id, "p": phone}).mappings().first()
+    if link is not None:
+        db.commit()
+        if link["result"] == "mismatch":
+            # Kutilgan raqam yashirib ko'rsatiladi: havola boshqa odamga tushib qolgan bo'lishi mumkin
+            return ("mismatch_linked" if link["was_linked"] else "mismatch",
+                    {"tg": phone, "expected": mask_phone(link["expected"])})
+        return ("linked" if link["result"] == "linked" else "link_expired"), {}
     row = db.execute(text("""
         UPDATE telegram_logins SET status = 'ready', phone = :p, full_name = :n
          WHERE id = (SELECT id FROM telegram_logins
-                      WHERE tg_user_id = :u AND status = 'pending' AND expires_at > now()
+                      WHERE tg_user_id = :u AND status = 'pending' AND expires_at > now() AND link_user_id IS NULL
                       ORDER BY created_at DESC LIMIT 1 FOR UPDATE)
         RETURNING id
     """), {"p": phone, "n": full_name.strip()[:120], "u": tg_user_id}).first()
     db.commit()
-    return "ok" if row else "no_request"
+    return ("ok" if row else "no_request"), {}
 
 
 def _require_panel(db: Session, user: User | None, provider: str) -> None:
@@ -342,8 +354,9 @@ def _link_telegram(db: Session, user: User, tg_user_id: int, chat_id: int | None
     boshqa raqamga o'tsa (boshqa foydalanuvchi) — eski bog'lanish olib tashlanadi."""
     db.execute(text("DELETE FROM user_identities WHERE provider = 'telegram' AND (user_id = :u OR subject = :s)"),
                {"u": user.id, "s": str(tg_user_id)})
-    db.execute(text("INSERT INTO user_identities (user_id, provider, subject, chat_id) VALUES (:u, 'telegram', :s, :c)"),
-               {"u": user.id, "s": str(tg_user_id), "c": chat_id})
+    db.execute(text("INSERT INTO user_identities (user_id, provider, subject, chat_id, tg_phone) "
+                    "VALUES (:u, 'telegram', :s, :c, :p)"),          # raqam kontakt bilan tasdiqlangan
+               {"u": user.id, "s": str(tg_user_id), "c": chat_id, "p": user.phone})
 
 
 def _link_identity(db: Session, user: User, link_token: str) -> None:
@@ -429,7 +442,7 @@ def _challenge_code_hash(token: str, code: str) -> str:
     return security.hash_token(f"2fa:{token}:{code}")
 
 
-def _mask_phone(phone: str) -> str:
+def mask_phone(phone: str) -> str:
     """+998200035599 -> +998 ** *** 55 99 (kirish oynasida raqam to'liq ko'rinmaydi)"""
     d = phone.lstrip("+")
     return f"+{d[:3]} ** *** {d[-4:-2]} {d[-2:]}" if len(d) >= 7 else "***"
@@ -455,7 +468,7 @@ def _2fa_targets(db: Session, user: User) -> list[TwoFactorTarget]:
         return out
     own = _user_telegram_chat(db, user.id)
     if own is not None:
-        out.append(TwoFactorTarget(_mask_phone(user.phone), own))
+        out.append(TwoFactorTarget(mask_phone(user.phone), own))
     for raw in s.superadmin_2fa_phones:
         try:
             phone = security.normalize_phone(raw)
@@ -466,7 +479,7 @@ def _2fa_targets(db: Session, user: User) -> list[TwoFactorTarget]:
         uid = db.execute(text("SELECT id FROM users WHERE phone = :p AND status = 'active'"), {"p": phone}).scalar()
         chat = _user_telegram_chat(db, uid) if uid is not None else None
         if chat is not None and all(t.chat != chat for t in out):
-            out.append(TwoFactorTarget(_mask_phone(phone), chat))
+            out.append(TwoFactorTarget(mask_phone(phone), chat))
     return out
 
 

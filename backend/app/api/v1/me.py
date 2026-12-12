@@ -1,5 +1,6 @@
 """Foydalanuvchining o'z ma'lumotlari: sevimli salonlar, Telegram bildirishnomalarini ulash."""
 import secrets
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel
@@ -11,6 +12,7 @@ from app.core import security
 from app.core.config import get_settings
 from app.api.v1.catalog import _CARD_COLUMNS, _PUBLIC_WHERE
 from app.schemas.catalog import BusinessCard
+from app.services.auth_service import mask_phone
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -55,21 +57,32 @@ def remove_favorite(business_id: int = Path(ge=1), db: Session = Depends(get_db)
 
 # ─── Telegram bildirishnomalari (sql/078, TZ 2026-12-11) ─────────────────────────────────────────
 # Xodimga "Yangi bron" Telegram'da ham keladi — telefon uyqu/fon holatida ham. Ulash: bir martalik maxfiy havola
-# faqat shu foydalanuvchiga; bot /start bilan ochilgach Telegram hisobi shu foydalanuvchiga bog'lanadi.
+# faqat shu foydalanuvchiga; bot raqamni (kontakt) so'raydi va u profil raqamiga teng bo'lsagina bog'laydi (sql/082).
 class TelegramLinkOut(BaseModel):
     url: str
     expires_in: int
 
 
 class TelegramStatusOut(BaseModel):
-    linked: bool
+    linked: bool                          # xabarlar keladigan, xatosi ma'lum bo'lmagan ulanish (eski ilovalar shunga qaraydi)
+    status: Literal["off", "ok", "unverified", "mismatch"]
+    phone: str                            # profil raqami — Telegram shu raqamda bo'lishi kerak
+    telegram_phone: str | None = None     # mos kelmagan Telegram raqami (yashirilgan): ulangan yoki oxirgi urinish
     available: bool
 
 
 @router.get("/telegram", response_model=TelegramStatusOut)
 def telegram_status(db: Session = Depends(get_db)):
-    return TelegramStatusOut(linked=bool(db.scalar(text("SELECT app.my_telegram_linked()"))),
+    r = db.execute(text("SELECT status, phone, tg_phone FROM app.my_telegram_status()")).mappings().one()
+    return TelegramStatusOut(linked=r["status"] in ("ok", "unverified"), status=r["status"], phone=r["phone"],
+                             telegram_phone=mask_phone(r["tg_phone"]) if r["tg_phone"] else None,
                              available=get_settings().telegram_login_enabled)
+
+
+@router.delete("/telegram", status_code=204)
+def telegram_unlink(db: Session = Depends(get_db)):
+    db.execute(text("SELECT app.telegram_unlink()"))
+    db.commit()
 
 
 @router.post("/telegram-link", response_model=TelegramLinkOut)

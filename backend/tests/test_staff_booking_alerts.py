@@ -3,7 +3,8 @@
 - mijoz bron qiladi -> mutaxassisga push (yuqori muhimlikdagi 'booking' kanali) + Telegram nusxasi (ulangan bo'lsa);
 - Telegram nusxasi bir marta; mijozning o'z xabarlari Telegram'ga ketmaydi; ulanmagan xodim — faqat push;
 - yangi xabar tushishi bilan pg_notify (worker darhol uyg'onadi);
-- xodim o'z Telegram'ini ilovadan ulaydi: /me/telegram-link -> bot /start <nonce> -> ulandi.
+- xodim o'z Telegram'ini ilovadan ulaydi: /me/telegram-link -> bot /start <nonce> -> kontakt -> raqam mos -> ulandi
+  (raqam mos kelmagan holatlar: test_telegram_phone_check.py).
 """
 import psycopg
 import pytest
@@ -38,6 +39,14 @@ def tg_start(client, tg_id: int, arg: str):
     return client.post(f"{API}/telegram/webhook", headers=HDR, json={
         "update_id": 1, "message": {"message_id": 1, "chat": {"id": tg_id, "type": "private"},
                                     "from": {"id": tg_id, "first_name": "Usta"}, "text": f"/start {arg}"}})
+
+
+def tg_contact(client, tg_id: int, phone: str, owner: int | None = None):
+    """Foydalanuvchi bot'da «Raqamni yuborish» ni bosdi (owner — kontakt egasi, standart: o'zi)"""
+    return client.post(f"{API}/telegram/webhook", headers=HDR, json={
+        "update_id": 2, "message": {"message_id": 2, "chat": {"id": tg_id, "type": "private"},
+                                    "from": {"id": tg_id, "first_name": "Usta"},
+                                    "contact": {"phone_number": phone, "user_id": owner or tg_id, "first_name": "Usta"}}})
 
 
 def test_new_booking_goes_to_master_push_and_telegram_once(client, superadmin, admin, outbox):
@@ -91,7 +100,9 @@ def test_notification_insert_wakes_worker(client, superadmin, admin):
 def test_staff_links_telegram_from_app(client, superadmin, admin, bot):
     sc = scenario(client, superadmin, telegram=False, admin=admin)
     master = auth_header(sc["master"]["tokens"])
-    assert client.get(f"{API}/me/telegram", headers=master).json() == {"linked": False, "available": True}
+    assert client.get(f"{API}/me/telegram", headers=master).json() == {
+        "linked": False, "available": True, "status": "off", "phone": sc["master"]["tokens"]["user"]["phone"],
+        "telegram_phone": None}
 
     r = client.post(f"{API}/me/telegram-link", headers=master)
     assert r.status_code == 200, r.text
@@ -101,6 +112,10 @@ def test_staff_links_telegram_from_app(client, superadmin, admin, bot):
 
     tg_id = 5_500_000_000 + sc["master"]["tokens"]["user"]["id"]
     assert tg_start(client, tg_id, nonce).status_code == 200
+    assert bot[-1][0] == tg_id and "Raqamni yuborish" in bot[-1][1]          # avval raqam so'raladi
+    assert client.get(f"{API}/me/telegram", headers=master).json()["linked"] is False
+    # Telegram raqamni "+" siz yuborishi mumkin
+    assert tg_contact(client, tg_id, sc["master"]["tokens"]["user"]["phone"].lstrip("+")).status_code == 200
     assert bot[-1][0] == tg_id and "Telegram ulandi" in bot[-1][1]
     assert client.get(f"{API}/me/telegram", headers=master).json()["linked"] is True
 
