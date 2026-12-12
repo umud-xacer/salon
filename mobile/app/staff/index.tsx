@@ -163,6 +163,16 @@ export default function StaffToday() {
     );
   }
 
+  // Tasdiqlanmagan ariza: server bo'limlarni yopiq tutadi (sql/083). Boshqa muassasasi ham bo'lsa — almashtira olsin
+  if (current.business_status === 'pending' && list.length === 1) {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: top }}>
+        <EmptyState icon="hourglass-outline" title={t("Arizangiz ko'rib chiqilmoqda")}
+          text={t("Chronix jamoasi tasdiqlagach, muassasangiz shu yerda ochiladi. Xabar Telegram orqali keladi.")} />
+      </View>
+    );
+  }
+
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <FlatList

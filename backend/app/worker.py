@@ -6,8 +6,10 @@
 app_worker roli bilan ulanadi: jadvallarni o'qiy olmaydi, faqat eslatma va push funksiyalarini chaqiradi.
 """
 import argparse
+import json
 import logging
 import time
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
@@ -330,6 +332,52 @@ def send_staff_telegram() -> int:
             telegram_bot.send_message(row["chat_id"], staff_booking_text(row))
 
 
+def superadmin_login_text(row) -> str:
+    d = row["data"] or {}
+    at = row["created_at"].astimezone(ZoneInfo("Asia/Tashkent"))
+    lines = ["🔐 Chronix Super Admin paneliga kirildi", "", f"🕒 {at:%d.%m.%Y %H:%M} (Toshkent)"]
+    if d.get("device"):
+        lines.append(f"💻 {d['device']}")
+    if d.get("ip"):
+        lines.append(f"🌐 IP: {d['ip']}")
+    if d.get("code_to"):
+        lines.append(f"📱 Kod yuborilgan raqam: {d['code_to']}")
+    return "\n".join([*lines, "", "Agar bu siz bo'lmasangiz — parolni darhol almashtiring."])
+
+
+def send_superadmin_logins() -> int:
+    """Super Admin kirishi haqida xabar — bog'langan hamma raqam Telegram'iga (sql/083). Natija (yetdi / Telegram
+    ulanmagan / yuborilmadi) yozuvga qo'shiladi: panelda ko'rinadi. Kirishning o'zi buni kutmaydi."""
+    from app.services import telegram_bot
+    from app.services.auth_service import mask_phone, superadmin_extra_phones
+    count = 0
+    while True:
+        with worker_session() as db:
+            row = db.execute(text("SELECT * FROM app.claim_superadmin_login()")).mappings().first()
+            targets = [] if row is None else db.execute(
+                text("SELECT phone, status, chat_id FROM app.superadmin_login_targets(:u, :p)"),
+                {"u": row["user_id"], "p": superadmin_extra_phones()}).mappings().all()
+            db.commit()
+        if row is None:
+            return count
+        count += 1
+        results = []
+        for target in targets:
+            status = target["status"]
+            if target["chat_id"] is not None:
+                try:
+                    ok = telegram_bot.send_message(target["chat_id"], superadmin_login_text(row))
+                except Exception:                              # bitta raqamdagi xato ikkinchisini to'xtatmasin
+                    log.exception("Super Admin kirish xabari yuborilmadi")
+                    ok = False
+                status = "sent" if ok else "failed"
+            results.append({"phone": mask_phone(target["phone"]), "status": status})
+        with worker_session() as db:
+            db.execute(text("SELECT app.superadmin_login_sent(:i, CAST(:r AS jsonb))"),
+                       {"i": row["id"], "r": json.dumps(results)})
+            db.commit()
+
+
 def run_once() -> dict:
     expired = expire_subscriptions()
     auto_cancelled = expire_pending()      # eslatmadan oldin: bekor bo'lgan bronga eslatma ketmasin
@@ -344,14 +392,15 @@ def run_once() -> dict:
     pushes = send_pushes()                 # yetkazilmagan eslatma shu aylanishda ogohlantirishga aylansin
     alerts = raise_alerts()
     telegram = send_staff_telegram()
-    return {"staff_telegram": telegram, "expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
+    logins = send_superadmin_logins()
+    return {"superadmin_logins": logins, "staff_telegram": telegram, "expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
             "unconfirmed": unconfirmed,
             "pushes": pushes + send_pushes()}
 
 
 def deliver_now() -> dict:
     """Tezkor yo'l: yangi xabar tushdi — push va xodim Telegram'i darhol (to'liq aylanishni kutmasdan)."""
-    return {"pushes": send_pushes(), "staff_telegram": send_staff_telegram()}
+    return {"superadmin_logins": send_superadmin_logins(), "pushes": send_pushes(), "staff_telegram": send_staff_telegram()}
 
 
 def _listener():

@@ -109,7 +109,7 @@ def test_stats_shape_and_counts(client, superadmin):
     s = stats(client, superadmin)
     assert s["businesses_total"] == before["businesses_total"] + 2
     assert s["businesses_blocked"] == before["businesses_blocked"] + 1
-    assert s["businesses_operational"] + s["businesses_suspended"] + s["businesses_blocked"] == s["businesses_total"]
+    assert s["businesses_operational"] + s["businesses_suspended"] + s["businesses_pending"] + s["businesses_blocked"] == s["businesses_total"]
     assert s["revenue_this_month"] == before["revenue_this_month"] + paid
     assert len(s["revenue_monthly"]) == 12 and s["revenue_monthly"][-1]["amount"] == s["revenue_this_month"]
     assert len(s["daily"]) == 30

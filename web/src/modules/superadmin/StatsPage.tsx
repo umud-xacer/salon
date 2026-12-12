@@ -45,6 +45,7 @@ export function StatsPage() {
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             <Row label={t("Faol")} value={s.businesses_operational} />
             <Row label={t("To'xtatilgan (obuna)")} value={s.businesses_suspended} />
+            <Row label={t("Tasdiq kutilmoqda")} value={s.businesses_pending} />
             <Row label={t("Bloklangan")} value={s.businesses_blocked} />
             <Row label={t("Ilovada ko'rinadi")} value={s.businesses_listed} />
             <Row label={t("Bugungi bronlar")} value={s.bookings_today} />

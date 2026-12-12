@@ -533,6 +533,7 @@ class PlatformStats(BaseModel):
     businesses_total: int
     businesses_operational: int
     businesses_suspended: int
+    businesses_pending: int                                     # ariza: Super Admin tasdig'ini kutmoqda
     businesses_blocked: int
     businesses_listed: int                                      # ilovada ko'rinadi
     expiring_soon: list[BusinessExpiry]

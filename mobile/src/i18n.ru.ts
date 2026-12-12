@@ -896,4 +896,6 @@ export const RU: Record<string, string> = {
   "Mijozdan olinadi: {a}": "Получить от клиента: {a}",
   "To'lov oldindan olingan": "Оплата получена заранее",
   "Yana {a} ta yakunlangan bron to'lovi tasdiqlanmagan — «To'lov qabul qilindi» bosilgach summaga qo'shiladi.": "Ещё {a} завершённых записей без подтверждённой оплаты — добавятся к сумме после «Оплата получена».",
+  "Arizangiz ko'rib chiqilmoqda": "Ваша заявка рассматривается",
+  "Chronix jamoasi tasdiqlagach, muassasangiz shu yerda ochiladi. Xabar Telegram orqali keladi.": "После одобрения командой Chronix ваше заведение откроется здесь. Сообщение придёт в Telegram.",
 };

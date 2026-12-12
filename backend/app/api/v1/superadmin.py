@@ -294,7 +294,13 @@ def change_owner(body: OwnerChange, business_id: int = Path(ge=1), db: Session =
 
 @router.patch("/businesses/{business_id}/status", status_code=204)
 def set_business_status(body: BusinessStatusIn, business_id: int = Path(ge=1), db: Session = Depends(get_db)):
-    _business_or_404(db, business_id).status = body.status
+    biz = _business_or_404(db, business_id)
+    # Ariza faqat "Arizalar" dan tasdiqlanadi: aks holda sinov muddati va obuna belgilanmay, cheksiz ochilib qolardi
+    if body.status == "active" and db.scalar(text("SELECT 1 FROM business_signups WHERE business_id = :b "
+                                                  "AND status = 'pending'"), {"b": business_id}):
+        raise HTTPException(409, detail={"code": "signup_pending",
+                                         "message": "Bu yangi ariza. Uni «Arizalar» bo'limidan tasdiqlang"})
+    biz.status = body.status
     db.commit()
 
 
@@ -522,7 +528,8 @@ def platform_stats(db: Session = Depends(get_db)):
     biz = q("""
         SELECT count(*) AS total,
                count(*) FILTER (WHERE app.business_operational(b.id)) AS operational,
-               count(*) FILTER (WHERE b.status <> 'blocked' AND NOT app.business_operational(b.id)) AS suspended,
+               count(*) FILTER (WHERE b.status = 'active' AND NOT app.business_operational(b.id)) AS suspended,
+               count(*) FILTER (WHERE b.status = 'pending') AS pending,
                count(*) FILTER (WHERE b.status = 'blocked') AS blocked,
                count(*) FILTER (WHERE b.status = 'active' AND b.is_listed AND c.is_active AND b.location IS NOT NULL
                                   AND app.subscription_ok(b.is_active, b.subscription_ends_at)
@@ -595,7 +602,7 @@ def platform_stats(db: Session = Depends(get_db)):
 
     return PlatformStats(
         businesses_total=biz["total"], businesses_operational=biz["operational"],
-        businesses_suspended=biz["suspended"], businesses_blocked=biz["blocked"], businesses_listed=biz["listed"],
+        businesses_suspended=biz["suspended"], businesses_pending=biz["pending"], businesses_blocked=biz["blocked"], businesses_listed=biz["listed"],
         expiring_soon=[BusinessExpiry(**r) for r in expiring],
         by_type=[CountRow(**r) for r in by_type],
         users_total=people["users_total"], staff_total=people["staff_total"],

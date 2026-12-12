@@ -789,6 +789,7 @@ export interface PlatformStats {
   businesses_total: number;
   businesses_operational: number;
   businesses_suspended: number;
+  businesses_pending: number;
   businesses_blocked: number;
   businesses_listed: number;
   expiring_soon: { id: number; name: string; subscription_ends_at: string; owner_phone: string | null }[];

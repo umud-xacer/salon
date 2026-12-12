@@ -449,8 +449,36 @@ def mask_phone(phone: str) -> str:
 
 
 def _user_telegram_chat(db: Session, user_id: int) -> int | None:
-    return db.execute(text("SELECT chat_id FROM user_identities WHERE user_id = :u AND provider = 'telegram' "
-                           "AND chat_id IS NOT NULL ORDER BY id LIMIT 1"), {"u": user_id}).scalar()
+    """Super Admin kodi uchun. Boshqa raqamli Telegram ulangan bo'lsa (tg_phone mos emas) — kod u yerga ketmaydi."""
+    return db.execute(text("SELECT i.chat_id FROM user_identities i JOIN users u ON u.id = i.user_id "
+                           "WHERE i.user_id = :u AND i.provider = 'telegram' AND i.chat_id IS NOT NULL "
+                           "AND (i.tg_phone IS NULL OR i.tg_phone = u.phone) ORDER BY i.id LIMIT 1"), {"u": user_id}).scalar()
+
+
+def superadmin_extra_phones() -> list[str]:
+    """SUPERADMIN_2FA_PHONES — tartibi saqlanadi, noto'g'ri yozilgan raqam tashlab ketiladi."""
+    out: list[str] = []
+    for raw in get_settings().superadmin_2fa_phones:
+        try:
+            phone = security.normalize_phone(raw)
+        except ValueError:
+            continue
+        if phone not in out:
+            out.append(phone)
+    return out
+
+
+_BROWSERS = (("Edg", "Edge"), ("OPR/", "Opera"), ("YaBrowser", "Yandex"), ("SamsungBrowser", "Samsung Internet"),
+             ("Firefox", "Firefox"), ("FxiOS", "Firefox"), ("CriOS", "Chrome"), ("Chrome", "Chrome"), ("Safari", "Safari"))
+_SYSTEMS = (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
+            ("Macintosh", "macOS"), ("Linux", "Linux"))
+
+
+def device_name(user_agent: str | None) -> str | None:
+    """User-Agent -> "Chrome, Windows" (xabarda o'qishga qulay). Tanilmasa — boshidagi qisqa qismi."""
+    ua = user_agent or ""
+    parts = [next((name for key, name in table if key in ua), None) for table in (_BROWSERS, _SYSTEMS)]
+    return ", ".join(p for p in parts if p) or ua[:40] or None
 
 
 @dataclass
@@ -469,11 +497,7 @@ def _2fa_targets(db: Session, user: User) -> list[TwoFactorTarget]:
     own = _user_telegram_chat(db, user.id)
     if own is not None:
         out.append(TwoFactorTarget(mask_phone(user.phone), own))
-    for raw in s.superadmin_2fa_phones:
-        try:
-            phone = security.normalize_phone(raw)
-        except ValueError:
-            continue
+    for phone in superadmin_extra_phones():
         if phone == user.phone:
             continue
         uid = db.execute(text("SELECT id FROM users WHERE phone = :p AND status = 'active'"), {"p": phone}).scalar()
@@ -515,10 +539,10 @@ def _start_2fa(db: Session, user: User, ip: str | None) -> TwoFactorStart:
     code = f"{secrets.randbelow(10 ** 6):06d}"
     if single:
         db.execute(text("""
-            INSERT INTO login_challenges (token_hash, user_id, code_hash, expires_at, ip)
-            VALUES (:t, :u, :c, now() + make_interval(secs => :ttl), CAST(:ip AS inet))
+            INSERT INTO login_challenges (token_hash, user_id, code_hash, expires_at, ip, sent_to)
+            VALUES (:t, :u, :c, now() + make_interval(secs => :ttl), CAST(:ip AS inet), :to)
         """), {"t": security.hash_token(token), "u": user.id, "c": _challenge_code_hash(token, code),
-              "ttl": s.twofa_ttl_seconds, "ip": ip})
+              "ttl": s.twofa_ttl_seconds, "ip": ip, "to": targets[0].label})
         _send_2fa(targets[0].chat, code)
     else:
         # Raqam tanlanmaguncha kod yo'q: muddati o'tgan tasodifiy xesh, yuborishlar 0 (birinchi tanlovda kutish yo'q)
@@ -533,7 +557,7 @@ def _start_2fa(db: Session, user: User, ip: str | None) -> TwoFactorStart:
 def verify_2fa(db: Session, token: str, code: str, user_agent: str | None, ip: str | None) -> tuple[User, TokenPair]:
     s = get_settings()
     row = db.execute(text("""
-        SELECT id, user_id, code_hash, attempts, status, expires_at > now() AS alive
+        SELECT id, user_id, code_hash, attempts, status, sent_to, expires_at > now() AS alive
           FROM login_challenges WHERE token_hash = :t FOR UPDATE
     """), {"t": security.hash_token(token)}).mappings().first()
     if row is None or row["status"] != "pending":
@@ -559,7 +583,7 @@ def verify_2fa(db: Session, token: str, code: str, user_agent: str | None, ip: s
     user = db.get(User, row["user_id"], with_for_update=True)
     _ensure_can_login(user)
     user.last_login_at = _now()
-    tokens = _issue_tokens(db, user, user_agent=user_agent, ip=ip)
+    tokens = _issue_tokens(db, user, user_agent=user_agent, ip=ip, code_to=row["sent_to"])
     db.commit()
     return user, tokens
 
@@ -591,9 +615,10 @@ def resend_2fa(db: Session, token: str, target: int | None = None) -> None:
     chat = targets[idx].chat
     code = f"{secrets.randbelow(10 ** 6):06d}"
     db.execute(text("""
-        UPDATE login_challenges SET code_hash = :c, sends = sends + 1, last_sent_at = now(),
+        UPDATE login_challenges SET code_hash = :c, sends = sends + 1, last_sent_at = now(), sent_to = :to,
                expires_at = now() + make_interval(secs => :ttl) WHERE id = :i
-    """), {"c": _challenge_code_hash(token, code), "ttl": s.twofa_ttl_seconds, "i": row["id"]})
+    """), {"c": _challenge_code_hash(token, code), "ttl": s.twofa_ttl_seconds, "i": row["id"],
+          "to": targets[idx].label})
     _send_2fa(chat, code)
     db.commit()
 
@@ -702,7 +727,8 @@ def _ensure_can_login(user: User) -> None:
 
 
 def _issue_tokens(db: Session, user: User, *, user_agent: str | None, ip: str | None,
-                  family_id: uuid.UUID | None = None, replaces: RefreshToken | None = None) -> TokenPair:
+                  family_id: uuid.UUID | None = None, replaces: RefreshToken | None = None,
+                  code_to: str | None = None) -> TokenPair:
     raw = security.new_refresh_token()
     row = RefreshToken(
         user_id=user.id,
@@ -717,6 +743,10 @@ def _issue_tokens(db: Session, user: User, *, user_agent: str | None, ip: str | 
     if replaces is not None:
         replaces.revoked_at = _now()
         replaces.replaced_by = row.id
+    elif user.is_superadmin:
+        # Yangi kirish (token yangilanishi emas): panelga yoziladi, worker ikkala raqam Telegramiga yuboradi (sql/083)
+        db.execute(text("SELECT app.superadmin_login_notice(:u, :ip, :d, :c)"),
+                   {"u": user.id, "ip": ip, "d": device_name(user_agent), "c": code_to})
     access, ttl = security.create_access_token(user.id, user.token_version)
     return TokenPair(access_token=access, refresh_token=raw, expires_in=ttl)
 

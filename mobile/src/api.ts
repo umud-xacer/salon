@@ -119,6 +119,7 @@ export type Membership = {
   business_id: number;
   business_name: string;
   business_kind?: string;
+  business_status?: 'pending' | 'active' | 'blocked';   // pending — ariza, Super Admin tasdig'ini kutmoqda
   branch_name?: string | null;
   role: 'owner' | 'manager' | 'receptionist' | 'staff';   // owner — direktor (backend member_role)
   panel?: 'staff' | 'admin';

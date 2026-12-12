@@ -189,7 +189,8 @@ export function SubscriptionsPage() {
   const [text, setText] = useState("");
   const [openedId, setOpenedId] = useState<number | null>(null);
 
-  const all = businesses.data ?? [];
+  // Tasdiqlanmagan arizada obuna hali boshlanmagan — "muddati o'tgan" bo'lib ko'rinmasin
+  const all = useMemo(() => (businesses.data ?? []).filter((b) => b.status !== "pending"), [businesses.data]);
   const counts = useMemo(() => all.reduce((m, b) => ({ ...m, [stateOf(b)]: (m[stateOf(b)] ?? 0) + 1 }),
     {} as Partial<Record<State, number>>), [all]);
   // Oylik kutilayotgan tushum: muddatli, bloklanmagan muassasalar narxi (muddatsizlar pul to'lamaydi deb hisoblanmaydi)

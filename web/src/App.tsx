@@ -27,6 +27,9 @@ const DirectorsPage = lazy(() =>
 const AuditPage = lazy(() =>
   import("./modules/superadmin/AuditPage").then((m) => ({ default: m.AuditPage })),
 );
+const LoginAlertsPage = lazy(() =>
+  import("./modules/superadmin/LoginAlertsPage").then((m) => ({ default: m.LoginAlertsPage })),
+);
 const PricingPage = lazy(() =>
   import("./modules/superadmin/PricingPage").then((m) => ({ default: m.PricingPage })),
 );
@@ -80,6 +83,7 @@ export function App() {
                   <Route path="direktorlar" element={<DirectorsPage />} />
                   <Route path="foydalanuvchilar" element={<Navigate to="/superadmin/direktorlar" replace />} />
                   <Route path="jurnal" element={<AuditPage />} />
+                  <Route path="kirishlar" element={<LoginAlertsPage />} />
                   <Route path="turlar" element={<BusinessTypesPage />} />
                   <Route path="narxlar" element={<PricingPage />} />
                   <Route path="obunalar" element={<SubscriptionsPage />} />

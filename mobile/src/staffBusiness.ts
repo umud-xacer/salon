@@ -31,7 +31,8 @@ export const canSeeInventory = (m: Membership) =>
   !!m.permissions?.includes('inventory.view') && (m.modules ? m.modules.includes('inventory') : true);
 
 /** "Tovarlarim": Ombor moduli yoqilgan muassasada har bir xodim o'ziga berilgan tovarlarni ko'radi (sql/075) */
-export const canSeeStaffStock = (m: Membership) => !!m.modules?.includes('inventory');
+export const canSeeStaffStock = (m: Membership) =>
+  m.business_status !== 'pending' && !!m.modules?.includes('inventory');
 
 /** "Oylik" (o'z oyligi): Oylik moduli yoqilgan bo'lsa, direktordan tashqari hammaga (veb "Oyliklarim" bilan bir xil).
  *  Modul o'chiq bo'lsa oylik umuman hisoblanmaydi — bo'sh tab ko'rsatilmaydi */

@@ -1,13 +1,15 @@
 // Super Admin chap menyusi: "Salonlar" (hammasi), uning ostida har bir muassasa turi, keyin "Muassasa turlari".
-import { Activity, BadgeDollarSign, ClipboardCheck, BarChart3, Building2, CalendarClock, Ear, Layers, Leaf, Pill, Scissors, ScrollText, Smile, Sparkles, Stethoscope, Store, Users, Globe, type LucideIcon } from "lucide-react";
+import { Activity, BadgeDollarSign, ClipboardCheck, BarChart3, Building2, CalendarClock, Ear, KeyRound, Layers, Leaf, Pill, Scissors, ScrollText, Smile, Sparkles, Stethoscope, Store, Users, Globe, type LucideIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+import { api } from "../../api/client";
 import { adminSignupCount } from "../../api/onboarding";
 
 import { FaceCare } from "../../components/icons/FaceCare";
 import { AppShell, type NavItem } from "../../layouts/AppShell";
 import { useBusinessTypes } from "./BusinessTypesPage";
+import { LOGIN_ALERTS_COUNT_KEY } from "./loginAlertsKey";
 import { typeUrl, typeName } from "./typeWording";
 
 import { t } from "../../i18n";
@@ -20,8 +22,14 @@ export function SuperAdminShell({ children }: { children: ReactNode }) {
   const types = useBusinessTypes();
   // Yangi arizalar soni — har daqiqada yangilanadi
   const pending = useQuery({ queryKey: ["signup-count"], queryFn: adminSignupCount, refetchInterval: 60_000 });
+  const logins = useQuery({
+    queryKey: LOGIN_ALERTS_COUNT_KEY,
+    queryFn: () => api<{ unread: number }>("/superadmin/login-alerts/count"),
+    refetchInterval: 60_000,
+  });
   const nav: NavItem[] = [
     { to: "/superadmin/arizalar", label: t("Arizalar"), icon: ClipboardCheck, badge: pending.data?.pending || undefined },
+    { to: "/superadmin/kirishlar", label: t("Panelga kirishlar"), icon: KeyRound, badge: logins.data?.unread || undefined },
     { to: "/superadmin/statistika", label: t("Statistika"), icon: BarChart3 },
     { to: "/superadmin/analitika", label: t("Analitika"), icon: Activity },
     { to: "/superadmin", label: t("Muassasalar"), icon: Building2, end: true,

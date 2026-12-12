@@ -29,6 +29,7 @@ const typeLabel = (c: BusinessType) => (c.is_active ? typeName(c) : t("{a} (o'ch
 
 export function StatusBadge({ b }: { b: BusinessAdmin }) {
   if (b.status === "blocked") return <Badge tone="red">{t("Bloklangan")}</Badge>;
+  if (b.status === "pending") return <Badge tone="amber">{t("Tasdiq kutilmoqda")}</Badge>;
   if (!b.operational) return <Badge tone="amber">{t("To'xtatilgan")}</Badge>;
   return <Badge tone="green">{t("Faol")}</Badge>;
 }
@@ -515,7 +516,9 @@ function SubscriptionTab({ business: b }: { business: BusinessAdmin }) {
         ) : (
           <Button onClick={() => update.mutate({ is_active: true })}>{t("Obunani yoqish")}</Button>
         )}
-        {b.status === "blocked" ? (
+        {b.status === "pending" ? (
+          <p className="basis-full text-muted">{t("Bu yangi ariza. Uni «Arizalar» bo'limidan tasdiqlang yoki rad eting.")}</p>
+        ) : b.status === "blocked" ? (
           <Button variant="secondary" onClick={() => block.mutate("active")}>{t("Blokdan chiqarish")}</Button>
         ) : (
           <Button variant="danger" onClick={() => block.mutate("blocked")}>{t("Bloklash")}</Button>
