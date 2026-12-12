@@ -14,6 +14,7 @@ export const RU: Record<string, string> = {
 
   // ── Qobiq ──
   "Menyuni yopish": "Закрыть меню",
+  "Pastdagi bo'limlarni ko'rsatish": "Показать разделы ниже",
   "Menyu": "Меню",
   "Ismni tahrirlash": "Изменить имя",
   "Parolni o'zgartirish": "Изменить пароль",

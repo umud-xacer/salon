@@ -37,6 +37,10 @@ export function StatusBadge({ b }: { b: BusinessAdmin }) {
 const mainCompanies = (list: BusinessAdmin[], exceptId?: number) =>
   list.filter((x) => !x.parent_id && x.id !== exceptId).sort((a, b) => a.name.localeCompare(b.name));
 
+/** Yangi muassasada standart yoqiladigan modullar — barcha yo'nalishda bir xil (server: BusinessCreate.modules, sql/070).
+ *  Faqat booking bo'lsa, direktorda Kassa, Xarajatlar, Hisobotlar, Ombor, Oylik ko'rinmaydi */
+const BASE_MODULES = ["booking", "finance", "inventory", "payroll", "reviews"];
+
 export function CreateBusinessDialog({ modules, businesses, onClose }: {
   modules: ModuleInfo[]; businesses: BusinessAdmin[]; onClose: () => void;
 }) {
@@ -60,7 +64,7 @@ export function CreateBusinessDialog({ modules, businesses, onClose }: {
   const [days, setDays] = useState("14");
   // To'lov rejimi: activation — bugundan 1-sanagacha kunbay, muhlat ichida to'lanadi (sql/043)
   const [billingMode, setBillingMode] = useState<"activation" | "trial" | "unlimited">("activation");
-  const [picked, setPicked] = useState<string[]>(["booking"]);
+  const [picked, setPicked] = useState<string[]>(BASE_MODULES);
   // Ishlash formati (062): yakka — direktor o'zi yagona mutaxassis; xodim qo'shilsa jamoaga o'zi o'tadi
   const [workMode, setWorkMode] = useState<"solo" | "team">("solo");
 
@@ -112,6 +116,7 @@ export function CreateBusinessDialog({ modules, businesses, onClose }: {
     const p = parents.find((x) => String(x.id) === id);
     if (!p) return;
     if (!name.trim()) setName(p.name);
+    setPicked(p.modules);            // filial menyusi asosiy kompaniyanikidek
     if (!category && active.some((c) => c.id === p.category_id)) setCategory(String(p.category_id));
     if (!slugEdited) setSlug(slugFor(`${name.trim() || p.name} ${branchName}`, type ?? active.find((c) => c.id === p.category_id)));
   };

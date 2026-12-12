@@ -264,7 +264,8 @@ class BusinessCreate(BaseModel):
     owner_password: str | None = Field(default=None, max_length=128)   # direktorning boshlang'ich paroli
     parent_id: int | None = Field(default=None, ge=1)                    # asosiy kompaniya (filial yaratilsa)
     branch_name: str | None = Field(default=None, max_length=80)         # "Chilonzor filiali"
-    modules: list[str] = ["booking"]
+    # Barcha yo'nalishlarda bir xil asosiy to'plam (o'zi ro'yxatdan o'tganda ham shu, sql/070)
+    modules: list[str] = ["booking", "finance", "inventory", "payroll", "reviews"]
     subscription_days: int | None = Field(default=None, ge=1, le=3660)    # None = muddatsiz
     # activation — 1-sanagacha kunbay qarz, muhlat tugaguncha to'lanadi (sql/043); None — subscription_days bo'yicha
     billing_mode: Literal["activation", "trial", "unlimited"] | None = None
