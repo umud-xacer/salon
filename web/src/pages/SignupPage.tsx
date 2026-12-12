@@ -10,6 +10,7 @@ import { signupCategories, signupRegions, signupSubmit, signupTelegramPoll, sign
          type SignupPoll, type TeamSize } from "../api/onboarding";
 import { useAuth } from "../auth/AuthProvider";
 import { FaceCare } from "../components/icons/FaceCare";
+import { LocateAddress } from "../components/LocateAddress";
 import { PasswordField } from "../components/PasswordField";
 import { ErrorNote, Logo } from "../components/ui";
 import { getLang, LangSwitch, t } from "../i18n";
@@ -263,6 +264,8 @@ export function SignupPage() {
                 <input className={field} value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300}
                   placeholder={t("Ko'cha, uy (xaritadagi joyni keyin panelda belgilaysiz)")} />
               </label>
+              <LocateAddress token={verified?.signup_token ?? ""} value={{ region, city, address }}
+                onFill={(v) => { setRegion(v.region); setCity(v.city); setAddress(v.address); }} />
               <label className="block text-sm font-medium text-slate-700">{t("Muassasa telefoni")}
                 <input className={field} value={contact} onChange={(e) => setContact(e.target.value)} inputMode="tel"
                   placeholder={verified?.phone ?? "+998"} />

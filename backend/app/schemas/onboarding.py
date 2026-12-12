@@ -42,6 +42,12 @@ class SignupIn(BaseModel):
         return normalize_phone(v) if v and v.strip() else None
 
 
+class SignupAddressIn(BaseModel):
+    signup_token: str = Field(min_length=20, max_length=2000)
+    lat: float = Field(ge=37, le=46)                            # O'zbekiston hududi (/geo/address bilan bir xil)
+    lng: float = Field(ge=55, le=74)
+
+
 class Readiness(BaseModel):
     logged_in: bool = False
     services: bool = False

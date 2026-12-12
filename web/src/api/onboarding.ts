@@ -1,6 +1,6 @@
 // Direktorning o'zi ro'yxatdan o'tishi va 5 kunlik sinov (backend: app/api/v1/onboarding.py, sql/070).
 import { api, json, publicGet, publicPost } from "./client";
-import type { LoginResponse, Region } from "./types";
+import type { LoginResponse, Region, ReverseAddress } from "./types";
 
 export type TeamSize = "1" | "2-5" | "6-10" | "11-20" | "21+";
 
@@ -61,6 +61,9 @@ export const signupCategories = () => publicGet<SignupCategory[]>("/onboarding/c
 export const signupTelegramStart = () =>
   publicPost<{ nonce: string; url: string; expires_in: number }>("/onboarding/telegram/start", {});
 export const signupTelegramPoll = (nonce: string) => publicPost<SignupPoll>("/onboarding/telegram/poll", { nonce });
+/** Joriy joylashuv -> manzil. Token so'rov tanasida: havola va jurnallarda qolmasin */
+export const signupAddress = (signupToken: string, lat: number, lng: number) =>
+  publicPost<ReverseAddress>("/onboarding/address", { signup_token: signupToken, lat, lng });
 export const signupSubmit = (body: SignupBody) => publicPost<SignupResult>("/onboarding/signup", body);
 
 export const businessOnboarding = (businessId: number) => api<Onboarding>(`/businesses/${businessId}/onboarding`);

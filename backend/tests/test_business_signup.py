@@ -247,3 +247,37 @@ def test_session_refresh_counts_as_activity(client, bot, superadmin, owner_db):
     assert client.get(f"{API}/businesses/{bid}/onboarding", headers=h).json()["readiness"]["logged_in"] is False
     assert client.post(f"{API}/auth/refresh", json={"refresh_token": s["refresh_token"]}).status_code == 200
     assert client.get(f"{API}/businesses/{bid}/onboarding", headers=h).json()["readiness"]["logged_in"] is True
+
+
+def test_signup_address_from_location(client, bot, monkeypatch):
+    """"Joriy manzilni aniqlash": faqat telefoni tasdiqlangan odamga; xizmat yiqilsa — 503, ariza baribir ketadi."""
+    from app.services import nominatim
+    from tests.test_address import CHILONZOR
+    monkeypatch.setattr(nominatim, "_fetch", lambda lat, lng: CHILONZOR)
+    nominatim._cache.clear()
+    phone = new_phone()
+    v = verify_phone(client, phone)
+    body = {"signup_token": v["signup_token"], "lat": 41.2756, "lng": 69.2036}
+    r = client.post(f"{API}/onboarding/address", json=body)
+    assert r.status_code == 200, r.text
+    found = r.json()
+    assert (found["region"], found["district"]) == ("Toshkent shahri", "Chilonzor tumani") and found["address"]
+    # Ro'yxatdagi qiymatlarning aynan o'zi — tanlov maydonida tanlanadi
+    region = next(x for x in client.get(f"{API}/onboarding/regions").json() if x["name"] == found["region"])
+    assert found["district"] in region["districts"]
+
+    assert client.post(f"{API}/onboarding/address", json=body | {"signup_token": "x" * 40}).status_code == 401
+    assert client.post(f"{API}/onboarding/address", json={"lat": 41.2, "lng": 69.2}).status_code == 422
+    assert client.post(f"{API}/onboarding/address", json=body | {"lat": 51.5, "lng": 0.1}).status_code == 422
+
+    def down(lat, lng):
+        raise nominatim.AddressUnavailable("x")
+    monkeypatch.setattr(nominatim, "_fetch", down)
+    r = client.post(f"{API}/onboarding/address", json=body | {"lat": 40.1, "lng": 67.1})
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "geocoder_unavailable"
+    # Token sarflanmagan: ariza shu manzil bilan yuboriladi
+    r = client.post(f"{API}/onboarding/signup", json={
+        "signup_token": v["signup_token"], "full_name": "Dilnoza Karimova", "password": PW, "category_id": 1,
+        "team_size": "1", "business_name": "Manzilli Salon", "region": found["region"], "city": found["district"],
+        "address": found["address"]})
+    assert r.status_code == 201, r.text

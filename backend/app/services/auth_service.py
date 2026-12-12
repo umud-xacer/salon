@@ -817,6 +817,11 @@ def _decode_signup_token(token: str) -> dict:
     return c
 
 
+def check_signup_token(token: str) -> None:
+    """Telefoni tasdiqlangan, hali hisobi yo'q odam (ro'yxatdan o'tish yordamchi so'rovlari uchun)."""
+    _decode_signup_token(token)
+
+
 def signup_account(db: Session, token: str, full_name: str, password: str, user_agent: str | None,
                    ip: str | None) -> tuple[User, TokenPair, bool]:
     """Telefoni tasdiqlangan direktor: yangi hisob (parol bilan) yoki mavjud hisob (o'z paroli tekshiriladi)."""

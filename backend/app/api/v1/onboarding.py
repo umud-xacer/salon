@@ -14,10 +14,10 @@ from app.api.deps import client_meta, get_auth_db, get_db, require_superadmin
 from app.api.v1.auth import _login_out
 from app.core.config import get_settings
 from app.db.session import api_session
-from app.api.v1.geo import regions as _regions
+from app.api.v1.geo import address as _address, regions as _regions
 from app.schemas import LoginOut, TelegramStartOut
-from app.schemas.catalog import CategoryOut, RegionOut
-from app.schemas.onboarding import (OnboardingOut, Readiness, SignupAdminOut, SignupApproveIn, SignupIn, SignupPollIn,
+from app.schemas.catalog import CategoryOut, RegionOut, ReverseAddressOut
+from app.schemas.onboarding import (OnboardingOut, Readiness, SignupAddressIn, SignupAdminOut, SignupApproveIn, SignupIn, SignupPollIn,
                                     SignupPollOut, SignupRejectIn, TrialEventOut)
 from app.services import auth_service, media
 
@@ -34,8 +34,16 @@ class SignupOut(LoginOut):
 # ─── Ochiq: ro'yxatdan o'tish ───────────────────────────────────────────────
 @router.get("/regions", response_model=list[RegionOut])
 def signup_regions():
-    """Viloyat va tumanlar (statik ro'yxat) — ro'yxatdan o'tayotgan hali kirmagan. Geokoder bu yerda yo'q."""
+    """Viloyat va tumanlar (statik ro'yxat) — ro'yxatdan o'tayotgan hali kirmagan."""
     return _regions()
+
+
+@router.post("/address", response_model=ReverseAddressOut)
+def signup_address(body: SignupAddressIn):
+    """"Joriy manzilni aniqlash": nuqta -> viloyat, tuman, ko'cha (OpenStreetMap). Telefoni tasdiqlangan odamga
+    (signup_token) — begonalar geokoder limitini sarflamasin. Koordinata saqlanmaydi."""
+    auth_service.check_signup_token(body.signup_token)
+    return _address(body.lat, body.lng)
 
 
 @router.get("/categories", response_model=list[CategoryOut])
