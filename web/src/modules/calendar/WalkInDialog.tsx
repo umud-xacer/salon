@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import { api, ApiError, json } from "../../api/client";
 import type { Appointment, Client, Membership, ReceptionOptions, WalkInOption } from "../../api/types";
-import { formatMoney, formatTime, normalizePhone } from "../../components/format";
+import { formatDuration, formatMoney, formatTime, normalizePhone } from "../../components/format";
 import { Badge, Button, Empty, ErrorNote, inputClass, Spinner } from "../../components/ui";
 import { Modal } from "../../components/Modal";
 import { dyn, t } from "../../i18n";
@@ -23,6 +23,7 @@ export function WalkInDialog({ membership, onClose, onBooked }: {
   const [name, setName] = useState("");
   const [serviceId, setServiceId] = useState<number | null>(null);
   const [memberId, setMemberId] = useState<number | null>(null);      // null = istalgan bo'sh mutaxassis
+  const [outside, setOutside] = useState(false);                      // ish vaqtidan tashqari — ataylab tasdiq
   const [note, setNote] = useState("");
 
   const options = useQuery({
@@ -44,7 +45,8 @@ export function WalkInDialog({ membership, onClose, onBooked }: {
   const free = staff.data?.filter((s) => s.free) ?? [];
   const anyAvailable = free.some((s) => s.on_shift);
   const chosen = free.find((s) => s.member_id === memberId) ?? null;
-  const canSubmit = chosen !== null || (memberId === null && anyAvailable);
+  const needsOutside = chosen !== null && !chosen.on_shift;
+  const canSubmit = chosen !== null ? chosen.on_shift || outside : memberId === null && anyAvailable;
 
   const digits = phone.replace(/\D/g, "");
   const canSearch = membership.permissions.includes("clients.view") && digits.length >= 3 && name.trim().length < 2;
@@ -59,7 +61,8 @@ export function WalkInDialog({ membership, onClose, onBooked }: {
       service_id: selectedService,
       member_id: chosen?.member_id ?? null,
       client_name: name,
-      client_phone: normalizePhone(phone),
+      client_phone: phone.trim() ? normalizePhone(phone) : null,
+      outside_hours: needsOutside && outside,
       note: note.trim() || null,
     })),
     onSuccess: async (appointment) => {
@@ -71,6 +74,7 @@ export function WalkInDialog({ membership, onClose, onBooked }: {
       // Mutaxassisni boshqa qabulxona hozirgina band qildi
       if (e instanceof ApiError && e.status === 409) {
         setMemberId(null);
+        setOutside(false);
         void staff.refetch();
       }
     },
@@ -92,8 +96,8 @@ export function WalkInDialog({ membership, onClose, onBooked }: {
             {t("Yozilmasdan kelgan {a} hozir bo'sh mutaxassisga shu daqiqadan yoziladi.", { a: v.clientOne.toLowerCase() })}
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-sm">{t("Telefon")}
-              <input className={inputClass} type="tel" required data-autofocus placeholder="90 123 45 67" value={phone}
+            <label className="block text-sm">{t("Telefon (ixtiyoriy)")}
+              <input className={inputClass} type="tel" data-autofocus placeholder="90 123 45 67" value={phone}
                 onChange={(e) => setPhone(e.target.value)} />
             </label>
             <label className="block text-sm">{v.clientOne}{" "}{t("ismi")}
@@ -103,9 +107,9 @@ export function WalkInDialog({ membership, onClose, onBooked }: {
           </div>
           {canSearch && (clients.data?.length ?? 0) > 0 && (
             <ul className="rounded-lg border border-line text-sm">
-              {clients.data!.map((c) => (
+              {clients.data!.filter((c) => c.phone).map((c) => (
                 <li key={c.id}>
-                  <button type="button" onClick={() => { setPhone(c.phone); setName(c.full_name); }}
+                  <button type="button" onClick={() => { setPhone(c.phone ?? ""); setName(c.full_name); }}
                     className="flex w-full justify-between px-3 py-2 text-left hover:bg-page">
                     <span>{c.full_name}</span>
                     <span className="text-muted tabular-nums">{c.phone}</span>
@@ -147,11 +151,11 @@ export function WalkInDialog({ membership, onClose, onBooked }: {
                   <li key={s.member_id}>
                     <label className={`flex items-center gap-3 px-3 py-2 ${s.free ? "cursor-pointer hover:bg-page" : "opacity-60"}`}>
                       <input type="radio" name="walk-in-staff" disabled={!s.free} checked={memberId === s.member_id}
-                        onChange={() => setMemberId(s.member_id)} />
+                        onChange={() => { setMemberId(s.member_id); setOutside(false); }} />
                       <span className="min-w-0 flex-1">
                         <span className="block break-words">{s.full_name}</span>
                         <span className="block text-xs text-muted">
-                          {[dyn(s.title), formatMoney(s.price)].filter(Boolean).join(" · ")}
+                          {[dyn(s.title), formatDuration(s.duration_min), formatMoney(s.price)].filter(Boolean).join(" · ")}
                         </span>
                       </span>
                       {!s.free
@@ -162,6 +166,12 @@ export function WalkInDialog({ membership, onClose, onBooked }: {
                   </li>
                 ))}
               </ul>
+            )}
+            {needsOutside && (
+              <label className="mt-2 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
+                <input type="checkbox" className="mt-0.5" checked={outside} onChange={(e) => setOutside(e.target.checked)} />
+                <span>{t("Hozir {a} ish vaqtida emas yoki xizmat ish vaqti ichida tugamaydi. Baribir qabul qilinsin.", { a: chosen!.full_name })}</span>
+              </label>
             )}
           </fieldset>
 

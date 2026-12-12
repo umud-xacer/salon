@@ -60,14 +60,14 @@ class ReceptionBooking(BaseModel):
     service_id: int = Field(ge=1)
     starts_at: AwareDatetime
     client_name: str = Field(min_length=2, max_length=120)
-    client_phone: str
+    client_phone: str | None = None                     # ko'chadan kelgan mijoz telefonini aytmasligi mumkin
     note: str | None = Field(default=None, max_length=500)
     resource_id: int | None = Field(default=None, ge=1)   # qo'lda tanlangan xona/kreslo (bo'lmasa — avtomatik)
 
     @field_validator("client_phone")
     @classmethod
-    def _norm(cls, v: str) -> str:
-        return normalize_phone(v)
+    def _norm(cls, v: str | None) -> str | None:
+        return normalize_phone(v) if v and v.strip() else None
 
     @field_validator("client_name")
     @classmethod

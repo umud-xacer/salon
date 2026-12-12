@@ -13,7 +13,7 @@ Source = Literal["instagram", "telegram", "recommendation", "walk_by", "google",
 class ClientOut(BaseModel):
     id: int
     full_name: str
-    phone: str
+    phone: str | None                                   # telefonsiz kelgan mijozda bo'lmasligi mumkin (085)
     notes: str | None                                   # eski bitta izoh (mobil API uchun); panel — /notes
     has_account: bool                                   # mobil ilovada hisobi bor
     visits: int                                         # yakunlangan tashriflar

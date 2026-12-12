@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_permission
+from app.api.deps import get_db, require_any_permission, require_permission
 from app.api.v1.appointments import _get
 from app.schemas.appointments import AppointmentOut
 from app.schemas.visits import (LineIn, LineOut, ReceiptOut, ReceiptPayment, ReceiptSection, VisitLines, WalkInBooking,
@@ -18,6 +18,7 @@ from app.schemas.visits import (LineIn, LineOut, ReceiptOut, ReceiptPayment, Rec
 router = APIRouter(prefix="/businesses/{business_id}", tags=["visits"])
 
 _booking = require_permission("appointments.manage")
+_booking_any = require_any_permission("appointments.manage", "appointments.manage_own")   # xodim — faqat o'ziga (baza)
 
 _NOT_FOUND = HTTPException(404, detail={"code": "not_found", "message": "Bron topilmadi"})
 
@@ -130,8 +131,9 @@ def receipt(appointment_id: int = Path(ge=1), business_id: int = Depends(_viewer
 
 
 @router.get("/reception/walk-in", response_model=list[WalkInOption])
-def walk_in_options(service_id: int = Query(ge=1), business_id: int = Depends(_booking), db: Session = Depends(get_db)):
-    """Yozilmasdan kelgan mijoz uchun: shu xizmatni bajaradiganlar, avval hozir bo'sh va ish vaqtidagilar."""
+def walk_in_options(service_id: int = Query(ge=1), business_id: int = Depends(_booking_any), db: Session = Depends(get_db)):
+    """Yozilmasdan kelgan mijoz uchun: shu xizmatni bajaradiganlar, avval hozir bo'sh va ish vaqtidagilar.
+    Xodimga — faqat o'zi (chegarani baza tekshiradi)."""
     rows = db.execute(text("""
         SELECT member_id, full_name, title, price, duration_min, free, busy_until, on_shift
           FROM app.walk_in_options(:b, :s)
@@ -140,11 +142,11 @@ def walk_in_options(service_id: int = Query(ge=1), business_id: int = Depends(_b
 
 
 @router.post("/reception/walk-in", response_model=AppointmentOut, status_code=201)
-def walk_in(body: WalkInBooking, business_id: int = Depends(_booking), db: Session = Depends(get_db)):
+def walk_in(body: WalkInBooking, business_id: int = Depends(_booking_any), db: Session = Depends(get_db)):
     """Shu daqiqadan yozadi va darhol "keldi" holatiga o'tkazadi — to'lovni shu zahoti olish mumkin."""
-    appointment_id = db.scalar(text("SELECT app.walk_in_book(:b, :m, :s, :name, :phone, :note)"),
+    appointment_id = db.scalar(text("SELECT app.walk_in_book(:b, :m, :s, :name, :phone, :note, :outside)"),
                                {"b": business_id, "m": body.member_id, "s": body.service_id,
                                 "name": body.client_name, "phone": body.client_phone,
-                                "note": (body.note or "").strip() or None})
+                                "note": (body.note or "").strip() or None, "outside": body.outside_hours})
     db.commit()
     return _get(db, appointment_id)

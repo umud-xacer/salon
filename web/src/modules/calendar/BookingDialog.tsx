@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { api, ApiError, json } from "../../api/client";
 import type { Appointment, Client, Membership, ReceptionOptions, Slot } from "../../api/types";
-import { formatMoney, normalizePhone, todayIso } from "../../components/format";
+import { formatMoney, formatTime, normalizePhone, todayIso } from "../../components/format";
 import { Button, Empty, ErrorNote, Spinner } from "../../components/ui";
 import { Modal } from "../../components/Modal";
 import type { WaitlistPrefill } from "./WaitlistDialog";
@@ -98,7 +98,7 @@ export function BookingDialog({ membership, preset, onClose, onBlockInstead, onW
           service_id: selectedService,
           starts_at: slot!.starts_at,
           client_name: name,
-          client_phone: normalizePhone(phone),
+          client_phone: phone.trim() ? normalizePhone(phone) : null,
           note: note.trim() || null,
           resource_id: preset.resourceId ?? null,
         }),
@@ -123,7 +123,7 @@ export function BookingDialog({ membership, preset, onClose, onBlockInstead, onW
   };
 
   const pickClient = (c: Client) => {
-    setPhone(c.phone);
+    setPhone(c.phone ?? "");
     setName(c.full_name);
   };
 
@@ -132,7 +132,7 @@ export function BookingDialog({ membership, preset, onClose, onBlockInstead, onW
     setSlot(null);
   };
 
-  const suggestions = (clients.data ?? []).filter((c) => c.phone !== normalizePhone(phone));
+  const suggestions = (clients.data ?? []).filter((c) => c.phone && c.phone !== normalizePhone(phone));
 
   return (
     <Modal title={t("Yangi bron")} onClose={onClose}>
@@ -149,11 +149,10 @@ export function BookingDialog({ membership, preset, onClose, onBlockInstead, onW
         <form onSubmit={submit} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm">
-              {t("Telefon")}
+              {t("Telefon (ixtiyoriy)")}
               <input
                 className={field}
                 type="tel"
-                required
                 placeholder="90 123 45 67"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -271,7 +270,7 @@ export function BookingDialog({ membership, preset, onClose, onBlockInstead, onW
 
           {book.error && <ErrorNote error={book.error} />}
           <div className="flex items-center justify-between gap-3 pt-1">
-            <span className="text-sm text-muted">{service ? formatMoney(service.price) : ""}</span>
+            <span className="text-sm text-muted">{slot ? `${slot.time}–${formatTime(slot.ends_at)} · ` : ""}{service ? formatMoney(service.price) : ""}</span>
             <Button type="submit" disabled={!slot || book.isPending}>
               {t("Bron qilish")}
             </Button>

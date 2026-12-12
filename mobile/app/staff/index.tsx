@@ -2,7 +2,7 @@
 // muassasani. Amallar: tasdiqlash, "Mijoz keldi", boshlash, yakunlash, "Kelmadi", mijozga qo'ng'iroq.
 // Kim nima qila olishini server hal qiladi (guard_appointments, app.mark_arrived) — rad etilsa xabari ko'rsatiladi.
 // Yakunlangan bron: "To'lov qabul qilindi" (TZ 2026-12-11) — tasdiqlangandan keyingina hisobot va oylikka tushadi.
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert, AppState, FlatList, Linking, Platform, Pressable, RefreshControl, ScrollView, ScrollViewInstance, Text, View } from 'react-native';
 
@@ -10,7 +10,7 @@ import { StaffAlertsBanner } from '../../src/StaffAlerts';
 import { api, ApiError, StaffAppointment } from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { getLang, pickList, t } from '../../src/i18n';
-import { membershipTitle, ROLE_NAMES, seesAll, useStaffBusiness } from '../../src/staffBusiness';
+import { canBookAnyone, canBookSelf, membershipTitle, ROLE_NAMES, seesAll, useStaffBusiness } from '../../src/staffBusiness';
 import {
   Badge, Button, dayOf, EmptyState, FadeIn, Icon, makeStyles, money, timeOf, useTabSpace, useTheme, useTopInset, useType,
 } from '../../src/ui';
@@ -56,6 +56,11 @@ export default function StaffToday() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [marks, setMarks] = useState<Record<string, number>>({});   // sana -> faol bronlar soni (nuqta uchun)
   const strip = useRef<ScrollViewInstance>(null);
+
+  const router = useRouter();
+  const booked = useLocalSearchParams<{ day?: string; at?: string }>();
+  // Yangi bron qo'shilgach — o'sha kun ochiladi
+  useEffect(() => { if (booked.day) setDay(booked.day); }, [booked.day, booked.at]);
 
   const businessId = current?.business_id;
   const days = useMemo(() => Array.from({ length: 17 }, (_, i) => addDays(today(), i - 3)), []);
@@ -151,6 +156,7 @@ export default function StaffToday() {
   const done = active.filter((a) => a.status === 'completed').length;
   const revenue = active.filter((a) => a.status !== 'no_show').reduce((sum, a) => sum + a.total_price - (a.discount ?? 0), 0);
   const isToday = day === today();
+  const canBook = !!current && (canBookAnyone(current) || canBookSelf(current));
   const showMaster = current ? seesAll(current) : false;
   const firstName = me?.user.full_name?.trim().split(/\s+/)[0] ?? '';
 
@@ -215,6 +221,11 @@ export default function StaffToday() {
               <Stat value={String(done)} label={t("Yakunlangan")} />
               <Stat value={money(revenue)} label={isToday ? t("Kunlik tushum") : t("Kutilayotgan tushum")} />
             </View>
+            {canBook && (
+              <View style={{ marginTop: 14 }}>
+                <Button title={t("Yangi bron")} icon="add" onPress={() => router.push({ pathname: '/staff-booking', params: { day } })} />
+              </View>
+            )}
             <StaffAlertsBanner />
             {error && <Text style={{ color: c.danger, marginTop: 12 }}>{error}</Text>}
             <Text style={[ty.h2, { marginTop: 22, marginBottom: 10 }]}>{isToday ? t("Bugungi bronlar") : t("Bronlar")}</Text>

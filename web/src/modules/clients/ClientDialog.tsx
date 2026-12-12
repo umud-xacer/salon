@@ -50,7 +50,7 @@ export function ClientDialog({ businessId, client, onClose }: {
         full_name: name.trim(), birth_date: birthDate || null, gender: gender || null, source: source || null,
         tags, alert: alert.trim() || null, allergies: allergies.trim() || null,
       };
-      if (!client?.has_account) body.phone = normalizePhone(phone);
+      if (!client?.has_account && phone.trim()) body.phone = normalizePhone(phone);
       if (!client && firstNote.trim()) body.notes = firstNote.trim();
       return client ? api(`${url}/${client.id}`, json("PATCH", body)) : api(url, json("POST", body));
     },
@@ -77,7 +77,7 @@ export function ClientDialog({ businessId, client, onClose }: {
               onChange={(e) => setName(e.target.value)} />
           </label>
           <label className="block text-sm">{t("Telefon")}
-            <input className={inputClass} type="tel" required disabled={client?.has_account} value={phone}
+            <input className={inputClass} type="tel" required={!client || !!client.phone} disabled={client?.has_account} value={phone}
               onChange={(e) => setPhone(e.target.value)} />
           </label>
         </div>

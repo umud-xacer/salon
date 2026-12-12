@@ -87,13 +87,14 @@ class WalkInBooking(BaseModel):
     service_id: int = Field(ge=1)
     member_id: int | None = Field(default=None, ge=1)     # None = bo'sh mutaxassislardan eng kam bandi
     client_name: str = Field(min_length=2, max_length=120)
-    client_phone: str
+    client_phone: str | None = None                     # ko'chadan kelgan mijoz telefonini aytmasligi mumkin
     note: str | None = Field(default=None, max_length=500)
+    outside_hours: bool = False                           # qabulxona ataylab: ish vaqtidan tashqari qabul
 
     @field_validator("client_phone")
     @classmethod
-    def _norm(cls, v: str) -> str:
-        return normalize_phone(v)
+    def _norm(cls, v: str | None) -> str | None:
+        return normalize_phone(v) if v and v.strip() else None
 
     @field_validator("client_name")
     @classmethod

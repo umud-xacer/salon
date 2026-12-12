@@ -36,7 +36,7 @@ export interface Membership {
   chain_id?: number | null;
   chain_name?: string | null;
   branch_name?: string | null;
-  has_reception?: boolean;          // faol Administrator bor: oddiy xodim bron/to'lov qilmaydi
+  has_reception?: boolean;          // faol Administrator bor: oddiy xodim to'lov olmaydi, bronni faqat o'ziga qo'shadi
 }
 
 export interface Me {
@@ -186,7 +186,7 @@ export interface Slot {
 export interface Client {
   id: number;
   full_name: string;
-  phone: string;
+  phone: string | null;      // telefonsiz kelgan mijoz (sql/085)
 }
 
 export interface ScheduleDay {

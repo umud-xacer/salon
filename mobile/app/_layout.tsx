@@ -94,7 +94,7 @@ const SETUP_SCREENS = { profile: 'onboarding', biometric: 'biometric' } as const
 // Rol tanlanmagan bo'lsa ochiq ekranlar ("Men mijozman / Men xodimman" va xodim kirishi)
 const ROLE_FREE = ['welcome', 'staff-login'];
 // Xodim sessiyasida ochiladigan ekranlar — qolgani (mijoz ekranlari) xodim kabinetiga qaytaradi
-const STAFF_SCREENS = ['staff', 'settings', 'biometric', 'alarm'];
+const STAFF_SCREENS = ['staff', 'staff-booking', 'settings', 'biometric', 'alarm'];
 
 /** Face ID yoqilgan bo'lsa: ilova ochilganda (va fondan qaytganda) shaxs tasdiqlanadi */
 function LockScreen({ onUnlock }: { onUnlock: () => void }) {
@@ -184,7 +184,7 @@ function Navigator() {
       } else if (!STAFF_SCREENS.includes(here)) {
         router.replace('/staff');
       }
-    } else if (here === 'staff') {
+    } else if (here === 'staff' || here === 'staff-booking') {
       router.replace('/');
     }
   }, [ready, nav?.key, setup, role, me, segments, router]);
@@ -281,6 +281,7 @@ function Navigator() {
       <Stack.Screen name="welcome" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="staff-login" options={{ headerShown: false }} />
       <Stack.Screen name="staff" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
+      <Stack.Screen name="staff-booking" options={{ title: t("Yangi bron") }} />
       <Stack.Screen name="login" options={{ headerShown: false }} />
       <Stack.Screen name="otp" options={{ headerShown: false }} />
       <Stack.Screen name="telegram-wait" options={{ headerShown: false }} />

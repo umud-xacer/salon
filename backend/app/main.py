@@ -105,6 +105,7 @@ _DB_ERRORS = {
     "P0421": (409, "line_not_removable", "Bu xizmatni olib tashlab bo'lmaydi: oxirgi xizmat yoki puli to'langan"),
     "P0422": (409, "advance_settled", "Bu avans oylikdan ayirilgan, endi bekor qilib bo'lmaydi"),
     "P0423": (409, "nobody_free", "Hozir bo'sh mutaxassis yo'q"),
+    "P0471": (409, "outside_hours", "Mutaxassis hozir ish vaqtida emas yoki xizmat ish vaqti ichida tugamaydi"),
     "P0424": (409, "resource_busy", "Bu vaqtda bo'sh xona yoki kreslo yo'q. Boshqa vaqt yoki resursni tanlang"),
     "P0425": (409, "resource_not_suitable", "Tanlangan xona yoki kreslo bu xizmatga mos emas"),
     "P0426": (409, "already_checked_in", "Bugun allaqachon kelganingiz belgilangan"),

@@ -26,6 +26,10 @@ export const ROLE_NAMES: Record<Membership['role'], string> = {
 /** Xodim faqat o'z bronlarini ko'radi (RLS); direktor/admin/qabulxona — butun muassasani */
 export const seesAll = (m: Membership) => m.role !== 'staff';
 
+/** Bron qo'shish: istalgan mutaxassisga (qabulxona, direktor) yoki faqat o'ziga (mutaxassis, sql/085) */
+export const canBookAnyone = (m: Membership) => !!m.permissions?.includes('appointments.manage');
+export const canBookSelf = (m: Membership) => !!m.permissions?.includes('appointments.manage_own');
+
 /** Ombor (faqat ko'rish): inventory.view huquqi va muassasada Ombor moduli (server bilan bir xil) */
 export const canSeeInventory = (m: Membership) =>
   !!m.permissions?.includes('inventory.view') && (m.modules ? m.modules.includes('inventory') : true);

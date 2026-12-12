@@ -18,7 +18,7 @@ export function MyBookingsPage({ membership }: { membership: Membership }) {
   return (
     <>
       <PageTitle title={t("Mening bronlarim")} action={
-        // Administrator bor bo'lsa tugma o'chiq ko'rinadi (TZ): bronni qabulxona qo'shadi
+        // O'ziga bron — qabulxona bo'lsa ham (sql/085); direktor huquqni olib qo'ygan bo'lsa tugma o'chiq
         <Button onClick={() => setCreating(true)} disabled={!book}
           title={book ? undefined : t("Bronlarni qabulxona qo'shadi")}>{t("Yangi bron")}</Button>
       } />

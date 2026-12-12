@@ -1,6 +1,7 @@
 """Qabulxona rejimi (TZ 2026-11-15): oddiy xodim huquqi muassasada Administrator bor-yo'qligiga qarab.
 
-A) Administrator bor — xodim bron yarata olmaydi, to'lov ololmaydi (direktor alohida huquq bergan bo'lsa ham).
+A) Administrator bor — xodim faqat O'ZIGA bron qo'shadi (TZ 2026-12-12, sql/085), boshqaga bron va to'lov yopiq
+   (direktor alohida huquq bergan bo'lsa ham).
 B) Administrator yo'q — xodim faqat o'ziga bron qo'shadi va faqat o'z mijozidan to'lov oladi.
 """
 import pytest
@@ -101,12 +102,14 @@ def test_with_reception_staff_is_locked(client, biz, ctx):
 
     has_rec, p = perms(client, a["tokens"], biz)
     assert has_rec is True
-    assert not ({"appointments.manage_own", "payments.accept_own"} & p)
+    assert "appointments.manage_own" in p and not ({"appointments.manage", "payments.accept", "payments.accept_own"} & p)
 
-    assert book(client, biz, ctx, a["tokens"], a, "14:00").status_code == 403
+    assert book(client, biz, ctx, a["tokens"], a, "14:00").status_code == 201        # o'ziga — mumkin
+    assert book(client, biz, ctx, a["tokens"], ctx["b"], "14:00").status_code == 403  # hamkasbiga — yo'q
+    assert book(client, biz, ctx, a["tokens"], None, "15:00").status_code == 403      # "istalgan" — yo'q
     assert pay(client, biz, a["tokens"], own["id"]).status_code == 403
     assert client.get(url(biz, "my-slots"), headers=auth_header(a["tokens"]),
-                      params={"service_id": ctx["service"]["id"], "date": str(ctx["day"])}).status_code == 403
+                      params={"service_id": ctx["service"]["id"], "date": str(ctx["day"])}).status_code == 200
     # O'z bronlari, holat belgilash va mijozlari — qoladi
     assert client.get(url(biz, f"appointments?date={ctx['day']}"), headers=auth_header(a["tokens"])).status_code == 200
     r = client.patch(url(biz, f"appointments/{own['id']}/status"), headers=auth_header(a["tokens"]),

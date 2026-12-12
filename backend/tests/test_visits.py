@@ -58,7 +58,7 @@ def ctx(client, biz):
     blood = service(client, biz, "Qon tahlili", 60_000, cats["Laboratoriya"])
     xray = service(client, biz, "Rentgen", 40_000)
     return {"cats": cats, "exam": exam, "blood": blood, "xray": xray,
-            "doctor": new_master(client, biz, exam, schedule=ALWAYS), "lab": add_member(client, biz, "staff"),
+            "doctor": new_master(client, biz, exam, schedule=ALWAYS, custom_duration=10), "lab": add_member(client, biz, "staff"),
             "rec": add_member(client, biz, "receptionist"), "day": day_from_today(biz, 1)}
 
 
@@ -400,7 +400,7 @@ def test_walk_in_takes_free_specialist_now(client, biz, ctx):
 
 
 def test_walk_in_any_staff_picks_least_busy(client, biz, ctx):
-    second = new_master(client, biz, ctx["exam"], schedule=ALWAYS)
+    second = new_master(client, biz, ctx["exam"], schedule=ALWAYS, custom_duration=10)
     visit(client, biz, ctx)                                                      # shifokorda ertaga bron — bugun teng
     first = walk_in(client, biz, ctx).json()
     other = walk_in(client, biz, ctx).json()
@@ -418,7 +418,7 @@ def test_walk_in_validation_and_permissions(client, superadmin, biz, ctx):
     assert walk_in(client, biz, ctx, tokens=stranger["owner"]).status_code == 403
     r = client.get(url(biz, "reception/walk-in"), headers=auth_header(ctx["doctor"]["tokens"]),
                    params={"service_id": ctx["exam"]["id"]})
-    assert r.status_code == 403
+    assert [o["member_id"] for o in r.json()] == [ctx["doctor"]["member"]["id"]]   # xodimga — faqat o'zi (sql/085)
 
 
 # ─── Hisobot ─────────────────────────────────────────────────────────────────

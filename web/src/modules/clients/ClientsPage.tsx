@@ -104,7 +104,7 @@ export function ClientsPage({ membership }: { membership: Membership }) {
                       <AlertTriangle size={14} className="shrink-0 text-amber-600" aria-label={t("Ogohlantirish bor")} />
                     )}
                   </span>
-                  <span className="block text-muted tabular-nums">{c.phone}</span>
+                  <span className="block text-muted tabular-nums">{c.phone ?? t("Telefon yo'q")}</span>
                   {(c.tags?.length ?? 0) > 0 && (
                     <span className="mt-1 flex flex-wrap gap-1">
                       {c.tags!.map((x) => <span key={x} className="rounded-full bg-primary/10 px-1.5 text-xs text-primary">{x}</span>)}

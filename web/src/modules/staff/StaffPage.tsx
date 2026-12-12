@@ -29,9 +29,9 @@ function ReceptionModeNote({ membership }: { membership: Membership }) {
     <p className="mb-3 flex items-start gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm text-muted">
       <Info size={16} aria-hidden className="mt-0.5 shrink-0" />
       {on
-        ? t("{a} bor: yangi bronlar va to'lovlarni faqat u (va siz) qabul qiladi. {b} faqat o'z jadvali, bronlari va mijozlarini ko'radi.",
+        ? t("{a} bor: to'lovlarni faqat u (va siz) qabul qiladi. {b} faqat o'ziga bron qo'sha oladi, o'z bronlari va mijozlarini ko'radi.",
             { a: v.receptionOne, b: v.staff })
-        : t("{a} yo'q: {b} o'z kalendariga bron qo'sha oladi va o'z mijozidan to'lov oladi. {a} qo'shsangiz, bu imkoniyat avtomatik yopiladi.",
+        : t("{a} yo'q: {b} o'z kalendariga bron qo'sha oladi va o'z mijozidan to'lov oladi. {a} qo'shsangiz, to'lov olish avtomatik yopiladi.",
             { a: v.receptionOne, b: v.staff })}
     </p>
   );

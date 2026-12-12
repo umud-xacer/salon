@@ -20,7 +20,7 @@ router = APIRouter(prefix="/businesses/{business_id}", tags=["reception"])
 
 _view_all = require_permission("appointments.view_all")
 _booking = require_permission("appointments.manage")
-# Qabulxonasiz muassasada oddiy xodim faqat o'ziga bron qo'shadi (appointments.manage_own) — chegarani baza tekshiradi
+# Oddiy xodim faqat o'ziga bron qo'shadi (appointments.manage_own, sql/085) — chegarani baza tekshiradi
 _booking_any = require_any_permission("appointments.manage", "appointments.manage_own")
 _own_view = require_permission("appointments.view_own")
 
@@ -125,7 +125,7 @@ def book_for_client(body: ReceptionBooking, business_id: int = Depends(_booking_
     return _get(db, appointment_id)
 
 
-# ─── Xodimning o'zi (qabulxonasiz rejim va "Mijozlarim") ──────────────────────
+# ─── Xodimning o'zi (o'ziga bron va "Mijozlarim") ──────────────────────
 def _me(db: Session, business_id: int) -> int:
     member = db.scalar(text("SELECT app.my_member_in(:b)"), {"b": business_id})
     if member is None:
