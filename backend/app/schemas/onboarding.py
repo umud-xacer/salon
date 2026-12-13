@@ -33,8 +33,8 @@ class SignupIn(BaseModel):
     city: str | None = Field(default=None, max_length=80)
     address: str | None = Field(default=None, max_length=300)
     contact_phone: str | None = None
-    lat: float | None = Field(default=None, ge=-90, le=90)
-    lng: float | None = Field(default=None, ge=-180, le=180)
+    lat: float | None = Field(default=None, ge=37, le=46)      # xaritada belgilangan joy: Super Admin tasdiqlagach ilovaga chiqadi
+    lng: float | None = Field(default=None, ge=55, le=74)
 
     @field_validator("contact_phone")
     @classmethod
@@ -54,6 +54,7 @@ class Readiness(BaseModel):
     staff: bool = False
     hours: bool = False
     location: bool = False
+    location_pending: bool = False                  # direktor qo'ygan, Super Admin hali tasdiqlamagan
     photos: bool = False
     visible: bool = False
     all_filled: bool = False

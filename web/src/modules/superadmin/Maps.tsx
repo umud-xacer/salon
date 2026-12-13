@@ -5,7 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { api } from "../../api/client";
+import { publicGet } from "../../api/client";
 import type { BusinessAdmin } from "../../api/types";
 
 import { t } from "../../i18n";
@@ -38,7 +38,7 @@ function loadYmaps(key: string): Promise<Ymaps> {
 function useProvider(): [ "yandex" | "osm" | null, Ymaps | null, () => void ] {
   const info = useQuery({
     queryKey: ["app-info"],
-    queryFn: () => api<{ yandex_maps_panel_key: string | null }>("/catalog/app-info"),
+    queryFn: () => publicGet<{ yandex_maps_panel_key: string | null }>("/catalog/app-info"),
     staleTime: Infinity,
   });
   const [ym, setYm] = useState<Ymaps | null>(null);
@@ -144,7 +144,7 @@ function YandexBusinessesMap({ businesses, onSelect, ymaps, onFail }: MapProps &
 }
 
 // ─── Lokatsiya tanlash ───────────────────────────────────────────────────────
-type PickerProps = { lat: number | null; lng: number | null; onChange: (lat: number, lng: number) => void };
+type PickerProps = { lat: number | null; lng: number | null; onChange: (lat: number, lng: number) => void; readOnly?: boolean };
 
 export function LocationPicker(props: PickerProps) {
   const [provider, ymaps, fail] = useProvider();
@@ -161,20 +161,26 @@ export function LocationPicker(props: PickerProps) {
   );
 }
 
-function OsmPicker({ lat, lng, onChange }: PickerProps) {
+// Nuqta 40px maydonda: telefonda barmoq bilan ushlab surish oson
+const PIN = L.divIcon({
+  className: "", iconSize: [40, 40], iconAnchor: [20, 20],
+  html: '<span style="display:flex;width:40px;height:40px;align-items:center;justify-content:center"><span style="width:20px;height:20px;border-radius:50%;background:#1565f5;border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45)"></span></span>',
+});
+
+function OsmPicker({ lat, lng, onChange, readOnly = false }: PickerProps) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
-  const marker = useRef<L.CircleMarker | null>(null);
+  const marker = useRef<L.Marker | null>(null);
   const change = useRef(onChange);
   change.current = onChange;
 
   useEffect(() => {
     const m = createOsm(el.current!);
     map.current = m;
-    m.on("click", (e: L.LeafletMouseEvent) => change.current(e.latlng.lat, e.latlng.lng));
+    if (!readOnly) m.on("click", (e: L.LeafletMouseEvent) => change.current(e.latlng.lat, e.latlng.lng));
     const t = setTimeout(() => m.invalidateSize(), 100);          // oyna ochilish paytida o'lcham tayyor emas
     return () => { clearTimeout(t); m.remove(); map.current = null; marker.current = null; };
-  }, []);
+  }, [readOnly]);
 
   useEffect(() => {
     if (!map.current) return;
@@ -183,7 +189,9 @@ function OsmPicker({ lat, lng, onChange }: PickerProps) {
       marker.current.setLatLng([lat, lng]);
       if (!map.current.getBounds().contains([lat, lng])) map.current.setView([lat, lng], 15);
     } else {
-      marker.current = L.circleMarker([lat, lng], { radius: 9, color: "#fff", weight: 2, fillColor: "#1565f5", fillOpacity: 1 }).addTo(map.current);
+      const pin = L.marker([lat, lng], { icon: PIN, draggable: !readOnly, keyboard: false }).addTo(map.current);
+      pin.on("dragend", () => { const p = pin.getLatLng(); change.current(p.lat, p.lng); });
+      marker.current = pin;
       map.current.setView([lat, lng], 15);
     }
   }, [lat, lng]);
@@ -191,7 +199,7 @@ function OsmPicker({ lat, lng, onChange }: PickerProps) {
   return <div ref={el} aria-label={t("Lokatsiyani tanlash")} className="z-0 h-56 rounded-lg border border-line" />;
 }
 
-function YandexPicker({ lat, lng, onChange, ymaps, onFail }: PickerProps & { ymaps: Ymaps; onFail: () => void }) {
+function YandexPicker({ lat, lng, onChange, readOnly = false, ymaps, onFail }: PickerProps & { ymaps: Ymaps; onFail: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<Ymaps | null>(null);
   const marker = useRef<Ymaps | null>(null);
@@ -202,13 +210,13 @@ function YandexPicker({ lat, lng, onChange, ymaps, onFail }: PickerProps & { yma
     try {
       const m = new ymaps.Map(el.current, { center: TASHKENT, zoom: 11, controls: ["zoomControl"] }, { suppressMapOpenBlock: true });
       // Faqat bosilgan nuqta koordinatasi olinadi (Yandex ma'lumoti saqlanmaydi)
-      m.events.add("click", (e: Ymaps) => { const [a, b] = e.get("coords"); change.current(a, b); });
+      if (!readOnly) m.events.add("click", (e: Ymaps) => { const [a, b] = e.get("coords"); change.current(a, b); });
       map.current = m;
     } catch {
       onFail();
     }
     return () => { map.current?.destroy(); map.current = null; marker.current = null; };
-  }, [ymaps, onFail]);
+  }, [ymaps, onFail, readOnly]);
 
   useEffect(() => {
     const m = map.current;
@@ -220,7 +228,9 @@ function YandexPicker({ lat, lng, onChange, ymaps, onFail }: PickerProps & { yma
     }
     if (marker.current) marker.current.geometry.setCoordinates([lat, lng]);
     else {
-      marker.current = new ymaps.Placemark([lat, lng], {}, { preset: "islands#blueDotIcon" });
+      const pin = new ymaps.Placemark([lat, lng], {}, { preset: "islands#blueDotIcon", draggable: !readOnly });
+      pin.events.add("dragend", () => { const [a, b] = pin.geometry.getCoordinates(); change.current(a, b); });
+      marker.current = pin;
       m.geoObjects.add(marker.current);
     }
     // Nuqta ko'rinib tursa xarita joyida qoladi ("Mening joyim" tashqaridagi nuqta berishi mumkin)

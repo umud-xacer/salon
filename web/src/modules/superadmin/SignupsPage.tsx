@@ -3,13 +3,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Send } from "lucide-react";
 import { useState } from "react";
 
-import { adminApprove, adminReject, adminSignups, adminTrialEvents, type Readiness, type SignupAdmin } from "../../api/onboarding";
+import { adminApprove, adminLocationRequests, adminReject, adminSignupCount, adminSignups, adminTrialEvents, type Readiness, type SignupAdmin } from "../../api/onboarding";
 import { Modal } from "../../components/Modal";
 import { formatDate, formatTime } from "../../components/format";
 import { Badge, Button, Card, Empty, ErrorNote, inputClass, PageTitle, Spinner, Tabs } from "../../components/ui";
+import type { BusinessAdmin } from "../../api/types";
 import { t } from "../../i18n";
+import { LocationReview, placeText } from "./LocationReview";
 
-type Tab = "pending" | "trial" | "converted" | "all" | "events";
+type Tab = "pending" | "locations" | "trial" | "converted" | "all" | "events";
 
 const TEAM: Record<string, string> = { "1": t("Faqat o'zi"), "2-5": "2–5", "6-10": "6–10", "11-20": "11–20", "21+": "21+" };
 const READY: { key: keyof Readiness; label: string }[] = [
@@ -19,7 +21,7 @@ const READY: { key: keyof Readiness; label: string }[] = [
 ];
 const EVENTS: Record<string, string> = {
   signup: t("Ariza yuborildi"), approved: t("Tasdiqlandi"), rejected: t("Rad etildi"), sms_day3: t("3-kun: SMS"),
-  tg_day4: t("4-kun: Telegram"), converted: t("Obunaga o'tdi"), deleted: t("O'chirildi"), send_failed: t("Yuborilmadi"),
+  tg_day4: t("4-kun: Telegram"), converted: t("Obunaga o'tdi"), deleted: t("O'chirildi"), send_failed: t("Yuborilmadi"), extended: t("Sinov uzaytirildi"),
 };
 const when = (iso: string) => `${formatDate(iso)} ${formatTime(iso)}`;
 
@@ -88,7 +90,15 @@ export function SignupsPage() {
   const [days, setDays] = useState("5");
   const [reason, setReason] = useState("");
 
-  const list = useQuery({ queryKey: ["signups", tab], queryFn: () => adminSignups(tab), enabled: tab !== "events" });
+  const list = useQuery({ queryKey: ["signups", tab], queryFn: () => adminSignups(tab), enabled: tab !== "events" && tab !== "locations" });
+  const count = useQuery({ queryKey: ["signup-count"], queryFn: adminSignupCount });
+  const locations = useQuery({ queryKey: ["superadmin", "location-requests"], queryFn: adminLocationRequests, enabled: tab === "locations" });
+  const [place, setPlace] = useState<BusinessAdmin | null>(null);
+  const placeDone = () => {
+    void qc.invalidateQueries({ queryKey: ["superadmin"] });
+    void qc.invalidateQueries({ queryKey: ["signup-count"] });
+    setPlace(null);
+  };
   const events = useQuery({ queryKey: ["trial-events"], queryFn: adminTrialEvents, enabled: tab === "events" });
   const done = () => {
     void qc.invalidateQueries({ queryKey: ["signups"] });
@@ -106,11 +116,30 @@ export function SignupsPage() {
       <PageTitle title={t("Arizalar")}
         hint={t("Muassasalar o'zi ro'yxatdan o'tadi. Tasdiqlangach bepul sinov boshlanadi; 3-kun SMS, 4-kun Telegram eslatmasi, sinov oxirida talablar bajarilmasa — avtomatik o'chiriladi.")} />
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[
-        { id: "pending", label: t("Kutilmoqda") }, { id: "trial", label: t("Sinovda") },
+        { id: "pending", label: t("Kutilmoqda") },
+        { id: "locations", label: count.data?.locations ? t("Lokatsiyalar ({a})", { a: count.data.locations }) : t("Lokatsiyalar") },
+        { id: "trial", label: t("Sinovda") },
         { id: "converted", label: t("Obunaga o'tgan") }, { id: "all", label: t("Hammasi") }, { id: "events", label: t("Jurnal") },
       ]} />
 
-      {tab !== "events" ? (
+      {tab === "locations" ? (
+        locations.isLoading ? <Spinner /> : locations.error ? <ErrorNote error={locations.error} /> : !locations.data?.length ? (
+          <Empty>{t("Tasdiq kutayotgan lokatsiya yo'q")}</Empty>
+        ) : (
+          <div className="space-y-3">
+            {locations.data.map((b) => (
+              <Card key={b.id} className="flex flex-wrap items-center gap-3 p-4">
+                <div className="min-w-0 flex-1 text-sm">
+                  <h3 className="font-semibold text-navy">{b.name}{b.branch_name ? ` · ${b.branch_name}` : ""}</h3>
+                  <p className="text-muted">{t("Yangi joy")}: {placeText(b.location_request!) || "—"}</p>
+                  <p className="text-xs text-muted">{b.owner_name ?? "—"} · {when(b.location_request!.submitted_at)}</p>
+                </div>
+                <Button onClick={() => setPlace(b)}>{t("Ko'rib chiqish")}</Button>
+              </Card>
+            ))}
+          </div>
+        )
+      ) : tab !== "events" ? (
         list.isLoading ? <Spinner /> : list.error ? <ErrorNote error={list.error} /> : !list.data?.length ? (
           <Empty>{tab === "pending" ? t("Yangi ariza yo'q") : t("Hozircha bo'sh")}</Empty>
         ) : (
@@ -145,6 +174,11 @@ export function SignupsPage() {
         </Card>
       )}
 
+      {place?.location_request && (
+        <Modal title={t("Lokatsiya: {a}", { a: place.name })} onClose={() => setPlace(null)}>
+          <LocationReview business={place} request={place.location_request} onDone={placeDone} />
+        </Modal>
+      )}
       {approve && (
         <Modal title={t("Arizani tasdiqlash")} onClose={() => setApprove(null)}>
           <p className="text-sm">{t("«{a}» faol bo'ladi va bepul sinov boshlanadi. Direktorga Telegram orqali xabar boradi.", { a: approve.business_name })}</p>

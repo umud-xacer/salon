@@ -17,6 +17,7 @@ import { AutoMessagesCard } from "./AutoMessagesCard";
 import { WorkModeCard } from "./WorkModeCard";
 import { BranchesCard } from "./BranchesCard";
 import { CancelReasonsCard } from "./CancelReasonsCard";
+import { LocationCard } from "./LocationCard";
 
 import { t } from "../../i18n";
 export function BusinessPage({ membership }: { membership: Membership }) {
@@ -36,7 +37,10 @@ export function BusinessPage({ membership }: { membership: Membership }) {
   if (profile.error) return <ErrorNote error={profile.error} />;
 
   const checks = [
-    { ok: profile.data.lat !== null, label: t("Xaritadagi joyi"), hint: t("Super Admin belgilaydi") },
+    {
+      ok: profile.data.lat !== null, label: t("Xaritadagi joyi"),
+      hint: profile.data.location_request?.status === "pending" ? t("Super Admin tasdig'i kutilmoqda") : t("Pastda belgilang"),
+    },
     { ok: (hours.data?.length ?? 0) > 0, label: t("Ish vaqti"), hint: t("Pastda kiriting") },
     { ok: services.data ? services.data.some((s) => s.is_active) : true, label: t("Kamida bitta xizmat"), hint: t("Xizmatlar bo'limida") },
     { ok: (photos.data?.length ?? 0) > 0, label: t("Rasm"), hint: t("Pastda yuklang") },
@@ -65,6 +69,7 @@ export function BusinessPage({ membership }: { membership: Membership }) {
           </ul>
         </Card>
         <ProfileCard businessId={b} profile={profile.data} inChain={!!membership.parent_id || chainMemberships(me?.memberships ?? [], membership).length > 1} />
+        {membership.permissions.includes("business.manage") && <LocationCard businessId={b} profile={profile.data} />}
         <HoursCard businessId={b} hours={hours.data ?? []}
           defaults={[profile.data.default_opens_at.slice(0, 5), profile.data.default_closes_at.slice(0, 5)]} />
         <PhotosCard businessId={b} photos={photos.data ?? []} />

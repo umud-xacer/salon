@@ -65,6 +65,7 @@ function NewBranchDialog({ headId, quote, onClose, onDone }: {
         </label>
         <AddressFields value={place} onChange={setPlace} />
         {place.lat === null && <p className="text-xs text-amber-700">{t("Xaritada filial joyini belgilang — lokatsiyasiz mijoz ilovasida ko'rinmaydi.")}</p>}
+        {place.lat !== null && <p className="text-xs text-muted">{t("Saqlangan joy Super Admin tasdiqlagach ilovaga chiqadi.")}</p>}
         <div className="rounded-lg border border-line bg-page p-3">
           <p className="mb-1.5 flex items-center gap-1.5 font-medium text-navy"><CalendarClock size={16} aria-hidden />{t("To'lov tartibi")}</p>
           <Terms q={quote} />

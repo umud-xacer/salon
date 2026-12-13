@@ -27,7 +27,9 @@ def test_owner_edits_profile(client, two):
     assert r.status_code == 200, r.text
     p = r.json()
     assert p["name"] == "Go'zallik Markazi" and p["phone"] == "+998901234567"
-    assert abs(p["lat"] - 41.31) < 1e-9 and p["status"] == "active"
+    assert p["status"] == "active"
+    q = p["location_request"]                                  # manzil va joy — Super Admin tasdig'ini kutadi (sql/089)
+    assert q["status"] == "pending" and abs(q["lat"] - 41.31) < 1e-9 and p["address"] != q["address"]
 
     # Katalogda darhol yangilangan (ilovada ko'rinishi uchun kamida bitta xizmat kerak)
     client.post(url(a, "services"), headers=auth_header(a["owner"]),

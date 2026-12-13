@@ -76,6 +76,7 @@ export function TrialCard({ membership: m, base }: { membership: Membership; bas
       </div>
       <p className="mt-1 text-[13px] text-slate-600">
         {ready ? t("Hammasi tayyor — muassasangiz ilovada ko'rinmoqda. Sinovdan keyin oylik obuna boshlanadi.")
+          : r.all_filled && r.location_pending ? t("Siz hammasini bajardingiz. Super Admin lokatsiyani tasdiqlagach muassasa ilovada ko'rinadi.")
           : t("Sinov tugaguncha quyidagilarni bajaring, aks holda muassasa avtomatik o'chiriladi.")}
       </p>
       <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
@@ -85,6 +86,9 @@ export function TrialCard({ membership: m, base }: { membership: Membership; bas
               : <Circle size={16} className="shrink-0 text-slate-400" aria-hidden />}
             {r[s.key] ? <span className="text-slate-500 line-through">{s.label}</span>
               : <Link to={href(s.section)} className="font-medium text-blue-700 hover:underline">{s.label}</Link>}
+            {s.key === "visible" && !r.visible && r.location_pending && (
+              <span className="text-xs text-amber-700">{t("lokatsiya Super Admin tasdig'ida")}</span>
+            )}
           </li>
         ))}
       </ul>

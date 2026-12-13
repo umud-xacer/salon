@@ -297,6 +297,20 @@ export interface ReverseAddress {
   display: string;
 }
 
+/** Direktor saqlagan joy: Super Admin tasdiqlagunga qadar ilovada ko'rinmaydi (sql/089) */
+export interface LocationRequest {
+  id: number;
+  status: "pending" | "rejected";
+  region: string | null;
+  city: string | null;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  moved_m: number | null;            // hozir ilovada turgan nuqtadan masofa
+  submitted_at: string;
+  reject_reason: string | null;
+}
+
 export interface BusinessProfile {
   id: number;
   slug: string;
@@ -305,10 +319,12 @@ export interface BusinessProfile {
   parent_name?: string | null;     // filial bo'lsa — asosiy kompaniya
   description: string | null;
   phone: string | null;
+  region: string | null;
   city: string | null;
   address: string | null;
-  lat: number | null;
+  lat: number | null;                // manzil va nuqta — tasdiqlangan (ilovada ko'rinadigan) joy
   lng: number | null;
+  location_request: LocationRequest | null;
   is_listed: boolean;
   category_name: string;
   default_opens_at: string;
@@ -406,6 +422,7 @@ export interface BusinessAdmin {
   address: string | null;
   lat: number | null;
   lng: number | null;
+  location_request: LocationRequest | null;
   status: "pending" | "active" | "blocked";
   is_active: boolean;
   subscription_ends_at: string | null;

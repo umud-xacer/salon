@@ -5,7 +5,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
-from tests.conftest import auth_header, create_business
+from tests.conftest import approve_location, auth_header, create_business
 
 API = "/api/v1"
 
@@ -27,6 +27,7 @@ def test_owner_profile_location(client, superadmin):
     assert client.patch(url, headers=h, json={"lat": 0, "lng": 0}).status_code == 422
     r = client.patch(url, headers=h, json={"lat": 38.8606, "lng": 65.7891})                         # Qarshi
     assert r.status_code == 200, r.text
+    approve_location(client, superadmin, biz["id"])
     eng = create_engine(get_settings().migration_database_url)
     try:
         with eng.connect() as c:

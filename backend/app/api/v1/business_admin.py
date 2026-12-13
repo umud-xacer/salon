@@ -4,6 +4,7 @@ Huquqlar: profil/soat/rasm — 'business.manage'; xizmatlar — 'services.manage
 Bazada ham xuddi shu qoida (RLS); status/reyting/egasi kabi maydonlarni triggerlar himoya qiladi.
 Har bir o'zgarish audit_logs ga yoziladi.
 """
+import json
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, UploadFile, status
@@ -16,6 +17,7 @@ from app.schemas.catalog import (HoursOut, HoursReplace, PhotoIn, PhotoOut, Pres
                                  ProfileOut, ProfileUpdate, ServiceAdminOut, ServiceCategoryIn,
                                  ServiceCategoryOrder, ServiceCategoryOut, ServiceCategoryUpdate, ServiceCreate, ServiceUpdate)
 from app.services import audit, media
+from app.services.locations import REQUEST_COLUMN
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["business-admin"])
 
@@ -27,12 +29,13 @@ _NOT_FOUND = HTTPException(404, detail={"code": "not_found", "message": "Topilma
 
 # ─── Profil ─────────────────────────────────────────────────────────────────
 def _profile(db: Session, business_id: int) -> ProfileOut:
-    row = db.execute(text("""
-        SELECT b.id, b.slug, b.name, b.description, b.category_id, b.status::text AS status, b.phone, b.city,
+    row = db.execute(text(f"""
+        SELECT b.id, b.slug, b.name, b.description, b.category_id, b.status::text AS status, b.phone, b.region, b.city,
                b.address, ST_Y(b.location::geometry) AS lat, ST_X(b.location::geometry) AS lng, b.is_listed,
                b.logo_url, b.cover_url, c.name_uz AS category_name, b.branch_name,
                (SELECT p.name FROM businesses p WHERE p.id = b.parent_id) AS parent_name,
-               c.opens_at AS default_opens_at, c.closes_at AS default_closes_at, b.is_solo_mode
+               c.opens_at AS default_opens_at, c.closes_at AS default_closes_at, b.is_solo_mode,
+               {REQUEST_COLUMN}
           FROM businesses b JOIN business_categories c ON c.id = b.category_id
          WHERE b.id = :b
     """), {"b": business_id}).mappings().first()
@@ -48,16 +51,21 @@ def get_profile(business_id: int = Depends(_business), db: Session = Depends(get
 
 @router.patch("/profile", response_model=ProfileOut)
 def update_profile(body: ProfileUpdate, business_id: int = Depends(_business), db: Session = Depends(get_db)):
+    """Manzil va xaritadagi joy darhol ilovaga chiqmaydi: Super Admin tasdig'ini kutadi (sql/089)."""
     data = body.model_dump(exclude_unset=True)
-    lat, lng = data.pop("lat", None), data.pop("lng", None)
+    place = {k: data.pop(k) for k in ("region", "city", "address", "lat", "lng") if k in data}
+    if place.get("lat") is None:
+        place.pop("lat", None)
+        place.pop("lng", None)
     # Ustun nomlari faqat sxemadagi ruxsat etilgan ro'yxatdan — foydalanuvchi matni SQL'ga kirmaydi
     sets = [f"{col} = :{col}" for col in data]
-    if lat is not None:
-        sets.append("location = ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography")
-        data.update(lat=lat, lng=lng)
     if sets:
         db.execute(text(f"UPDATE businesses SET {', '.join(sets)} WHERE id = :b"), {**data, "b": business_id})
         audit.log(db, business_id, "update", "business", business_id, data)
+    if place:
+        db.execute(text("SELECT app.location_submit(:b, CAST(:p AS jsonb))"),
+                   {"b": business_id, "p": json.dumps(place, ensure_ascii=False)})
+    if sets or place:
         db.commit()
     return _profile(db, business_id)
 

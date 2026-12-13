@@ -1,6 +1,6 @@
 // Direktorning o'zi ro'yxatdan o'tishi va 5 kunlik sinov (backend: app/api/v1/onboarding.py, sql/070).
 import { api, json, publicGet, publicPost } from "./client";
-import type { LoginResponse, Region, ReverseAddress } from "./types";
+import type { BusinessAdmin, LoginResponse, Region, ReverseAddress } from "./types";
 
 export type TeamSize = "1" | "2-5" | "6-10" | "11-20" | "21+";
 
@@ -26,12 +26,14 @@ export interface SignupBody {
   city: string | null;
   address: string | null;
   contact_phone: string | null;
+  lat: number | null;
+  lng: number | null;
 }
 
 export type SignupResult = LoginResponse & { business_id: number; business_slug: string };
 
 export interface Readiness {
-  logged_in: boolean; services: boolean; staff: boolean; hours: boolean; location: boolean; photos: boolean;
+  logged_in: boolean; services: boolean; staff: boolean; hours: boolean; location: boolean; location_pending: boolean; photos: boolean;
   visible: boolean; all_filled: boolean;
 }
 
@@ -61,7 +63,7 @@ export const signupCategories = () => publicGet<SignupCategory[]>("/onboarding/c
 export const signupTelegramStart = () =>
   publicPost<{ nonce: string; url: string; expires_in: number }>("/onboarding/telegram/start", {});
 export const signupTelegramPoll = (nonce: string) => publicPost<SignupPoll>("/onboarding/telegram/poll", { nonce });
-/** Joriy joylashuv -> manzil. Token so'rov tanasida: havola va jurnallarda qolmasin */
+/** Xaritadagi yoki joriy nuqta -> manzil. Token so'rov tanasida: havola va jurnallarda qolmasin */
 export const signupAddress = (signupToken: string, lat: number, lng: number) =>
   publicPost<ReverseAddress>("/onboarding/address", { signup_token: signupToken, lat, lng });
 export const signupSubmit = (body: SignupBody) => publicPost<SignupResult>("/onboarding/signup", body);
@@ -69,9 +71,14 @@ export const signupSubmit = (body: SignupBody) => publicPost<SignupResult>("/onb
 export const businessOnboarding = (businessId: number) => api<Onboarding>(`/businesses/${businessId}/onboarding`);
 
 export const adminSignups = (status: string) => api<SignupAdmin[]>(`/superadmin/signups?status=${status}`);
-export const adminSignupCount = () => api<{ pending: number }>("/superadmin/signups/count");
+export const adminSignupCount = () => api<{ pending: number; locations: number }>("/superadmin/signups/count");
 export const adminApprove = (id: number, days?: number) =>
   api<void>(`/superadmin/signups/${id}/approve`, json("POST", { days: days ?? null }));
 export const adminReject = (id: number, reason: string) =>
   api<void>(`/superadmin/signups/${id}/reject`, json("POST", { reason: reason || null }));
+export const adminLocationRequests = () => api<BusinessAdmin[]>("/superadmin/location-requests");
+export const adminApproveLocation = (requestId: number) =>
+  api<void>(`/superadmin/location-requests/${requestId}/approve`, json("POST", {}));
+export const adminRejectLocation = (requestId: number, reason: string) =>
+  api<void>(`/superadmin/location-requests/${requestId}/reject`, json("POST", { reason: reason || null }));
 export const adminTrialEvents = () => api<TrialEvent[]>("/superadmin/signups/events?limit=200");

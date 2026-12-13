@@ -5,7 +5,7 @@ import re
 import pytest
 
 from app.core.config import get_settings
-from tests.conftest import auth_header, create_business
+from tests.conftest import approve_location, auth_header, create_business
 from tests.test_schedule import url
 
 INDEX = """<!doctype html>
@@ -45,6 +45,7 @@ def salon(client, superadmin):
     r = client.patch(url(biz, "profile"), headers=auth_header(biz["owner"]),
                      json={"address": "Chilonzor 5", "description": "Eng yaxshi \"salon\" </script>"})
     assert r.status_code == 200, r.text
+    approve_location(client, superadmin, biz["id"])            # manzil ilovaga tasdiqdan keyin chiqadi
     return biz
 
 

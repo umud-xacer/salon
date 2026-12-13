@@ -11,6 +11,7 @@ import { CredentialsBox } from "../../components/CredentialsBox";
 import { PasswordInput } from "../../components/PasswordReveal";
 import { MembersPanel } from "../staff/MembersPanel";
 import { AddressFields, type AddressValue } from "./AddressFields";
+import { LocationReview } from "./LocationReview";
 import { useBusinessTypes } from "./BusinessTypesPage";
 import { slugFor, wordingFor, typeName } from "./typeWording";
 import { PaymentHistory, RenewForm } from "./SubscriptionPayments";
@@ -315,6 +316,18 @@ export function BusinessDialog({ business: b, modules, onClose, initialTab = "in
         changedAt={b.owner_password_changed_at} canView onChanged={refreshAll} />
       <OwnerChange business={b} />
       <Tabs tabs={TABS} value={tab} onChange={setTab} />
+      {tab === "info" && b.location_request?.status === "pending" && (
+        <section className="mb-4 rounded-lg border border-amber-300 p-3">
+          <h3 className="mb-2 text-sm font-medium">{t("Direktor yangi lokatsiya qo'ydi")}</h3>
+          {/* Ko'rib chiqilgach oyna yopiladi: pastdagi formada eski joy turibdi, "Saqlash" uni qaytarib qo'ymasin */}
+          <LocationReview key={b.location_request.id} business={b} request={b.location_request}
+            onDone={() => {
+              void queryClient.invalidateQueries({ queryKey: ["signup-count"] });
+              void refreshAll();
+              onClose();
+            }} />
+        </section>
+      )}
       {tab === "info" && <InfoTab business={b} />}
       {tab === "subscription" && <SubscriptionTab business={b} />}
       {tab === "modules" && <ModulesTab business={b} modules={modules} />}

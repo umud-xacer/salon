@@ -19,7 +19,7 @@ type View = "list" | "map";
 
 // Mijoz ilovasida ko'rinishi va bron qabul qilishi uchun yetishmayotganlar
 const missingFor = (b: BusinessAdmin) => [
-  b.lat === null ? t("lokatsiya") : null,
+  b.lat === null ? (b.location_request?.status === "pending" ? t("lokatsiya (tasdiqlang)") : t("lokatsiya")) : null,
   b.service_count === 0 ? t("xizmat") : null,
   b.hours_count === 0 ? t("ish vaqti") : null,
 ].filter((x): x is string => x !== null);
@@ -129,6 +129,7 @@ export function BusinessesPage() {
                       {b.owner_name ?? t("Direktor yo'q")}{b.owner_phone ? ` · ${b.owner_phone}` : ""}
                     </span>
                   </span>
+                  {b.lat !== null && b.location_request?.status === "pending" && <Badge tone="amber">{t("Yangi lokatsiya")}</Badge>}
                   {missingFor(b).length > 0 && (
                     <span title={t("Ilovada ko'rinishi uchun: {a}", { a: missingFor(b).join(", ") })}>
                       <Badge tone="amber">{t("Tayyor emas: {a}", { a: missingFor(b).join(", ") })}</Badge>

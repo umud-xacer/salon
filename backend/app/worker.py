@@ -238,6 +238,10 @@ def trial_watch() -> int:
         b, ready = r["business_id"], r["readiness"] or {}
         elapsed = now - r["trial_started_at"]
         missing = [v for k, v in _MISSING.items() if not ready.get(k)]
+        # Direktor hammasini qilgan, faqat Super Admin lokatsiyani tasdiqlamagan (sql/089): ogohlantirilmaydi,
+        # sinov tugasa ham o'chirilmaydi — uzaytiriladi
+        waiting = bool(ready.get("logged_in") and ready.get("all_filled") and ready.get("location_pending")
+                       and not ready.get("visible"))
         try:
             # 3-kun: SMS — faqat umuman kirmagan bo'lsa
             if elapsed >= 2 * day and not ready.get("logged_in") and r["sms_day3_at"] is None:
@@ -255,7 +259,7 @@ def trial_watch() -> int:
                 _trial_mark(b, "sms_day3", dry, info)
                 done += 1
             # 4-kun: Telegram — kirmagan, bo'limlar to'liq emas yoki ilovada ko'rinmaydi
-            if elapsed >= 3 * day and missing and r["tg_day4_at"] is None:
+            if elapsed >= 3 * day and missing and not waiting and r["tg_day4_at"] is None:
                 left = max(0, (r["trial_ends_at"] - now).days + 1)
                 text_ = (f"⚠️ «{r['name']}» — bepul sinov tugashiga {left} kun qoldi.\n\n"
                          f"Muassasangiz Chronix ilovasida mijozlarga ko'rinishi uchun qo'shing: {', '.join(missing)}.\n"
@@ -266,7 +270,12 @@ def trial_watch() -> int:
                 _trial_mark(b, "tg_day4", dry, info)
                 done += 1
             # Sinov tugadi
-            if now >= r["trial_ends_at"]:
+            if now >= r["trial_ends_at"] and waiting:
+                if not dry:
+                    with worker_session() as db:
+                        done += bool(db.scalar(text("SELECT app.trial_extend(:b)"), {"b": b}))
+                        db.commit()
+            elif now >= r["trial_ends_at"]:
                 ok = bool(ready.get("logged_in") and ready.get("all_filled") and ready.get("visible"))
                 if dry:
                     if r["end_dry_at"] is None:

@@ -10,7 +10,7 @@ import { signupCategories, signupRegions, signupSubmit, signupTelegramPoll, sign
          type SignupPoll, type TeamSize } from "../api/onboarding";
 import { useAuth } from "../auth/AuthProvider";
 import { FaceCare } from "../components/icons/FaceCare";
-import { LocateAddress } from "../components/LocateAddress";
+import { LocateAddress, type Point } from "../components/LocateAddress";
 import { PasswordField } from "../components/PasswordField";
 import { ErrorNote, Logo } from "../components/ui";
 import { getLang, LangSwitch, t } from "../i18n";
@@ -69,6 +69,7 @@ export function SignupPage() {
   const [region, setRegion] = useState("");
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
+  const [point, setPoint] = useState<Point | null>(null);      // xaritada belgilangan joy (ixtiyoriy)
   const [contact, setContact] = useState("");
   const timer = useRef<number | undefined>(undefined);
 
@@ -134,6 +135,7 @@ export function SignupPage() {
         signup_token: verified!.signup_token!, full_name: fullName.trim(), password, category_id: categoryId!,
         team_size: team!, business_name: name.trim(), region: region || null, city: city || null,
         address: address.trim() || null, contact_phone: contact.trim() || verified!.phone,
+        lat: point?.lat ?? null, lng: point?.lng ?? null,
       });
       await signIn(r);
       navigate(`/${r.business_slug}`, { replace: true });
@@ -248,6 +250,8 @@ export function SignupPage() {
                 <input className={field} value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={120}
                   placeholder={t("Masalan: Malika Beauty")} required />
               </label>
+              <LocateAddress token={verified?.signup_token ?? ""} value={{ region, city, address }} point={point} onPoint={setPoint}
+                onFill={(v) => { setRegion(v.region); setCity(v.city); setAddress(v.address); }} />
               <label className="block text-sm font-medium text-slate-700">{t("Viloyat")}
                 <select className={field} value={region} onChange={(e) => { setRegion(e.target.value); setCity(""); }} required>
                   <option value="">{t("Tanlang")}</option>
@@ -262,10 +266,8 @@ export function SignupPage() {
               </label>
               <label className="block text-sm font-medium text-slate-700">{t("Manzil")}
                 <input className={field} value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300}
-                  placeholder={t("Ko'cha, uy (xaritadagi joyni keyin panelda belgilaysiz)")} />
+                  placeholder={t("Ko'cha nomi va uy raqami")} />
               </label>
-              <LocateAddress token={verified?.signup_token ?? ""} value={{ region, city, address }}
-                onFill={(v) => { setRegion(v.region); setCity(v.city); setAddress(v.address); }} />
               <label className="block text-sm font-medium text-slate-700">{t("Muassasa telefoni")}
                 <input className={field} value={contact} onChange={(e) => setContact(e.target.value)} inputMode="tel"
                   placeholder={verified?.phone ?? "+998"} />

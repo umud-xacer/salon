@@ -131,3 +131,12 @@ def add_member(client, business, role: str, actor: dict | None = None) -> dict:
                     json={"phone": phone, "full_name": f"Xodim {role}", "role": role, "title": role})
     assert r.status_code == 201, r.text
     return {"member": r.json(), "tokens": otp_login(client, phone)}
+
+
+def approve_location(client, superadmin, business_id):
+    """Direktor saqlagan joyni Super Admin tasdiqlaydi (sql/089)."""
+    h = auth_header(superadmin)
+    rows = client.get("/api/v1/superadmin/location-requests", headers=h).json()
+    q = next(b["location_request"]["id"] for b in rows if b["id"] == business_id)
+    r = client.post(f"/api/v1/superadmin/location-requests/{q}/approve", headers=h)
+    assert r.status_code == 204, r.text

@@ -32,7 +32,7 @@ class ReverseAddress:
     display: str             # OSM to'liq manzili
 
 
-def _fetch(lat: float, lng: float) -> dict:
+def _fetch(lat: float, lng: float, zoom: int = 18) -> dict:
     global _last_call
     headers = {"User-Agent": "Chronix/1.0 (+https://github.com/umud-xacer/salon)", "Accept-Language": "uz-Latn,uz,en"}
     with _lock:
@@ -41,7 +41,7 @@ def _fetch(lat: float, lng: float) -> dict:
             time.sleep(wait)
         _last_call = time.monotonic()
         try:
-            r = httpx.get(_URL, params={"lat": lat, "lon": lng, "format": "jsonv2", "addressdetails": 1, "zoom": 18},
+            r = httpx.get(_URL, params={"lat": lat, "lon": lng, "format": "jsonv2", "addressdetails": 1, "zoom": zoom},
                           headers=headers, timeout=6)
             r.raise_for_status()
             return r.json()
@@ -49,8 +49,12 @@ def _fetch(lat: float, lng: float) -> dict:
             raise AddressUnavailable(f"Nominatim javob bermadi: {type(e).__name__}") from e
 
 
+def _road(a: dict) -> str | None:
+    return a.get("road") or a.get("pedestrian") or a.get("residential")
+
+
 def _street(a: dict) -> str:
-    road = a.get("road") or a.get("pedestrian") or a.get("residential")
+    road = _road(a)
     if road:
         return f"{road}, {a['house_number']}" if a.get("house_number") else road
     return a.get("neighbourhood") or a.get("quarter") or a.get("suburb") or a.get("hamlet") or a.get("village") or ""
@@ -83,7 +87,17 @@ def reverse(lat: float, lng: float) -> ReverseAddress:
     if key in _cache:
         _cache.move_to_end(key)
         return _cache[key]
-    result = parse(_fetch(*key))
+    data = _fetch(*key)
+    if not _road(data.get("address") or {}):
+        # Daha ichidagi uy ko'chasiz keladi ("18, 6-daxa"): eng yaqin ko'cha alohida so'raladi.
+        # Uy raqami olinmaydi — u ko'chaniki emas, dahaniki; foydalanuvchi o'zi qo'shadi
+        try:
+            road = _road(_fetch(*key, 17).get("address") or {})
+        except AddressUnavailable:
+            road = None                                 # asosiy manzil bor — ko'chasiz qaytadi
+        if road:
+            data = {**data, "address": {k: v for k, v in data["address"].items() if k != "house_number"} | {"road": road}}
+    result = parse(data)
     _cache[key] = result
     while len(_cache) > _CACHE_SIZE:
         _cache.popitem(last=False)

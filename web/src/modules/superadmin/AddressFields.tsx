@@ -31,7 +31,9 @@ export function AddressFields({ value, onChange }: {
   });
   const districts = regions.data?.find((r) => r.name === value.region)?.districts ?? [];
   const known = districts.includes(value.city);
-  const [manualCity, setManualCity] = useState(!known && value.city !== "");
+  const [otherCity, setManualCity] = useState(false);            // "Ro'yxatda yo'q" tanlandi
+  // Ro'yxat kelmaguncha "ro'yxatda yo'q" demaymiz: aks holda bor tuman ham qo'lda yozilgandek ko'rinadi
+  const manualCity = otherCity || (value.city !== "" && !known && !regions.isPending);
   const [touched, setTouched] = useState(value.address !== "");
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [status, setStatus] = useState("");
@@ -114,10 +116,10 @@ export function AddressFields({ value, onChange }: {
           </select>
         </label>
       </div>
-      {manualCity || (value.city !== "" && !known) ? (
+      {manualCity ? (
         <label className="block text-sm">{t("Tuman yoki shahar nomi")}
           <input className={inputClass} maxLength={80} value={value.city}
-            onChange={(e) => onChange({ ...value, city: e.target.value })} />
+            onChange={(e) => { setManualCity(true); onChange({ ...value, city: e.target.value }); }} />
         </label>
       ) : null}
       <label className="block text-sm">{t("Manzil (ko'cha, uy)")}

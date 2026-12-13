@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.security import normalize_phone, validate_password_strength
+from app.schemas.catalog import LocationRequestOut
 from app.services.uz_regions import REGION_NAMES
 
 
@@ -411,6 +412,7 @@ class BusinessAdminOut(BaseModel):
     owner_last_login_at: datetime | None = None
     type_name: str | None = None
     modules: list[str]
+    location_request: LocationRequestOut | None = None    # direktor qo'ygan, hali tasdiqlanmagan joy (sql/089)
 
 
 class SubscriptionRenew(BaseModel):

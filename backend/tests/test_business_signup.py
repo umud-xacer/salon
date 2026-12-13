@@ -6,7 +6,7 @@ from sqlalchemy.exc import DBAPIError
 from app import worker
 from app.core.config import get_settings
 from app.db.session import api_session
-from tests.conftest import auth_header, create_business, new_phone, otp_login
+from tests.conftest import approve_location, auth_header, create_business, new_phone, otp_login
 from tests.test_social_auth import HDR, _tg_ids, bot, tg_update  # noqa: F401
 
 API = "/api/v1"
@@ -208,6 +208,7 @@ def test_trial_watch_real_delete_and_convert(client, bot, superadmin, owner_db, 
                     json={"phone": new_phone(), "full_name": "Usta Ali", "role": "staff"}).json()
     client.put(f"{API}/businesses/{bid}/members/{m['id']}/services", headers=h, json={"services": [{"service_id": svc["id"]}]})
     client.patch(f"{API}/businesses/{bid}/profile", headers=h, json={"lat": 38.86, "lng": 65.79})
+    approve_location(client, superadmin, bid)
     o = client.get(f"{API}/businesses/{bid}/onboarding", headers=h).json()["readiness"]
     assert o["all_filled"] and o["visible"] and o["logged_in"]
     _age(owner_db, bid, 5.1, ended=True)

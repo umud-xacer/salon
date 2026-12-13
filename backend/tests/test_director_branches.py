@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
 
-from tests.conftest import add_member, auth_header, create_business
+from tests.conftest import approve_location, add_member, auth_header, create_business
 from tests.test_billing import billing_keys, next_first, sa, set_sub  # noqa: F401
 from tests.test_chain_billing import admin_db, ends_of, info, pay  # noqa: F401
 
@@ -45,7 +45,9 @@ def test_director_adds_branch_with_five_free_days(client, superadmin, admin_db, 
                                        (SELECT role FROM business_members WHERE business_id = b.id) AS role
                                   FROM businesses b WHERE b.id = :b"""), {"b": b["id"], "h": head["id"]}).mappings().one()
         expect = c.execute(text("SELECT app.prorate(70000, now() + interval '5 days', :e)"), {"e": end}).scalar()
-    assert row["parent_id"] == head["id"] and row["same_plan"] and row["is_solo_mode"] is False and row["loc"]
+    assert row["parent_id"] == head["id"] and row["same_plan"] and row["is_solo_mode"] is False
+    assert row["loc"] is False                                 # filial joyi Super Admin tasdiqlagach ochiladi (sql/089)
+    approve_location(client, superadmin, b["id"])
     assert row["hours"] == 6 and row["role"] == "owner"
 
     # Qarz: 5 kun bepul, keyin tarmoq muddatigacha; filial ham, asosiy ham bitta chekda ko'rinadi

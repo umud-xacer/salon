@@ -40,8 +40,8 @@ def signup_regions():
 
 @router.post("/address", response_model=ReverseAddressOut)
 def signup_address(body: SignupAddressIn):
-    """"Joriy manzilni aniqlash": nuqta -> viloyat, tuman, ko'cha (OpenStreetMap). Telefoni tasdiqlangan odamga
-    (signup_token) — begonalar geokoder limitini sarflamasin. Koordinata saqlanmaydi."""
+    """Xaritada belgilangan yoki qurilma aniqlagan nuqta -> viloyat, tuman, ko'cha (OpenStreetMap). Telefoni tasdiqlangan odamga
+    (signup_token) — begonalar geokoder limitini sarflamasin. Bu so'rovda koordinata saqlanmaydi."""
     auth_service.check_signup_token(body.signup_token)
     return _address(body.lat, body.lng)
 
@@ -161,7 +161,9 @@ def list_signups(status: str = Query("pending", pattern="^(pending|trial|convert
 
 @admin_router.get("/count")
 def pending_count(db: Session = Depends(get_db)) -> dict:
-    return {"pending": db.scalar(text("SELECT count(*) FROM business_signups WHERE status = 'pending'"))}
+    return dict(db.execute(text("""
+        SELECT (SELECT count(*) FROM business_signups WHERE status = 'pending') AS pending,
+               (SELECT count(*) FROM business_location_requests WHERE status = 'pending') AS locations""")).mappings().one())
 
 
 @admin_router.post("/{business_id}/approve", status_code=204)

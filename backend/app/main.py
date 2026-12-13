@@ -130,6 +130,7 @@ _DB_ERRORS = {
     "P0463": (422, "invalid_team_size", "Xodimlar sonini tanlang"),
     "P0464": (422, "invalid_location", "Xaritadagi joy noto'g'ri"),
     "P0465": (422, "invalid_days", "Sinov muddati 1–60 kun bo'lishi kerak"),
+    "P0472": (409, "location_request_changed", "Bu lokatsiya allaqachon ko'rib chiqilgan yoki direktor uni yangilagan. Ro'yxatni yangilang"),
     "P0466": (409, "signup_not_pending", "Bu ariza allaqachon ko'rib chiqilgan"),
     # Mijozning "Keldim" tugmasi (sql/074)
     "P0467": (409, "too_early", "«Keldim» tugmasi bron vaqtidan 1 soat oldin ishlaydi"),

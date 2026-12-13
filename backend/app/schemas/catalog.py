@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import datetime, time
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
@@ -185,6 +185,7 @@ class ProfileUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
     description: str | None = Field(default=None, max_length=3000)
     phone: str | None = None
+    region: str | None = Field(default=None, max_length=80)
     city: str | None = Field(default=None, max_length=80)
     address: str | None = Field(default=None, max_length=300)
     lat: float | None = Field(default=None, ge=37, le=46)      # O'zbekiston hududi (sql/076)
@@ -216,6 +217,24 @@ class ProfileUpdate(BaseModel):
         return self
 
 
+class LocationRequestOut(BaseModel):
+    """Direktor saqlagan joy: 'pending' — Super Admin tasdig'ini kutyapti, 'rejected' — qaytarilgan."""
+    id: int
+    status: Literal["pending", "rejected"]
+    region: str | None
+    city: str | None
+    address: str | None
+    lat: float | None
+    lng: float | None
+    moved_m: int | None = None
+    submitted_at: datetime
+    reject_reason: str | None = None
+
+
+class LocationRejectIn(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class ProfileOut(BaseModel):
     id: int
     slug: str
@@ -224,10 +243,12 @@ class ProfileOut(BaseModel):
     category_id: int
     status: str
     phone: str | None
-    city: str | None
+    region: str | None = None
+    city: str | None                 # manzil va lat/lng — tasdiqlangan (ilovada ko'rinadigan) joy
     address: str | None
     lat: float | None
     lng: float | None
+    location_request: LocationRequestOut | None = None
     is_listed: bool
     logo_url: str | None
     cover_url: str | None

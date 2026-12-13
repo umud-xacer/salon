@@ -18,13 +18,16 @@ from app.models import Business, BusinessMember, BusinessModule, User
 from app.schemas import (AuditOut, UserAdminOut, UserAdminPage, BusinessAdminOut, BusinessCreate, BusinessDeleteIn, BusinessExpiry, BusinessOut, BusinessStatusIn,
                          BusinessUpdate, CountRow, OwnerChange, PhoneLookupOut, PhoneMembership, DailyPoint, ModuleOut, ModuleToggle, MonthlyRevenue, PlatformStats, RatingRow,
                          StatusIn, SubscriptionPaymentOut, SubscriptionRenew, SubscriptionUpdate, RenewQuoteOut)
-from app.schemas.catalog import BusinessTypeCreate, BusinessTypeIn, BusinessTypeOut, BusinessTypeUpdate
+from app.schemas.catalog import BusinessTypeCreate, BusinessTypeIn, BusinessTypeOut, BusinessTypeUpdate, LocationRejectIn
 from app.api.v1.members import assign_password
+from app.api.v1.onboarding import _notify
+from app.core.cache import public_cache
 from app.services import audit, media
+from app.services.locations import REQUEST_COLUMN
 
 router = APIRouter(prefix="/superadmin", tags=["superadmin"], dependencies=[Depends(require_superadmin)])
 
-_BUSINESS_SELECT = """
+_BUSINESS_SELECT = f"""
     SELECT b.id, b.name, b.slug, b.category_id, b.region, b.city, b.address, b.status::text AS status,
            ST_Y(b.location::geometry) AS lat, ST_X(b.location::geometry) AS lng,
            b.is_active, b.subscription_ends_at, b.monthly_fee, b.plan_id,
@@ -45,7 +48,8 @@ _BUSINESS_SELECT = """
            (SELECT count(*) FROM business_hours h WHERE h.business_id = b.id) AS hours_count,
            (SELECT count(*) FROM business_photos p WHERE p.business_id = b.id) AS photo_count,
            coalesce((SELECT array_agg(x.code ORDER BY x.code) FROM modules x
-                      WHERE app.module_enabled(b.id, x.code)), '{}') AS modules
+                      WHERE app.module_enabled(b.id, x.code)), '{{}}') AS modules,
+           {REQUEST_COLUMN}
       FROM businesses b
       LEFT JOIN business_members o ON o.business_id = b.id AND o.role = 'owner' AND o.is_active
       LEFT JOIN users u ON u.id = o.user_id
@@ -198,6 +202,43 @@ def update_business(body: BusinessUpdate, business_id: int = Path(ge=1), db: Ses
         db.execute(text("SELECT app.billing_activate(:b)"), {"b": business_id})
     db.commit()
     return _read_business(db, business_id)
+
+
+# ─── Lokatsiya: direktor qo'ygan joyni tasdiqlash (sql/089) ────────────────────────────────────
+@router.get("/location-requests", response_model=list[BusinessAdminOut])
+def location_requests(db: Session = Depends(get_db)):
+    """Tasdiq kutayotgan joylar, eskisi birinchi."""
+    rows = db.execute(text(f"""{_BUSINESS_SELECT}
+        JOIN business_location_requests lr ON lr.business_id = b.id AND lr.status = 'pending'
+        ORDER BY lr.submitted_at LIMIT 300""")).mappings()
+    return [BusinessAdminOut(**r) for r in rows]
+
+
+def _review_location(db: Session, request_id: int, approve: bool, reason: str | None = None) -> None:
+    b = db.scalar(text("SELECT app.location_review(:i, :a, :r)"), {"i": request_id, "a": approve, "r": reason})
+    name, owner = db.execute(text("""
+        SELECT b.name || coalesce(' · ' || b.branch_name, ''),
+               (SELECT m.user_id FROM business_members m
+                 WHERE m.business_id = b.id AND m.role = 'owner' AND m.is_active ORDER BY m.id LIMIT 1)
+          FROM businesses b WHERE b.id = :b"""), {"b": b}).one()
+    db.commit()
+    if approve:
+        public_cache.clear()                                    # ilova va sayt yangi joyni darhol ko'rsatsin
+    if owner:
+        # Telegram ulangan bo'lsa — xabar; ulanmagan bo'lsa holat panelda ko'rinadi
+        _notify(owner, f"✅ «{name}» lokatsiyasi tasdiqlandi. Endi mijozlar ilovada shu joyni ko'radi." if approve else
+                f"❌ «{name}» lokatsiyasi tasdiqlanmadi.{f' Sabab: {reason}' if reason else ''}\n"
+                "Panelda joyni to'g'rilab, qayta saqlang.")
+
+
+@router.post("/location-requests/{request_id}/approve", status_code=204)
+def approve_location(request_id: int = Path(ge=1), db: Session = Depends(get_db)):
+    _review_location(db, request_id, True)
+
+
+@router.post("/location-requests/{request_id}/reject", status_code=204)
+def reject_location(body: LocationRejectIn, request_id: int = Path(ge=1), db: Session = Depends(get_db)):
+    _review_location(db, request_id, False, (body.reason or "").strip() or None)
 
 
 @router.delete("/businesses/{business_id}", status_code=204)

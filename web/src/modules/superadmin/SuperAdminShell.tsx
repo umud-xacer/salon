@@ -28,7 +28,7 @@ export function SuperAdminShell({ children }: { children: ReactNode }) {
     refetchInterval: 60_000,
   });
   const nav: NavItem[] = [
-    { to: "/superadmin/arizalar", label: t("Arizalar"), icon: ClipboardCheck, badge: pending.data?.pending || undefined },
+    { to: "/superadmin/arizalar", label: t("Arizalar"), icon: ClipboardCheck, badge: (pending.data?.pending ?? 0) + (pending.data?.locations ?? 0) || undefined },
     { to: "/superadmin/kirishlar", label: t("Panelga kirishlar"), icon: KeyRound, badge: logins.data?.unread || undefined },
     { to: "/superadmin/statistika", label: t("Statistika"), icon: BarChart3 },
     { to: "/superadmin/analitika", label: t("Analitika"), icon: Activity },

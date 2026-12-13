@@ -16,13 +16,13 @@ const ENTITY_LABELS: Record<string, string> = {
   appointment: t("Bron"), business: t("Muassasa"), subscription: t("Obuna"), module: t("Modul"), user: t("Foydalanuvchi"),
   member: t("Xodim"), payment: t("To'lov"), expense: t("Xarajat"), payroll: t("Oylik"), product: t("Mahsulot"),
   stock: t("Ombor"), service: t("Xizmat"), client: t("Mijoz"), password: t("Parol"), schedule: t("Ish jadvali"),
-  business_hours: t("Ish vaqti"), compensation: t("Maosh sozlamasi"), expense_category: t("Xarajat toifasi"),
+  location: t("Lokatsiya"), business_hours: t("Ish vaqti"), compensation: t("Maosh sozlamasi"), expense_category: t("Xarajat toifasi"),
   member_services: t("Xodim xizmatlari"), staff_schedule: t("Ish jadvali"), security: t("Xavfsizlik (IP blok)"),
 };
 const ACTION_LABELS: Record<string, string> = {
   create: t("yaratdi"), update: t("o'zgartirdi"), delete: t("o'chirdi"), renew: t("uzaytirdi"), toggle: t("yoqdi/o'chirdi"),
   block: t("blokladi"), unblock: t("blokdan chiqardi"), cancel: t("bekor qildi"), password_viewed: t("parolni ko'rdi"),
-  password_set: t("parol berdi"), refund: t("qaytardi"), accept: t("qabul qildi"), pay: t("to'ladi"), approve: t("tasdiqladi"),
+  password_set: t("parol berdi"), refund: t("qaytardi"), accept: t("qabul qildi"), pay: t("to'ladi"), approve: t("tasdiqladi"), reject: t("rad etdi"), submit: t("tasdiqqa yubordi"),
   adjust: t("tuzatdi"), generate: t("hisobladi"), usage: t("ishlatdi"), purchase: t("kirim qildi"), deactivate: t("nofaol qildi"),
   status: t("holatini o'zgartirdi"), reschedule: t("ko'chirdi"), view_phone: t("telefonni ko'rdi"),
   ip_block: t("avtomatik blokladi"), ip_unblock: t("blokdan chiqardi"),
