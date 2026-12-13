@@ -244,6 +244,11 @@ def telegram_pending(db: Session, tg_user_id: int) -> bool:
     """), {"u": tg_user_id}))
 
 
+def _receives_admin_alerts(db: Session, phone: str) -> bool:
+    return phone in superadmin_extra_phones() or bool(
+        db.scalar(select(User.is_superadmin).where(User.phone == phone)))
+
+
 def telegram_contact(db: Session, tg_user_id: int, contact_user_id: int | None, raw_phone: str,
                      full_name: str) -> tuple[str, dict]:
     """Bot kontakt oldi. Natija: ok | not_own | bad_phone | no_request (kirish);
@@ -262,6 +267,8 @@ def telegram_contact(db: Session, tg_user_id: int, contact_user_id: int | None, 
             # Kutilgan raqam yashirib ko'rsatiladi: havola boshqa odamga tushib qolgan bo'lishi mumkin
             return ("mismatch_linked" if link["was_linked"] else "mismatch",
                     {"tg": phone, "expected": mask_phone(link["expected"])})
+        if link["result"] == "linked" and _receives_admin_alerts(db, phone):
+            return "linked_admin", {}
         return ("linked" if link["result"] == "linked" else "link_expired"), {}
     row = db.execute(text("""
         UPDATE telegram_logins SET status = 'ready', phone = :p, full_name = :n
@@ -412,6 +419,9 @@ def login_password(db: Session, phone: str, password: str, user_agent: str | Non
         if user.failed_login_attempts >= s.login_max_attempts:
             user.locked_until = _now() + timedelta(minutes=s.login_lock_minutes)
             user.failed_login_attempts = 0
+        if user.is_superadmin:
+            _note_attempt(db, user.id, user_agent, ip, "locked" if user.locked_until and user.locked_until > _now()
+                          else "wrong_password")
         db.commit()
         raise invalid
     _ensure_can_login(user)
@@ -520,7 +530,13 @@ def _admin_chats(db: Session, user: User) -> list[TwoFactorTarget]:
 def _send_2fa(chat: int, code: str) -> None:
     from app.services import telegram_bot
     s = get_settings()
-    if not telegram_bot.send_message(chat, _TG_2FA.format(code=code, m=max(1, s.twofa_ttl_seconds // 60))):
+    try:
+        ok = telegram_bot.send_message(chat, _TG_2FA.format(code=code, m=max(1, s.twofa_ttl_seconds // 60)),
+                                       raise_blocked=True)
+    except telegram_bot.TelegramBlocked:
+        raise SmsUnavailable("telegram_blocked", "Bu raqamdagi Telegram Chronix botini bloklagan. Telegram'da botni "
+                             "oching va «Start» ni bosing, keyin kodni qayta so'rang") from None
+    if not ok:
         raise SmsUnavailable("telegram_send_failed", "Telegramga kod yuborib bo'lmadi. Birozdan keyin qayta urinib ko'ring")
 
 
@@ -573,10 +589,12 @@ def verify_2fa(db: Session, token: str, code: str, user_agent: str | None, ip: s
                        {"a": attempts, "i": row["id"]})
             db.execute(update(User).where(User.id == row["user_id"])
                        .values(locked_until=_now() + timedelta(minutes=s.twofa_lock_minutes)))
+            _note_attempt(db, row["user_id"], user_agent, ip, "locked")
             db.commit()
             raise RateLimited("2fa_locked", f"{s.twofa_max_attempts} marta noto'g'ri kod. Kirish "
                               f"{s.twofa_lock_minutes} daqiqaga bloklandi")
         db.execute(text("UPDATE login_challenges SET attempts = :a WHERE id = :i"), {"a": attempts, "i": row["id"]})
+        _note_attempt(db, row["user_id"], user_agent, ip, "wrong_code")
         db.commit()
         raise AuthError("2fa_invalid", f"Kod noto'g'ri. Yana {s.twofa_max_attempts - attempts} ta urinish qoldi")
     db.execute(text("UPDATE login_challenges SET status = 'used' WHERE id = :i"), {"i": row["id"]})
@@ -721,6 +739,12 @@ def reset_password(db: Session, phone: str, code: str, new_password: str) -> Non
 
 
 # ─── Ichki yordamchilar ─────────────────────────────────────────────────────
+def _note_attempt(db: Session, user_id: int, user_agent: str | None, ip: str | None, reason: str) -> None:
+    """Super Admin kirishidagi muvaffaqiyatsiz urinish — "Panelga kirishlar" da ko'rinadi (sql/087)."""
+    db.execute(text("SELECT app.superadmin_attempt_notice(:u, :ip, :d, :r)"),
+               {"u": user_id, "ip": ip, "d": device_name(user_agent), "r": reason})
+
+
 def _ensure_can_login(user: User) -> None:
     if user.status != "active":
         raise Forbidden("user_blocked", "Hisobingiz bloklangan")

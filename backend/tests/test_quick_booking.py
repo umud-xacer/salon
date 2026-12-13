@@ -151,3 +151,80 @@ def test_other_business_is_closed(client, superadmin, biz, ctx):
     for tokens in (stranger["owner"], master["tokens"]):
         assert now_book(client, biz, ctx, tokens, ctx["a"]).status_code == 403
         assert later(client, biz, ctx, tokens, ctx["a"], "10:00").status_code == 403
+
+
+# ─── "Hozir" bo'shligi server bron qoidasi bilan bir xil (sql/086) ─────────────────────────────
+def options(client, biz, ctx, tokens):
+    r = client.get(url(biz, f"reception/walk-in?service_id={ctx['service']['id']}"), headers=auth_header(tokens))
+    assert r.status_code == 200, r.text
+    return {o["member_id"]: o for o in r.json()}
+
+
+def sql(biz, query, **params):
+    with api_session(biz["owner"]["user"]["id"]) as db:
+        db.execute(text(query), params)
+        db.commit()
+
+
+def put_booking(biz, ctx, member, start_min, minutes, buffer=0):
+    """Tayyor bron: hozirdan start_min daqiqa keyin (manfiy — boshlanib ketgan)."""
+    from sqlalchemy import create_engine
+    from app.core.config import get_settings
+    eng = create_engine(get_settings().migration_database_url)
+    with eng.begin() as db:
+        client_id = db.scalar(text("INSERT INTO business_clients (business_id, full_name) VALUES (:b, 'Oldingi') RETURNING id"),
+                              {"b": biz["id"]})
+        db.execute(text("""
+            INSERT INTO appointments (business_id, client_id, member_id, starts_at, ends_at, status, source, total_price, buffer_min)
+            VALUES (:b, :c, :m, date_trunc('minute', now()) + make_interval(mins => :s),
+                    date_trunc('minute', now()) + make_interval(mins => :s + :l), 'confirmed', 'admin', 0, :buf)
+        """), {"b": biz["id"], "c": client_id, "m": mid(member), "s": start_min, "l": minutes, "buf": buffer})
+    eng.dispose()
+
+
+def test_cleanup_buffer_counts_as_busy(client, biz, ctx):
+    a, b, rec = ctx["a"], ctx["b"], ctx["rec"]
+    put_booking(biz, ctx, a, -30, 25, buffer=15)                    # mijoz ketgan, usta yana ~10 daqiqa band
+    seen = options(client, biz, ctx, rec["tokens"])
+    assert (seen[mid(a)]["free"], seen[mid(b)]["free"]) == (False, True)
+    assert now_book(client, biz, ctx, rec["tokens"], a).status_code == 409
+    r = now_book(client, biz, ctx, rec["tokens"])                   # "istalgan" — bo'shiga o'tadi
+    assert r.status_code == 201 and r.json()["member_id"] == mid(b)
+
+
+def test_own_buffer_before_next_booking(client, biz, ctx):
+    """Xizmatning o'z buferi keyingi bronga tegsa: avval ekranda "Bo'sh", bosilganda 409 edi."""
+    a, b, rec = ctx["a"], ctx["b"], ctx["rec"]
+    sql(biz, "UPDATE services SET buffer_min = 20 WHERE id = :s", s=ctx["service"]["id"])
+    put_booking(biz, ctx, a, 15, 30)
+    o = options(client, biz, ctx, rec["tokens"])[mid(a)]
+    assert o["free"] is False and o["room_free"] is True
+    assert datetime.fromisoformat(o["busy_from"]) > datetime.now(timezone.utc)      # hozir emas, birozdan keyin band
+    assert now_book(client, biz, ctx, a["tokens"], a).status_code == 409
+    r = now_book(client, biz, ctx, rec["tokens"])
+    assert r.status_code == 201 and r.json()["member_id"] == mid(b)
+
+
+def test_busy_room_is_reported(client, biz, ctx):
+    a, b, rec = ctx["a"], ctx["b"], ctx["rec"]
+    sql(biz, "INSERT INTO resources (business_id, name, kind, capacity) VALUES (:b, 'Yagona kreslo', 'chair', 1)", b=biz["id"])
+    sql(biz, "INSERT INTO service_resources (business_id, service_id, resource_id) "
+             "SELECT :b, :s, id FROM resources WHERE business_id = :b", b=biz["id"], s=ctx["service"]["id"])
+    assert now_book(client, biz, ctx, rec["tokens"], a).status_code == 201
+    o = options(client, biz, ctx, rec["tokens"])[mid(b)]
+    assert (o["free"], o["room_free"], o["busy_until"]) == (False, False, None)
+    for member in (b, None):
+        r = now_book(client, biz, ctx, rec["tokens"], member)
+        assert r.status_code == 409 and r.json()["detail"]["code"] == "resource_busy", r.text
+
+
+def test_no_phone_means_no_sms_anywhere(client, biz, ctx, monkeypatch):
+    from app import worker
+    from app.services import sms
+    sent = []
+    for name in ("send_text", "send_otp"):
+        monkeypatch.setattr(sms, name, lambda *a, **k: sent.append(a))
+    assert now_book(client, biz, ctx, ctx["a"]["tokens"], ctx["a"]).status_code == 201
+    assert later(client, biz, ctx, ctx["a"]["tokens"], ctx["a"], "12:00").status_code == 201
+    worker.run_once()
+    assert sent == []

@@ -10,6 +10,7 @@ import { formatDate, formatDuration, formatMoney, formatTime, normalizePhone, to
 import { Modal } from "../../components/Modal";
 import { Button, Card, Empty, ErrorNote, inputClass, PageTitle, Spinner } from "../../components/ui";
 import { PaymentPanel } from "../finance/PaymentPanel";
+import { myBusyText } from "../calendar/walkIn";
 import { useVocab } from "../vocab";
 
 import { t } from "../../i18n";
@@ -127,7 +128,7 @@ export function SelfBookingDialog({ membership, onClose }: { membership: Members
                       {t("Siz bo'shsiz: bron hozir boshlanadi, {a} davom etadi", { a: formatDuration(me.data.duration_min) })}</p>
                   : <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
                       {!me.data.free
-                        ? (me.data.busy_until ? t("Bu xizmatga hozir vaqt yetmaydi: {a} gacha bandsiz", { a: formatTime(me.data.busy_until) }) : t("Band"))
+                        ? myBusyText(me.data)
                         : t("Hozir ish vaqtingiz emas yoki xizmat ish vaqti ichida tugamaydi")}</p>)}
               </div>
             ) : (

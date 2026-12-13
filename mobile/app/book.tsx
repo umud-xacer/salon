@@ -239,7 +239,7 @@ export default function Book() {
     : current === 'time' ? !!slot : !busy;
   const titles: Record<StepId, string> = {
     service: t("Xizmatni tanlang"), master: t("Ustani tanlang"), doctor: t("Shifokorni tanlang"),
-    time: t("Sana va vaqt"), confirm: reschedule ? t("Yangi vaqtni tasdiqlang") : t("Tasdiqlash"),
+    time: t("Sana va vaqt"), confirm: reschedule ? t("Yangi vaqtni tasdiqlang") : t("Bronni tasdiqlash"),
   };
   const final = quote ? quote.final : svc?.price ?? 0;
   const cta = current === 'confirm'

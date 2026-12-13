@@ -154,8 +154,12 @@ export default function StaffToday() {
   const canAccept = !!current?.permissions?.some((p) => p === 'payments.accept' || p === 'payments.accept_own');
   const active = items.filter((a) => a.status !== 'cancelled');
   const done = active.filter((a) => a.status === 'completed').length;
-  const revenue = active.filter((a) => a.status !== 'no_show').reduce((sum, a) => sum + a.total_price - (a.discount ?? 0), 0);
+  // Tushum — hisobotdagi qoida bilan bir xil: faqat to'lovi tasdiqlangan bronlar; qolgani "kutilmoqda" bo'lib turadi
+  const sumOf = (list: StaffAppointment[]) => list.reduce((sum, a) => sum + a.total_price - (a.discount ?? 0), 0);
+  const received = sumOf(active.filter((a) => a.payment_confirmed_at));
+  const waiting = sumOf(active.filter((a) => !a.payment_confirmed_at && a.status !== 'no_show'));
   const isToday = day === today();
+  const future = day > today();
   const canBook = !!current && (canBookAnyone(current) || canBookSelf(current));
   const showMaster = current ? seesAll(current) : false;
   const firstName = me?.user.full_name?.trim().split(/\s+/)[0] ?? '';
@@ -218,8 +222,9 @@ export default function StaffToday() {
 
             <View style={s.stats}>
               <Stat value={String(active.length)} label={t("Bronlar")} />
-              <Stat value={String(done)} label={t("Yakunlangan")} />
-              <Stat value={money(revenue)} label={isToday ? t("Kunlik tushum") : t("Kutilayotgan tushum")} />
+              <Stat value={String(done)} label={t("Yakunlandi")} />
+              <Stat value={money(future ? waiting : received)} label={future ? t("Kutilayotgan tushum") : t("Kunlik tushum")}
+                note={!future && waiting > 0 ? t("+{a} kutilmoqda", { a: money(waiting) }) : undefined} />
             </View>
             {canBook && (
               <View style={{ marginTop: 14 }}>
@@ -409,19 +414,21 @@ function PaymentConfirm({ businessId, appointment: a, canAccept, onConfirmed }: 
       )}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <View style={{ flex: 1 }}><Button title={t("Tasdiqlash")} compact busy={busy} onPress={ask} /></View>
-        <View style={{ flex: 1 }}><Button title={t("Bekor qilish")} compact kind="outline" disabled={busy} onPress={() => setInfo(null)} /></View>
+        <View style={{ flex: 1 }}><Button title={t("Orqaga")} compact kind="outline" disabled={busy} onPress={() => setInfo(null)} /></View>
       </View>
     </View>
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+function Stat({ value, label, note }: { value: string; label: string; note?: string }) {
+  const { c } = useTheme();
   const s = useStyles();
   const ty = useType();
   return (
     <View style={s.stat}>
       <Text style={s.statValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
       <Text style={[ty.small, { fontSize: 12 }]} numberOfLines={1}>{label}</Text>
+      {note && <Text style={[ty.small, { fontSize: 11, color: c.warning, textAlign: 'center' }]} numberOfLines={2}>{note}</Text>}
     </View>
   );
 }

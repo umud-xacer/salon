@@ -22,7 +22,7 @@ def bot(monkeypatch):
     monkeypatch.setattr(s, "telegram_bot_username", "ChronixTestBot")
     monkeypatch.setattr(s, "telegram_webhook_secret", SecretStr(SECRET))
     sent: list[tuple[int, str]] = []
-    def fake_send(chat, msg, markup=None):
+    def fake_send(chat, msg, markup=None, **_):
         sent.append((chat, msg))
         return True
     monkeypatch.setattr(telegram_bot, "send_message", fake_send)

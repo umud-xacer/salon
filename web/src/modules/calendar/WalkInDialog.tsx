@@ -5,11 +5,12 @@ import { useState, type FormEvent } from "react";
 
 import { api, ApiError, json } from "../../api/client";
 import type { Appointment, Client, Membership, ReceptionOptions, WalkInOption } from "../../api/types";
-import { formatDuration, formatMoney, formatTime, normalizePhone } from "../../components/format";
+import { formatDuration, formatMoney, normalizePhone } from "../../components/format";
 import { Badge, Button, Empty, ErrorNote, inputClass, Spinner } from "../../components/ui";
 import { Modal } from "../../components/Modal";
 import { dyn, t } from "../../i18n";
 import { useVocab } from "../vocab";
+import { busyLabel, nobodyLabel } from "./walkIn";
 
 export function WalkInDialog({ membership, onClose, onBooked }: {
   membership: Membership;
@@ -143,7 +144,7 @@ export function WalkInDialog({ membership, onClose, onBooked }: {
                       onChange={() => setMemberId(null)} />
                     <span className="flex-1">{v.staffAny}</span>
                     {!anyAvailable && (
-                      <Badge tone="red">{free.length > 0 ? t("Ish vaqtida bo'sh mutaxassis yo'q") : t("Hozir hamma band")}</Badge>
+                      <Badge tone="red">{nobodyLabel(staff.data)}</Badge>
                     )}
                   </label>
                 </li>
@@ -159,7 +160,7 @@ export function WalkInDialog({ membership, onClose, onBooked }: {
                         </span>
                       </span>
                       {!s.free
-                        ? <Badge tone="red">{s.busy_until ? t("Band, {a} gacha", { a: formatTime(s.busy_until) }) : t("Band")}</Badge>
+                        ? <Badge tone="red">{busyLabel(s)}</Badge>
                         : s.on_shift ? <Badge tone="green">{t("Bo'sh")}</Badge>
                           : <Badge tone="amber">{t("Ish vaqtida emas")}</Badge>}
                     </label>

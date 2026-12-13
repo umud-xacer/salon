@@ -345,9 +345,14 @@ def superadmin_login_text(row) -> str:
     return "\n".join([*lines, "", "Agar bu siz bo'lmasangiz — parolni darhol almashtiring."])
 
 
+# Vaqtinchalik xatoda keyingi urinishgacha soniyalar; ro'yxat tugasa — "yuborilmadi"
+LOGIN_RETRY_SECONDS = (30, 60, 180, 600)
+
+
 def send_superadmin_logins() -> int:
-    """Super Admin kirishi haqida xabar — bog'langan hamma raqam Telegram'iga (sql/083). Natija (yetdi / Telegram
-    ulanmagan / yuborilmadi) yozuvga qo'shiladi: panelda ko'rinadi. Kirishning o'zi buni kutmaydi."""
+    """Super Admin kirishi haqida xabar — bog'langan hamma raqam Telegram'iga (sql/083, 087). Har raqam natijasi
+    (yetdi / bot bloklangan / ulanmagan / qayta uriniladi / yuborilmadi) yozuvga qo'shiladi: panelda ko'rinadi.
+    Yetgan raqamga qayta yuborilmaydi. Kirishning o'zi buni kutmaydi."""
     from app.services import telegram_bot
     from app.services.auth_service import mask_phone, superadmin_extra_phones
     count = 0
@@ -361,21 +366,32 @@ def send_superadmin_logins() -> int:
         if row is None:
             return count
         count += 1
+        tries = int(row["data"].get("tries") or 1)
+        delivered = {r["phone"] for r in row["data"].get("telegram") or [] if r["status"] == "sent"}
+        retry_after = LOGIN_RETRY_SECONDS[tries - 1] if tries <= len(LOGIN_RETRY_SECONDS) else None
         results = []
         for target in targets:
-            status = target["status"]
-            if target["chat_id"] is not None:
+            phone, status = mask_phone(target["phone"]), target["status"]
+            if phone in delivered:
+                status = "sent"
+            elif target["chat_id"] is not None:
                 try:
-                    ok = telegram_bot.send_message(target["chat_id"], superadmin_login_text(row))
+                    ok = telegram_bot.send_message(target["chat_id"], superadmin_login_text(row), raise_blocked=True)
+                    status = "sent" if ok else "retry"
+                except telegram_bot.TelegramBlocked:
+                    status = "blocked"
                 except Exception:                              # bitta raqamdagi xato ikkinchisini to'xtatmasin
                     log.exception("Super Admin kirish xabari yuborilmadi")
-                    ok = False
-                status = "sent" if ok else "failed"
-            results.append({"phone": mask_phone(target["phone"]), "status": status})
+                    status = "retry"
+                if status == "retry" and retry_after is None:
+                    status = "failed"
+            results.append({"phone": phone, "status": status})
+        again = any(r["status"] == "retry" for r in results)
         with worker_session() as db:
-            db.execute(text("SELECT app.superadmin_login_sent(:i, CAST(:r AS jsonb))"),
-                       {"i": row["id"], "r": json.dumps(results)})
+            db.execute(text("SELECT app.superadmin_login_sent(:i, CAST(:r AS jsonb), :s)"),
+                       {"i": row["id"], "r": json.dumps(results), "s": retry_after if again else None})
             db.commit()
+        log.info("Super Admin kirish xabari #%s (%s-urinish): %s", row["id"], tries, [r["status"] for r in results])
 
 
 def run_once() -> dict:

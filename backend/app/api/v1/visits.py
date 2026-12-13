@@ -135,7 +135,7 @@ def walk_in_options(service_id: int = Query(ge=1), business_id: int = Depends(_b
     """Yozilmasdan kelgan mijoz uchun: shu xizmatni bajaradiganlar, avval hozir bo'sh va ish vaqtidagilar.
     Xodimga — faqat o'zi (chegarani baza tekshiradi)."""
     rows = db.execute(text("""
-        SELECT member_id, full_name, title, price, duration_min, free, busy_until, on_shift
+        SELECT member_id, full_name, title, price, duration_min, free, busy_until, on_shift, busy_from, room_free
           FROM app.walk_in_options(:b, :s)
     """), {"b": business_id, "s": service_id}).mappings()
     return [WalkInOption(**r) for r in rows]

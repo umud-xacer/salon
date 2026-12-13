@@ -2,6 +2,7 @@
 // bo'sh vaqtlardan biri. Qabulxona/direktor istalgan mutaxassisga, mutaxassis faqat o'ziga yozadi.
 // Bo'sh vaqt, ish soati va huquqni server tekshiradi (sql/084, 085); bu yerda faqat bo'sh vaqtlar ko'rsatiladi.
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,7 +12,7 @@ import { useAuth } from '../src/auth';
 import { t } from '../src/i18n';
 import { canBookAnyone, canBookSelf, useStaffBusiness } from '../src/staffBusiness';
 import {
-  backupPhone, Button, Chip, dayOf, EmptyState, ErrorText, Field, font, Icon, makeStyles, money, nextDays, Segments, timeOf, useBottomSpace,
+  backupPhone, Button, Chip, dateTimeOf, dayOf, EmptyState, ErrorText, Field, font, Icon, makeStyles, money, nextDays, Segments, timeOf, useBottomSpace,
   useTheme, useTopInset, useType,
 } from '../src/ui';
 
@@ -19,6 +20,8 @@ type ServiceItem = { id: number; name: string; minutes: number; price: number };
 type Master = { id: number; full_name: string; service_ids: number[] };
 type WalkIn = {
   member_id: number; full_name: string; price: number; duration_min: number; free: boolean; busy_until: string | null; on_shift: boolean;
+  busy_from?: string | null;          // kelajakda bo'lsa: hozir bo'sh, lekin xizmat shu vaqtgacha tugamaydi
+  room_free?: boolean;                // kerakli xona/kreslo bormi
 };
 type Mode = 'now' | 'later';
 
@@ -27,6 +30,18 @@ const SEARCH_FROM = 8;                        // shuncha xizmatdan keyin ro'yxat
 const DAYS = 14;
 const WD = [t("Ya"), t("Du"), t("Se"), t("Ch"), t("Pa"), t("Ju"), t("Sh")];
 const weekday = (d: string) => WD[new Date(`${d}T00:00:00Z`).getUTCDay()];
+/** Boshqa kungacha band (ta'til) — sana ham: "18:00 gacha" degan yozuv bugunni anglatadi */
+const when = (iso: string) => (dayOf(iso) === dayOf(new Date().toISOString()) ? timeOf(iso) : dateTimeOf(iso));
+const busyLater = (w: WalkIn) => !!w.busy_from && new Date(w.busy_from).getTime() > Date.now();
+const noRoom = (w: WalkIn) => !w.busy_until && w.room_free === false;
+// Matnlar web/src/modules/calendar/walkIn.ts bilan mos tutilsin
+const busyLabel = (w: WalkIn) => (noRoom(w) ? t("Bo'sh xona yo'q") : !w.busy_until ? t("Band")
+  : busyLater(w) ? t("{a} dan band", { a: when(w.busy_from!) }) : t("{a} gacha band", { a: when(w.busy_until) }));
+const myBusyText = (w: WalkIn) => (noRoom(w) ? t("Bu xizmat uchun hozir bo'sh xona yoki kreslo yo'q") : !w.busy_until ? t("Band")
+  : busyLater(w) ? t("Bu xizmatga vaqt yetmaydi: {a} dan bandsiz", { a: when(w.busy_from!) })
+    : t("Siz {a} gacha bandsiz", { a: when(w.busy_until) }));
+const nobodyLabel = (all: WalkIn[]) => (all.some((w) => w.free) ? t("Ish vaqtida emas") : all.some(noRoom) ? t("Bo'sh xona yo'q")
+  : all.some(busyLater) ? t("Vaqt yetmaydi") : t("Hozir hamma band"));
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : t("Internetni tekshirib, qayta urinib ko'ring"));
 
 export default function StaffBooking() {
@@ -38,6 +53,7 @@ export default function StaffBooking() {
   const s = useStyles();
   const ty = useType();
   const bottom = useBottomSpace(12);
+  const header = useHeaderHeight();              // busiz tugma klaviatura ostida qolardi
 
   const b = current?.business_id;
   const own = current?.member_id ?? null;
@@ -191,13 +207,13 @@ export default function StaffBooking() {
       text={t("Avval direktor xizmatni mutaxassisga biriktirishi kerak.")} />;
   }
 
-  const status = (w: WalkIn) => (!w.free ? (w.busy_until ? t("{a} gacha band", { a: timeOf(w.busy_until) }) : t("Band"))
+  const status = (w: WalkIn) => (!w.free ? busyLabel(w)
     : w.on_shift ? t("Bo'sh") : t("Ish vaqtida emas"));
   const tone = (w: WalkIn) => (!w.free ? c.danger : w.on_shift ? c.success : c.warning);
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 96 : 0}>
+      keyboardVerticalOffset={header}>
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 24, gap: 14 }}>
         <Segments<Mode> value={mode} onChange={setMode}
           options={[{ id: 'now', label: t("Hozir") }, { id: 'later', label: t("Vaqt tanlash") }]} />
@@ -222,7 +238,7 @@ export default function StaffBooking() {
                 <View style={[s.dot, { backgroundColor: chosen ? tone(chosen) : c.danger }]} />
                 <Text style={[ty.body, { flex: 1 }]}>
                   {!chosen ? t("Siz hozir bronga yopiqsiz. Direktorga murojaat qiling.")
-                    : !chosen.free ? t("Bu xizmatga hozir vaqt yetmaydi: {a} gacha bandsiz", { a: chosen.busy_until ? timeOf(chosen.busy_until) : '—' })
+                    : !chosen.free ? myBusyText(chosen)
                       : chosen.on_shift ? t("Siz bo'shsiz — bron hozir boshlanadi")
                         : t("Hozir ish vaqtingiz emas yoki xizmat ish vaqti ichida tugamaydi")}
                 </Text>
@@ -230,7 +246,7 @@ export default function StaffBooking() {
             )}
             {walkIn && anyone && (
               <>
-                <MasterRow name={t("Istalgan bo'sh mutaxassis")} note={anyFree ? t("Bo'sh") : free.length ? t("Ish vaqtida emas") : t("Hozir hamma band")}
+                <MasterRow name={t("Istalgan bo'sh mutaxassis")} note={anyFree ? t("Bo'sh") : nobodyLabel(walkIn)}
                   color={anyFree ? c.success : free.length ? c.warning : c.danger} on={member === null} off={!anyFree} onPress={() => setMember(null)} />
                 {walkIn.map((w) => (
                   <MasterRow key={w.member_id} name={w.full_name} note={status(w)} color={tone(w)} on={w.free && member === w.member_id}

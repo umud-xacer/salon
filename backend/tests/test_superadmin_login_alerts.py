@@ -20,7 +20,7 @@ CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, l
 def clean(owner_db):
     def wipe():
         with owner_db.begin() as c:
-            c.execute(text("DELETE FROM notifications WHERE type = 'superadmin_login'"))
+            c.execute(text("DELETE FROM notifications WHERE type IN ('superadmin_login', 'superadmin_attempt')"))
             c.execute(text("DELETE FROM user_identities WHERE user_id IN (SELECT id FROM users WHERE phone = :p)"), {"p": EXTRA})
     wipe()
     yield
@@ -87,7 +87,111 @@ def test_unlinked_and_failed_numbers_are_reported_not_blocking(client, twofa, bo
     assert worker.send_superadmin_logins() == 1
     out = alerts(client, tokens)
     assert [p["status"] for p in out["phones"]] == ["ok", "off", "no_account"]
-    assert [d["status"] for d in out["items"][0]["telegram"]] == ["failed", "off", "no_account"]
+    assert [d["status"] for d in out["items"][0]["telegram"]] == ["retry", "off", "no_account"]
+
+
+def due_now(owner_db):
+    with owner_db.begin() as c:
+        c.execute(text("UPDATE notifications SET tg_retry_at = now() WHERE type = 'superadmin_login' AND tg_retry_at IS NOT NULL"))
+
+
+def test_temporary_error_is_retried_only_for_the_missing_number(client, twofa, bot, monkeypatch, owner_db):
+    _, own = link_telegram(client)
+    other = link_other(client, EXTRA)
+    monkeypatch.setattr(get_settings(), "superadmin_2fa_phones", [EXTRA])
+    tokens = enter(client, bot, target=0)
+    got, down = [], [True]
+
+    def send(chat, msg, markup=None, **_):
+        got.append(chat)
+        return not (chat == other and down[0])
+    monkeypatch.setattr(telegram_bot, "send_message", send)
+    statuses = lambda: [d["status"] for d in alerts(client, tokens)["items"][0]["telegram"]]
+    assert worker.send_superadmin_logins() == 1 and statuses() == ["sent", "retry"]
+    assert worker.send_superadmin_logins() == 0                    # kutish vaqti kelmagan
+    due_now(owner_db)
+    down[0] = False
+    assert worker.send_superadmin_logins() == 1 and statuses() == ["sent", "sent"]
+    assert got == [own, other, other]                              # yetgan raqamga ikkinchi marta bormadi
+    due_now(owner_db)
+    assert worker.send_superadmin_logins() == 0
+
+
+def test_retries_end_and_worker_crash_does_not_lose_the_alert(client, twofa, bot, monkeypatch, owner_db):
+    link_telegram(client)
+    tokens = enter(client, bot)
+    with owner_db.begin() as c:                                    # worker egalladi-yu, natija yozmay to'xtadi
+        assert c.execute(text("SELECT * FROM app.claim_superadmin_login()")).first() is not None
+    assert worker.send_superadmin_logins() == 0
+    monkeypatch.setattr(telegram_bot, "send_message", lambda *a, **k: False)
+    for _ in worker.LOGIN_RETRY_SECONDS:
+        due_now(owner_db)
+        assert worker.send_superadmin_logins() == 1
+    assert alerts(client, tokens)["items"][0]["telegram"][0]["status"] == "failed"
+    due_now(owner_db)
+    assert worker.send_superadmin_logins() == 0
+
+
+def test_blocked_bot_is_named_and_not_retried(client, twofa, bot, monkeypatch, owner_db):
+    link_telegram(client)
+    tokens = enter(client, bot)
+
+    def blocked(*a, raise_blocked=False, **k):
+        if raise_blocked:
+            raise telegram_bot.TelegramBlocked("403")
+        return False
+    monkeypatch.setattr(telegram_bot, "send_message", blocked)
+    assert worker.send_superadmin_logins() == 1
+    assert alerts(client, tokens)["items"][0]["telegram"][0]["status"] == "blocked"
+    due_now(owner_db)
+    assert worker.send_superadmin_logins() == 0
+    url = f"{API}/superadmin/login-alerts/phones"
+    assert client.post(f"{url}/0/test", headers=auth_header(tokens)).json() == {"status": "blocked"}
+    assert login(client).json()["detail"]["code"] == "telegram_blocked"          # kod ham yetmaydi — sababi aytiladi
+
+
+@pytest.mark.parametrize("code,body,kind", [
+    (403, "Forbidden: bot was blocked by the user", telegram_bot.TelegramBlocked),
+    (400, "Bad Request: chat not found", telegram_bot.TelegramBlocked),
+    (429, "Too Many Requests", telegram_bot.TelegramError), (502, "Bad Gateway", telegram_bot.TelegramError)])
+def test_telegram_errors_are_told_apart(monkeypatch, code, body, kind):
+    import httpx
+    from pydantic import SecretStr
+    monkeypatch.setattr(get_settings(), "telegram_bot_token", SecretStr("1:T"))
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(code, json={"ok": False, "description": body}))
+    with pytest.raises(telegram_bot.TelegramError) as e:
+        telegram_bot._call("sendMessage", {})
+    assert type(e.value) is kind
+    assert telegram_bot.send_message(1, "x") is False
+
+
+def test_test_message(client, twofa, bot, monkeypatch, superadmin):
+    _, own = link_telegram(client)
+    otp_login(client, EXTRA)
+    monkeypatch.setattr(get_settings(), "superadmin_2fa_phones", [EXTRA])
+    h = auth_header(superadmin)
+    url = f"{API}/superadmin/login-alerts/phones"
+    assert client.post(f"{url}/0/test", headers=h).json() == {"status": "sent"} and bot[-1][0] == own
+    assert client.post(f"{url}/1/test", headers=h).json()["detail"]["code"] == "telegram_not_linked"
+    assert client.post(f"{url}/9/test", headers=h).status_code == 404
+
+
+def test_failed_attempts_are_listed_without_telegram(client, twofa, bot, owner_db):
+    link_telegram(client)
+    assert client.post(f"{API}/auth/login", json={"phone": PHONE, "password": "Xato12345"}).status_code == 401
+    ch = login(client).json()
+    wrong = "000000" if code_from(bot) != "000000" else "111111"
+    for _ in range(3):
+        client.post(f"{API}/auth/2fa/verify", json={"challenge": ch["challenge"], "code": wrong})
+    with owner_db.begin() as c:
+        c.execute(text("UPDATE users SET locked_until = NULL WHERE phone = :p"), {"p": PHONE})
+    tokens = enter(client, bot)
+    n = len(bot)
+    worker.send_superadmin_logins()
+    assert len(bot) == n + 1                                         # faqat haqiqiy kirish haqida
+    out = alerts(client, tokens)
+    assert [a["reason"] for a in out["attempts"]] == ["locked", "wrong_code", "wrong_code", "wrong_password"]
+    assert len(out["items"]) == 1 and out["items"][0]["expired"] is False
 
 
 def test_error_on_one_number_does_not_stop_the_other(client, twofa, bot, monkeypatch):
@@ -97,14 +201,14 @@ def test_error_on_one_number_does_not_stop_the_other(client, twofa, bot, monkeyp
     tokens = enter(client, bot, target=0)
     got = []
 
-    def send(chat, msg, markup=None):
+    def send(chat, msg, markup=None, **_):
         if chat == own:
             raise ValueError("kutilmagan javob")
         got.append(chat)
         return True
     monkeypatch.setattr(telegram_bot, "send_message", send)
     assert worker.send_superadmin_logins() == 1 and got == [other]
-    assert [d["status"] for d in alerts(client, tokens)["items"][0]["telegram"]] == ["failed", "sent"]
+    assert [d["status"] for d in alerts(client, tokens)["items"][0]["telegram"]] == ["retry", "sent"]
 
 
 def test_link_second_number_from_panel(client, twofa, bot, monkeypatch):
@@ -154,7 +258,8 @@ def test_only_superadmin_and_only_auth_role(client, superadmin, owner_db):
     with auth_session() as db, pytest.raises(DBAPIError):           # boshqa odam nomiga yozib bo'lmaydi
         db.execute(text("SELECT app.superadmin_login_notice(:u, NULL, 'x', NULL)"), {"u": uid})
     for sql in ("SELECT app.superadmin_login_notice(1, NULL, 'x', NULL)", "SELECT * FROM app.claim_superadmin_login()",
-                "SELECT * FROM app.superadmin_login_targets(1, '{}')", "SELECT app.superadmin_login_sent(1, '[]')"):
+                "SELECT * FROM app.superadmin_login_targets(1, '{}')", "SELECT app.superadmin_login_sent(1, '[]')",
+                "SELECT app.superadmin_attempt_notice(1, NULL, 'x', 'locked')"):
         with api_session(uid) as db, pytest.raises(DBAPIError):
             db.execute(text(sql))
 

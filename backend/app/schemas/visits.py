@@ -81,6 +81,8 @@ class WalkInOption(BaseModel):
     free: bool
     busy_until: dt.datetime | None
     on_shift: bool
+    busy_from: dt.datetime | None         # kelajakda bo'lsa: hozir bo'sh, lekin shu vaqtdagi bronga ulgurmaydi
+    room_free: bool                       # xizmatga kerakli xona/kreslo bormi
 
 
 class WalkInBooking(BaseModel):

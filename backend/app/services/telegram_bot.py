@@ -13,6 +13,10 @@ class TelegramError(Exception):
     pass
 
 
+class TelegramBlocked(TelegramError):
+    """Foydalanuvchi botni bloklagan, o'chirgan yoki hisobi yo'q: qayta urinish foydasiz, o'zi botni ochishi kerak."""
+
+
 def _call(method: str, payload: dict) -> dict:
     s = get_settings()
     if s.telegram_bot_token is None:
@@ -24,13 +28,15 @@ def _call(method: str, payload: dict) -> dict:
         raise TelegramError(f"{method}: tarmoq xatosi {type(e).__name__}") from None
     data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     if r.status_code != 200 or not data.get("ok"):
-        raise TelegramError(f"{method}: {r.status_code} {data.get('description', '')}")
+        description = str(data.get("description", ""))
+        gone = r.status_code == 403 or (r.status_code == 400 and "chat not found" in description.lower())
+        raise (TelegramBlocked if gone else TelegramError)(f"{method}: {r.status_code} {description}")
     return data.get("result") or {}
 
 
-def send_message(chat_id: int, text: str, reply_markup: dict | None = None) -> bool:
+def send_message(chat_id: int, text: str, reply_markup: dict | None = None, *, raise_blocked: bool = False) -> bool:
     """Xatoni yutadi (log) — foydalanuvchiga javob yuborilmasa ham kirish jarayoni buzilmasin.
-    False — yuborilmadi (masalan, foydalanuvchi botni bloklagan)."""
+    False — yuborilmadi. raise_blocked — bot bloklangan bo'lsa TelegramBlocked (chaqiruvchi sababini ko'rsatadi)."""
     payload: dict = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
     if reply_markup is not None:
         payload["reply_markup"] = reply_markup
@@ -39,6 +45,8 @@ def send_message(chat_id: int, text: str, reply_markup: dict | None = None) -> b
         return True
     except TelegramError as e:
         log.warning("Telegram xabari yuborilmadi: %s", e)
+        if raise_blocked and isinstance(e, TelegramBlocked):
+            raise
         return False
 
 

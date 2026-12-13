@@ -634,6 +634,8 @@ export interface WalkInOption {
   free: boolean;
   busy_until: string | null;
   on_shift: boolean;
+  busy_from: string | null;       // kelajakda bo'lsa: hozir bo'sh, lekin xizmat shu vaqtgacha tugamaydi
+  room_free: boolean;             // kerakli xona/kreslo bormi
 }
 
 export interface PayrollList {

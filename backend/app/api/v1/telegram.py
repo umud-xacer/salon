@@ -76,6 +76,10 @@ MSG = {
               "keladi — telefon ekrani o'chiq bo'lsa ham.\n\n"
               "✅ Номер подтверждён, Telegram подключён. Теперь уведомления о новых записях, отменах и переносах будут приходить и сюда — "
               "даже при выключенном экране.",
+    "linked_admin": "✅ Raqam tasdiqlandi, Telegram ulandi. Endi Super Admin paneliga har bir kirish haqidagi xabar shu "
+                    "yerga ham keladi.\n\n"
+                    "✅ Номер подтверждён, Telegram подключён. Теперь сообщения о каждом входе в панель Super Admin "
+                    "будут приходить и сюда.",
     "link_expired": "Ulash havolasi eskirgan. Chronix'da qaytadan «Telegram'ni ulash» ni bosing.\n\n"
                     "Ссылка устарела. Нажмите «Подключить Telegram» в Chronix ещё раз.",
     "no_request": "Kirish so'rovi topilmadi yoki eskirgan. Ilovada qaytadan «Telegram orqali kirish» ni bosing.\n\n"
