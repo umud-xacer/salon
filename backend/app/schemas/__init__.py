@@ -401,6 +401,7 @@ class BusinessAdminOut(BaseModel):
     branch_count: int = 0                 # asosiy kompaniyaning filiallari soni
     owner_password_status: Literal["none", "issued", "temporary", "own"] | None
     owner_password_changed_at: datetime | None
+    owner_password_self_changed: bool = False           # hozirgi parolni direktorning o'zi almashtirgan (sql/091)
     staff_count: int
     service_count: int = 0
     hours_count: int = 0

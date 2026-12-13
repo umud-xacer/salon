@@ -43,6 +43,9 @@ _BUSINESS_SELECT = f"""
            (SELECT c.name_uz FROM business_categories c WHERE c.id = b.category_id) AS type_name,
            CASE WHEN u.id IS NULL THEN NULL ELSE app.password_state(u.id) END AS owner_password_status,
            u.password_changed_at AS owner_password_changed_at,
+           u.id IS NOT NULL AND app.password_state(u.id) = 'own' AND
+           EXISTS (SELECT 1 FROM audit_logs al WHERE al.user_id = u.id AND al.action = 'password_self'
+                      AND al.created_at >= u.password_changed_at - interval '1 minute') AS owner_password_self_changed,
            (SELECT count(*) FROM business_members m WHERE m.business_id = b.id AND m.is_active) AS staff_count,
            (SELECT count(*) FROM services s WHERE s.business_id = b.id AND s.is_active) AS service_count,
            (SELECT count(*) FROM business_hours h WHERE h.business_id = b.id) AS hours_count,

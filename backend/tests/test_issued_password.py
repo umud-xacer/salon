@@ -37,10 +37,11 @@ def test_superadmin_sets_owner_password_on_create_and_sees_it(client, superadmin
 
     owner = login(client, phone, "Boshlang1ch2026").json()
     assert owner["user"]["must_change_password"] is False
-    # Direktor o'zi almashtira olmaydi — faqat Super Admin
+    # Direktor o'zi almashtiradi (sql/091) — keyin Super Admin uni ko'rmaydi, lekin yangisini bera oladi
     r = client.post("/api/v1/auth/password", headers=auth_header(owner),
                     json={"old_password": "Boshlang1ch2026", "new_password": "OzimningParolim77"})
-    assert r.status_code == 403
+    assert r.status_code == 204, r.text
+    assert client.get(view, headers=sa).json()["password"] is None
     assert client.post(view, headers=sa, json={"new_password": "YangiDirektor88"}).status_code == 204
     assert client.get(view, headers=sa).json()["password"] == "YangiDirektor88"
     assert login(client, phone, "YangiDirektor88").status_code == 200

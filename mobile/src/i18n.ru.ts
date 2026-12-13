@@ -937,4 +937,11 @@ export const RU: Record<string, string> = {
   "Bu huquqni muassasa direktori beradi.": "Это право выдаёт директор заведения.",
   "Xizmat biriktirilmagan": "Услуги не назначены",
   "Avval direktor xizmatni mutaxassisga biriktirishi kerak.": "Сначала директор должен назначить услугу специалисту.",
+  "Joriy parol noto'g'ri": "Текущий пароль неверный",
+  "Yangi parol joriy paroldan farq qilsin": "Новый пароль должен отличаться от текущего",
+  "Parol kamida 8 belgidan iborat bo'lsin": "Пароль должен быть не короче 8 символов",
+  "Parolda harf va raqam bo'lishi shart": "В пароле должны быть буквы и цифры",
+  "Parol juda uzun": "Пароль слишком длинный",
+  "Ko'p noto'g'ri urinish. Birozdan keyin qayta urinib ko'ring": "Слишком много неверных попыток. Попробуйте немного позже",
+  "Parolni faqat rahbaringiz o'zgartira oladi. Unga murojaat qiling": "Пароль может изменить только ваш руководитель. Обратитесь к нему",
 };

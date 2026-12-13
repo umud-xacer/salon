@@ -25,6 +25,10 @@ export default function ChangePassword() {
       setError(t("Yangi parollar bir xil emas"));
       return;
     }
+    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {   // server ham shuni tekshiradi
+      setError(t("Parol kamida 8 belgi, harf va raqamdan iborat bo'lsin"));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -33,7 +37,7 @@ export default function ChangePassword() {
         body: { old_password: oldPassword || null, new_password: newPassword },
       });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("Xatolik yuz berdi"));
+      setError(e instanceof ApiError ? t(e.message) : t("Xatolik yuz berdi"));
       setBusy(false);
       return;
     }

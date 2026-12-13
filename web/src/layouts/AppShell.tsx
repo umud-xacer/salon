@@ -136,7 +136,8 @@ export function AppShell({ nav, title, header, mobileTitle, children }: {
             {t("Chiqish")}
           </button>
           </div>
-          {me?.workspace === "superadmin" && (
+          {/* Direktor ham o'zi almashtiradi (sql/091); xodimnikini rahbari beradi */}
+          {(me?.workspace === "superadmin" || me?.memberships.some((m) => m.role === "owner")) && (
             <button onClick={() => { setOpen(false); setChangingPassword(true); }} className={footerButton}>
               <KeyRound size={18} aria-hidden />
               {t("Parolni o'zgartirish")}

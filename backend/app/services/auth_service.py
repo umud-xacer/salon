@@ -34,6 +34,10 @@ class Forbidden(AuthError):
     status_code = 403
 
 
+class Invalid(AuthError):
+    status_code = 422
+
+
 class SmsUnavailable(AuthError):
     status_code = 503
 
@@ -683,18 +687,35 @@ _MANAGED = "Parolni faqat rahbaringiz o'zgartira oladi. Unga murojaat qiling"
 
 
 def _managed(db: Session, user_id: int) -> bool:
-    """Salon xodimi yoki direktori: paroli rahbar tomonidan beriladi (sql/022_managed_passwords.sql)."""
+    """Salon xodimi yoki direktori: SMS bilan tiklanmaydi, rahbar yangisini beradi (sql/022_managed_passwords.sql)."""
     return bool(db.scalar(text("SELECT app.password_managed(:u)"), {"u": user_id}))
 
 
-def set_password(db: Session, user_id: int, old_password: str | None, new_password: str) -> None:
+def set_password(db: Session, user_id: int, old_password: str | None, new_password: str,
+                 user_agent: str | None = None, ip: str | None = None) -> None:
+    """O'z parolini almashtirish: mijoz, Super Admin va direktor (sql/091). Xodimniki — rahbarida."""
     security.validate_password_strength(new_password)
-    if _managed(db, user_id):
+    if not db.scalar(text("SELECT app.password_self_allowed(:u)"), {"u": user_id}):
         raise Forbidden("password_managed", _MANAGED)
-    user = db.get(User, user_id, with_for_update=True)
-    if user.password_hash is not None and not security.verify_password(old_password or "", user.password_hash):
-        raise AuthError("invalid_credentials", "Joriy parol noto'g'ri")
+    s = get_settings()
+    user = db.get(User, user_id, with_for_update=True, populate_existing=True)
+    if user.password_hash is not None:
+        # Kirishdagi bilan bir xil cheklov: ochiq qolgan sessiyadan joriy parolni taxmin qilib bo'lmasin
+        if user.locked_until and user.locked_until > _now():
+            raise RateLimited("account_locked", "Ko'p noto'g'ri urinish. Birozdan keyin qayta urinib ko'ring")
+        if not security.verify_password(old_password or "", user.password_hash):
+            user.failed_login_attempts += 1
+            if user.failed_login_attempts >= s.login_max_attempts:
+                user.locked_until = _now() + timedelta(minutes=s.login_lock_minutes)
+                user.failed_login_attempts = 0
+            db.commit()
+            # 401 emas: panel va ilova 401 ni "sessiya tugadi" deb tushunib, odamni chiqarib yuborardi
+            raise Forbidden("wrong_password", "Joriy parol noto'g'ri")
+        if security.verify_password(new_password, user.password_hash):
+            raise Invalid("same_password", "Yangi parol joriy paroldan farq qilsin")
     user.password_hash = security.hash_password(new_password)
+    user.failed_login_attempts = 0
+    user.locked_until = None
     user.must_change_password = False
     user.password_changed_at = _now()
     # Parol o'zgardi — boshqa qurilmalardagi sessiyalar bekor
@@ -702,6 +723,8 @@ def set_password(db: Session, user_id: int, old_password: str | None, new_passwo
     db.execute(update(RefreshToken)
                .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
                .values(revoked_at=_now()))
+    db.flush()
+    db.execute(text("SELECT app.note_password_change(:u, :ip, :d)"), {"u": user_id, "ip": ip, "d": device_name(user_agent)})
     db.commit()
 
 

@@ -1,5 +1,5 @@
 // Xodim kabineti: profil — ism, muassasa(lar) va lavozim, eslatmalar/ovoz, Face ID, til, mavzu, chiqish.
-// Parolni xodimning o'zi almashtirmaydi (server: password_managed) — rahbar panelda beradi.
+// Parolni xodimning o'zi almashtirmaydi (server: password_managed) — rahbar panelda beradi. Direktor o'zi almashtiradi.
 import { useRouter } from 'expo-router';
 import { ReactNode, useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Switch, Text, View } from 'react-native';
@@ -41,6 +41,7 @@ export default function StaffProfile() {
   const [bio, setBio] = useState<'face' | 'finger' | null>(null);
   const [lock, setLock] = useState(bioLockEnabled);
   const user = me?.user;
+  const owner = !!me?.memberships?.some((m) => m.role === 'owner');       // direktor parolini o'zi almashtiradi (sql/091)
 
   useEffect(() => { bioKind().then(setBio); }, []);
 
@@ -104,11 +105,14 @@ export default function StaffProfile() {
       </View>
 
       <View style={s.group}>
+        {owner && <Row icon="lock-closed-outline" label={t("Parolni almashtirish")} onPress={() => router.push('/change-password')} />}
         <Row icon="log-out-outline" label={t("Chiqish")} danger onPress={logout} />
       </View>
-      <Text style={[ty.small, { textAlign: 'center', marginTop: 16 }]}>
-        {t("Parolni rahbaringiz panelda o'zgartiradi.")}
-      </Text>
+      {!owner && (
+        <Text style={[ty.small, { textAlign: 'center', marginTop: 16 }]}>
+          {t("Parolni rahbaringiz panelda o'zgartiradi.")}
+        </Text>
+      )}
     </ScrollView>
   );
 }

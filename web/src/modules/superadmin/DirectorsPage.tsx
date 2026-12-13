@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 
 import { api } from "../../api/client";
 import type { BusinessAdmin, ModuleInfo } from "../../api/types";
-import { formatDate } from "../../components/format";
+import { formatDate, formatTime } from "../../components/format";
 import { Badge, Card, Empty, ErrorNote, inputClass, PageTitle, PasswordBadge, Spinner, Tabs } from "../../components/ui";
 import { BUSINESSES_KEY, BusinessDialog, StatusBadge } from "./BusinessDialogs";
 
@@ -119,6 +119,11 @@ function Row({ b, shared, onOpen }: { b: BusinessAdmin; shared: number; onOpen: 
         {b.owner_status === "blocked" && <Badge tone="red">{t("Direktor bloklangan")}</Badge>}
         {shared > 1 && <span title={t("Bitta telefon raqami bir necha muassasada direktor: ismi hammasida bir xil")}><Badge tone="amber">{t("Bitta raqam: {a} ta muassasa", { a: shared })}</Badge></span>}
         <PasswordBadge status={b.owner_password_status} />
+        {b.owner_password_self_changed && b.owner_password_changed_at && (
+          <span className="text-xs text-muted">
+            {t("O'zi o'zgartirgan: {a}", { a: `${formatDate(b.owner_password_changed_at)} ${formatTime(b.owner_password_changed_at)}` })}
+          </span>
+        )}
         <LeftBadge b={b} />
         {b.subscription_ends_at && <span className="text-xs text-muted">{t("{a} gacha", { a: formatDate(b.subscription_ends_at) })}</span>}
       </span>

@@ -1,5 +1,5 @@
 // Rahbar bergan boshlang'ich parolni ko'z tugmasi bilan ko'rsatish.
-// Xodim va direktor parolini faqat rahbar beradi, shuning uchun u doim ko'rinadi ("issued").
+// Xodim parolini faqat rahbar beradi ("issued"). Direktor o'zinikini almashtirsa ("own") — u hech kimga ko'rinmaydi.
 import { Copy, Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 
@@ -84,7 +84,7 @@ export function PasswordInput({ value, onChange, required = false, label }: {
         </button>
       </span>
       <span className="mt-1 block text-xs text-muted">
-        {t("Kamida 8 belgi, harf va raqam. Parolni faqat siz o'zgartirasiz, u ko'z tugmasi bilan doim ko'rinadi.")}
+        {t("Kamida 8 belgi, harf va raqam. Siz bergan parol ko'z tugmasi bilan ko'rinadi.")}
       </span>
     </label>
   );

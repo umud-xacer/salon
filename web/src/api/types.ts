@@ -438,6 +438,7 @@ export interface BusinessAdmin {
   owner_phone: string | null;
   owner_password_status: PasswordStatus | null;
   owner_password_changed_at: string | null;
+  owner_password_self_changed: boolean;      // hozirgi parolni direktorning o'zi almashtirgan
   owner_member_id: number | null;
   parent_id?: number | null;
   parent_name?: string | null;

@@ -185,7 +185,8 @@ export default function Settings() {
       {me && (
         <Card>
           <Text style={type.h3}>{t("Xavfsizlik")}</Text>
-          {me.workspace === 'business' ? (
+          {/* Direktor o'zi almashtiradi (sql/091), xodimnikini rahbari beradi */}
+          {me.workspace === 'business' && !me.memberships?.some((m) => m.role === 'owner') ? (
             <Text style={[type.small, { marginTop: 4 }]}>
               {t("Siz salon xodimisiz: parolingizni faqat rahbaringiz beradi va o'zgartiradi.")}
             </Text>

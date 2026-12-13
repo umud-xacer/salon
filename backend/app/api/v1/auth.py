@@ -128,8 +128,10 @@ def logout_all(user: User = Depends(current_user), db: Session = Depends(get_aut
 
 
 @router.post("/password", status_code=204)
-def set_password(body: SetPasswordIn, user: User = Depends(current_user), db: Session = Depends(get_auth_db)):
-    auth_service.set_password(db, user.id, body.old_password, body.new_password)
+def set_password(body: SetPasswordIn, request: Request, user: User = Depends(current_user),
+                 db: Session = Depends(get_auth_db)):
+    ua, ip = client_meta(request)
+    auth_service.set_password(db, user.id, body.old_password, body.new_password, ua, ip)
 
 
 @router.post("/password/forgot", response_model=OtpRequestOut)

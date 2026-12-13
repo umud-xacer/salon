@@ -6,17 +6,18 @@ import { useState, type FormEvent } from "react";
 
 import { api, json } from "../api/client";
 import type { PasswordStatus } from "../api/types";
-import { formatDate } from "./format";
+import { formatDate, formatTime } from "./format";
 import { PasswordInput, PasswordReveal } from "./PasswordReveal";
 import { Button, ErrorNote, PasswordBadge } from "./ui";
 
 import { t } from "../i18n";
-export function CredentialsBox({ businessId, memberId, phone, status, changedAt, canView, onChanged, title }: {
+export function CredentialsBox({ businessId, memberId, phone, status, changedAt, selfChanged, canView, onChanged, title }: {
   businessId: number;
   memberId: number | null;
   phone: string | null;
   status: PasswordStatus | null;
   changedAt: string | null;
+  selfChanged?: boolean;            // hozirgi parolni egasi o'zi almashtirgan (direktor, sql/091)
   canView: boolean;                 // parolni ko'rish (Super Admin — faqat direktorniki)
   onChanged: () => unknown;         // ro'yxatni yangilash
   title: string;
@@ -68,7 +69,12 @@ export function CredentialsBox({ businessId, memberId, phone, status, changedAt,
             <>
               <PasswordBadge status={status} />
               {canView && <PasswordReveal businessId={businessId} memberId={memberId} status={status} />}
-              {changedAt && <span className="text-xs text-muted">{formatDate(changedAt)}</span>}
+              {changedAt && (
+                <span className="text-xs text-muted">
+                  {selfChanged ? t("O'zi o'zgartirgan: {a}", { a: `${formatDate(changedAt)} ${formatTime(changedAt)}` })
+                    : `${formatDate(changedAt)} ${formatTime(changedAt)}`}
+                </span>
+              )}
             </>
           )}
         </dd>

@@ -197,7 +197,7 @@ export default function Profile() {
         </View>
         <View style={s.group}>
           <Row icon="heart-outline" label={t("Sevimli muassasalar")} onPress={() => router.push('/favorites')} />
-          {me?.workspace !== 'business' && (
+          {(me?.workspace !== 'business' || me.memberships?.some((m) => m.role === 'owner')) && (
             <Row icon="lock-closed-outline" label={t("Parolni almashtirish")} onPress={() => router.push('/change-password')} />
           )}
           <Row icon="help-circle-outline" label={t("Yordam va aloqa")} onPress={() => router.push('/settings')} />
