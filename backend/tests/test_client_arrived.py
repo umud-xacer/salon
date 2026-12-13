@@ -4,8 +4,10 @@ import pytest
 from sqlalchemy import text
 
 from app import worker
+from app.services import telegram_bot
 from tests.conftest import add_member, auth_header, new_phone, otp_login
 from tests.test_confirm_followup import admin, cats, confirm, elapse, followup, notes, outbox, scenario  # noqa: F401
+from tests.test_staff_booking_alerts import book, due_now, flush, salon
 
 
 def arrive(client, sc, tokens=None):
@@ -124,3 +126,101 @@ def test_name_falls_back_to_app_profile(client, superadmin, admin, outbox):
     shift(admin, sc["id"], 10)
     assert arrive(client, sc).status_code == 200
     assert "Mijoz Tasdiqsiz keldi" in notes(admin, uid(sc["master"]["tokens"]), "client_arrived")[0][1]
+
+
+# ─── Telegram nusxasi (sql/090) ──────────────────────────────────────────────
+
+def ready(client, superadmin, admin, link=True):
+    """Xodimlari Telegram'ga ulangan salon, 10 daqiqadan keyingi bron; bron xabarlari allaqachon ketgan."""
+    sl = salon(client, superadmin, admin, link=link)
+    appointment, customer = book(client, sl)
+    shift(admin, appointment, 10)
+    flush(admin)
+    return sl, {"id": appointment, "customer": customer}
+
+
+def sent(outbox):
+    return sorted(chat for chat, _ in outbox)
+
+
+def tg_status(admin, user):
+    return notes(admin, user, "client_arrived")[0][2].get("telegram")
+
+
+def test_arrival_telegram_reaches_master_and_managers_once(client, superadmin, admin, outbox):
+    sl, sc = ready(client, superadmin, admin)
+    assert arrive(client, sc).json() == {"notified": True}
+    assert arrive(client, sc).json() == {"notified": False}                 # takror bosish
+    worker.send_staff_telegram()
+    worker.send_staff_telegram()
+    assert sent(outbox) == sorted(sl["chat"][k] for k in ("owner", "reception", "master"))     # aloqasiz usta — yo'q
+    with admin.connect() as c:
+        biz, master, slot, came = c.execute(text(
+            "SELECT b.name, u.full_name, to_char(a.starts_at AT TIME ZONE b.timezone, 'DD.MM.YYYY HH24:MI'), "
+            "to_char(a.checked_in_at AT TIME ZONE b.timezone, 'HH24:MI') FROM appointments a "
+            "JOIN businesses b ON b.id = a.business_id JOIN business_members m ON m.id = a.member_id "
+            "JOIN users u ON u.id = m.user_id WHERE a.id = :a"), {"a": sc["id"]}).one()
+    for _, msg in outbox:
+        for part in (f"✅ Mijoz keldi — {came}", biz, master, "Aziza Karimova", sc["customer"]["user"]["phone"],
+                     sl["service"]["name"], f"Bron vaqti: {slot}"):
+            assert part in msg, (part, msg)
+    assert tg_status(admin, sl["uid"]["owner"]) == "sent"
+
+
+def test_arrival_survives_telegram_outage_and_block(client, superadmin, admin, outbox, monkeypatch):
+    sl, sc = ready(client, superadmin, admin)
+    with monkeypatch.context() as m:
+        m.setattr(telegram_bot, "send_message", lambda *a, **k: False)
+        assert arrive(client, sc).status_code == 200
+        assert worker.send_staff_telegram() == 1
+    due_now(admin)
+    got = []
+
+    def send(chat, msg, markup=None, **_):
+        if chat == sl["chat"]["owner"]:
+            raise telegram_bot.TelegramBlocked("403")
+        got.append(chat)
+        return True
+    monkeypatch.setattr(telegram_bot, "send_message", send)
+    worker.send_staff_telegram()
+    due_now(admin)
+    worker.send_staff_telegram()
+    assert sorted(got) == sorted([sl["chat"]["reception"], sl["chat"]["master"]])              # bittadan, takrorsiz
+    assert tg_status(admin, sl["uid"]["owner"]) == "blocked"
+    assert len(notes(admin, sl["uid"]["owner"], "client_arrived")) == 1                        # panelda baribir bor
+
+
+def test_arrival_works_without_telegram(client, superadmin, admin, outbox):
+    sl, sc = ready(client, superadmin, admin, link=False)
+    assert arrive(client, sc).json() == {"notified": True}
+    worker.send_staff_telegram()
+    assert outbox == [] and tg_status(admin, sl["uid"]["master"]) == "skipped"
+    mine = client.get("/api/v1/notifications", headers=auth_header(sl["people"]["reception"])).json()
+    assert [n["type"] for n in mine].count("client_arrived") == 1
+
+
+def test_undone_arrival_is_not_announced_and_new_press_is(client, superadmin, admin, outbox):
+    """Xabar ketmasidan belgi olib tashlandi — Telegram jim; mijoz qayta bossa — yangi xabar."""
+    sl, sc = ready(client, superadmin, admin)
+    assert arrive(client, sc).status_code == 200
+    r = client.post(f"/api/v1/businesses/{sl['biz']['id']}/appointments/{sc['id']}/arrived",
+                    headers=auth_header(sl["people"]["reception"]), json={"arrived": False})
+    assert r.status_code == 200, r.text
+    worker.send_staff_telegram()
+    assert outbox == []
+    assert arrive(client, sc).json() == {"notified": True}
+    worker.send_staff_telegram()
+    assert len(outbox) == 3
+
+
+def test_arrival_phone_hidden_from_wrong_number_telegram(client, superadmin, admin, outbox):
+    sl, sc = ready(client, superadmin, admin)
+    with admin.begin() as c:
+        c.execute(text("UPDATE user_identities SET tg_phone = '+998901112233' WHERE user_id = :u"), {"u": sl["uid"]["owner"]})
+        c.execute(text("UPDATE business_clients SET full_name = '' WHERE id = "
+                       "(SELECT client_id FROM appointments WHERE id = :a)"), {"a": sc["id"]})
+    assert arrive(client, sc).status_code == 200
+    worker.send_staff_telegram()
+    by_chat, phone = dict(outbox), sc["customer"]["user"]["phone"]
+    assert phone not in by_chat[sl["chat"]["owner"]] and phone in by_chat[sl["chat"]["master"]]
+    assert "Aziza Karimova" in by_chat[sl["chat"]["master"]]                # kartada ism yo'q — profilidan

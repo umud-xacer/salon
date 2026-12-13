@@ -307,12 +307,12 @@ def trial_watch() -> int:
     return done
 
 
-# ─── Xodim va mas'ullarga bron xabarining Telegram nusxasi (sql/078, 088) ─────────────────────────────────────────
+# ─── Xodim va mas'ullarga bron xabarining Telegram nusxasi (sql/078, 088, 090) ─────────────────────────────────────────
 # Push ekran o'chiq/fon holatida kelmasligi mumkin (Android'da FCM ulanmaguncha umuman kelmaydi);
 # Telegram ilovasining o'z push'i bor — xodim Telegram'ini ulagan bo'lsa xabar baribir yetadi.
 # Vaqtinchalik xatoda keyingi urinishgacha soniyalar; ro'yxat tugasa — "yuborilmadi"
 TELEGRAM_RETRY_SECONDS = (30, 60, 180, 600)
-_STAFF_ICON = {"booking_new": "🆕", "booking_cancelled": "❌", "booking_moved": "🔁"}
+_STAFF_ICON = {"booking_new": "🆕", "booking_cancelled": "❌", "booking_moved": "🔁", "client_arrived": "✅"}
 
 
 def staff_booking_text(row) -> str:
@@ -324,7 +324,8 @@ def staff_booking_text(row) -> str:
         lines.append(f"📞 {row['client_phone']}")
     if row["services"]:
         lines.append(f"📋 {row['services']}")
-    lines.append(f"🕒 {row['slot_time'] or row['body']}")
+    label = "Bron vaqti: " if row["type"] == "client_arrived" else ""      # kelgan vaqti sarlavhada — adashtirmasin
+    lines.append(f"🕒 {label}{row['slot_time'] or row['body']}")
     return "\n".join([*lines, "", f"Chronix ilovasi yoki {_panel_host()} da ko'ring."])
 
 
