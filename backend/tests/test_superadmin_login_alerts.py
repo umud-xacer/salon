@@ -124,7 +124,7 @@ def test_retries_end_and_worker_crash_does_not_lose_the_alert(client, twofa, bot
         assert c.execute(text("SELECT * FROM app.claim_superadmin_login()")).first() is not None
     assert worker.send_superadmin_logins() == 0
     monkeypatch.setattr(telegram_bot, "send_message", lambda *a, **k: False)
-    for _ in worker.LOGIN_RETRY_SECONDS:
+    for _ in worker.TELEGRAM_RETRY_SECONDS:
         due_now(owner_db)
         assert worker.send_superadmin_logins() == 1
     assert alerts(client, tokens)["items"][0]["telegram"][0]["status"] == "failed"

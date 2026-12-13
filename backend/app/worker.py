@@ -298,17 +298,25 @@ def trial_watch() -> int:
     return done
 
 
-# ─── Xodimga bron xabarining Telegram nusxasi (sql/078) ─────────────────────────────────────────
+# ─── Xodim va mas'ullarga bron xabarining Telegram nusxasi (sql/078, 088) ─────────────────────────────────────────
 # Push ekran o'chiq/fon holatida kelmasligi mumkin (Android'da FCM ulanmaguncha umuman kelmaydi);
 # Telegram ilovasining o'z push'i bor — xodim Telegram'ini ulagan bo'lsa xabar baribir yetadi.
+# Vaqtinchalik xatoda keyingi urinishgacha soniyalar; ro'yxat tugasa — "yuborilmadi"
+TELEGRAM_RETRY_SECONDS = (30, 60, 180, 600)
 _STAFF_ICON = {"booking_new": "🆕", "booking_cancelled": "❌", "booking_moved": "🔁"}
 
 
 def staff_booking_text(row) -> str:
-    return (f"{_STAFF_ICON.get(row['type'], '🔔')} {row['title']}\n\n"
-            f"🏢 {row['business_name'] or ''}\n"
-            f"👤🕒 {row['body'] or ''}\n\n"
-            f"Chronix ilovasi yoki {_panel_host()} da ko'ring.")
+    lines = [f"{_STAFF_ICON.get(row['type'], '🔔')} {row['title']}", "", f"🏢 {row['business_name']}"]
+    if row["staff_name"]:
+        lines.append(f"🧑‍💼 Xodim: {row['staff_name']}")
+    lines.append(f"👤 Mijoz: {row['client_name'] or 'Ismi kiritilmagan'}")
+    if row["client_phone"]:
+        lines.append(f"📞 {row['client_phone']}")
+    if row["services"]:
+        lines.append(f"📋 {row['services']}")
+    lines.append(f"🕒 {row['slot_time'] or row['body']}")
+    return "\n".join([*lines, "", f"Chronix ilovasi yoki {_panel_host()} da ko'ring."])
 
 
 def _panel_host() -> str:
@@ -317,7 +325,10 @@ def _panel_host() -> str:
 
 
 def send_staff_telegram() -> int:
-    """Har bir xabar avval egallanadi (alohida tranzaksiya), keyin yuboriladi: ikki marta ketmaydi."""
+    """Har bir xabar avval egallanadi (alohida tranzaksiya), keyin yuboriladi: yetgani ikkinchi marta ketmaydi.
+    Vaqtinchalik xatoda qayta uriniladi. Telegram ishlamayotgan bo'lsa shu aylanish to'xtaydi: qolganlari keyingisida —
+    har biri uchun 10 soniya kutib, eslatma va push'larni ushlab turmasin. Ilova xabari allaqachon yozilgan."""
+    from app.services import telegram_bot
     s = get_settings()
     count = 0
     while True:
@@ -327,9 +338,29 @@ def send_staff_telegram() -> int:
         if row is None:
             return count
         count += 1
-        if row["chat_id"] and s.telegram_bot_token is not None:
-            from app.services import telegram_bot
-            telegram_bot.send_message(row["chat_id"], staff_booking_text(row))
+        retry_after = None
+        if not row["chat_id"] or s.telegram_bot_token is None:
+            status = "skipped"
+        else:
+            try:
+                ok = telegram_bot.send_message(row["chat_id"], staff_booking_text(row), raise_blocked=True)
+                status = "sent" if ok else "retry"
+            except telegram_bot.TelegramBlocked:
+                status = "blocked"
+            except Exception:
+                log.exception("Bron xabari Telegram'ga yuborilmadi, xabar %s", row["id"])
+                status = "retry"
+            if status == "retry":
+                if row["tries"] <= len(TELEGRAM_RETRY_SECONDS):
+                    retry_after = TELEGRAM_RETRY_SECONDS[row["tries"] - 1]
+                else:
+                    status = "failed"
+        with worker_session() as db:
+            db.execute(text("SELECT app.staff_telegram_done(:i, :s, :r, :p)"),
+                       {"i": row["id"], "s": status, "r": retry_after, "p": bool(row["client_phone"])})
+            db.commit()
+        if status in ("retry", "failed"):
+            return count
 
 
 def superadmin_login_text(row) -> str:
@@ -343,10 +374,6 @@ def superadmin_login_text(row) -> str:
     if d.get("code_to"):
         lines.append(f"📱 Kod yuborilgan raqam: {d['code_to']}")
     return "\n".join([*lines, "", "Agar bu siz bo'lmasangiz — parolni darhol almashtiring."])
-
-
-# Vaqtinchalik xatoda keyingi urinishgacha soniyalar; ro'yxat tugasa — "yuborilmadi"
-LOGIN_RETRY_SECONDS = (30, 60, 180, 600)
 
 
 def send_superadmin_logins() -> int:
@@ -368,7 +395,7 @@ def send_superadmin_logins() -> int:
         count += 1
         tries = int(row["data"].get("tries") or 1)
         delivered = {r["phone"] for r in row["data"].get("telegram") or [] if r["status"] == "sent"}
-        retry_after = LOGIN_RETRY_SECONDS[tries - 1] if tries <= len(LOGIN_RETRY_SECONDS) else None
+        retry_after = TELEGRAM_RETRY_SECONDS[tries - 1] if tries <= len(TELEGRAM_RETRY_SECONDS) else None
         results = []
         for target in targets:
             phone, status = mask_phone(target["phone"]), target["status"]

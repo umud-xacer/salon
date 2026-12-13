@@ -25,7 +25,7 @@ def admin():
 def outbox(monkeypatch):
     """Telegram va Expo o'rniga: yuborilganlar ro'yxatga yig'iladi. SMS umuman ketmasligi kerak."""
     sent = []
-    monkeypatch.setattr(telegram_bot, "send_message", lambda chat_id, msg, markup=None: sent.append((chat_id, msg)) or True)
+    monkeypatch.setattr(telegram_bot, "send_message", lambda chat_id, msg, markup=None, **_: sent.append((chat_id, msg)) or True)
     monkeypatch.setattr(sms, "send_text", lambda phone, msg: pytest.fail("SMS yuborilmasligi kerak"))
     monkeypatch.setattr(push, "send", lambda messages: [{"status": "ok"} for _ in messages])
     monkeypatch.setattr(get_settings(), "telegram_bot_token", SecretStr("test-token"))
