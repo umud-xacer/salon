@@ -1,7 +1,7 @@
 // "Men xodimman": login (telefon raqam) + parol. Ommaviy ro'yxatdan o'tish yo'q — xodim hisobini direktor/admin
 // panelda ochadi. Kirgach server rolni tekshiradi: muassasa a'zosi bo'lmasa sessiya saqlanmaydi.
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,7 +9,8 @@ import { api, ApiError, clearTokens, LoginOut, Me, PasswordLoginOut, saveTokens 
 import { useAuth } from '../src/auth';
 import { t } from '../src/i18n';
 import { LangSwitch } from '../src/LangSwitch';
-import { Button, ErrorText, Field, formatPhone, Icon, IconButton, makeStyles, phoneReady, useTheme, useTopInset, useType } from '../src/ui';
+import { loadLoginMethods } from '../src/socialAuth';
+import { Button, ErrorText, Field, formatPhone, Icon, IconButton, makeStyles, phoneReady, Pressy, useTheme, useTopInset, useType } from '../src/ui';
 
 const PANEL_URL = 'https://chronix.uz/biznes';
 
@@ -27,6 +28,8 @@ export default function StaffLogin() {
   const [focus, setFocus] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [telegram, setTelegram] = useState(false);         // server boti yoqiq bo'lsagina tugma chiqadi
+  useEffect(() => { loadLoginMethods().then(({ methods }) => setTelegram(methods.telegram)); }, []);
   const uz = cc === '998';
   const ready = phoneReady(cc, digits) && password.length > 0;
 
@@ -108,6 +111,22 @@ export default function StaffLogin() {
         <ErrorText text={error} />
         <Button title={t("Kirish")} icon="log-in-outline" onPress={login} busy={busy} disabled={!ready} />
 
+        {telegram && (
+          <>
+            <View style={s.or}>
+              <View style={s.orLine} /><Text style={ty.small}>{t("yoki")}</Text><View style={s.orLine} />
+            </View>
+            <Pressy onPress={() => router.push({ pathname: '/telegram-wait', params: { staff: '1' } })} style={s.telegram}
+              accessibilityRole="button">
+              <Icon name="paper-plane" size={20} color="#FFFFFF" />
+              <Text style={s.telegramText}>{t("Telegram orqali kirish")}</Text>
+            </Pressy>
+            <Text style={[ty.small, { textAlign: 'center', marginTop: 8 }]}>
+              {t("Parolsiz: direktor qo'shgan raqamdagi Telegram bilan bir bosishda.")}
+            </Text>
+          </>
+        )}
+
         <View style={s.note}>
           <Icon name="information-circle-outline" size={20} color={c.muted} />
           <Text style={[ty.small, { flex: 1, lineHeight: 19 }]}>
@@ -138,5 +157,10 @@ const useStyles = makeStyles((c) => ({
   prefix: { fontSize: 17, fontWeight: '600', color: c.text },
   divider: { width: 1, height: 24, backgroundColor: c.line, marginHorizontal: 14 },
   phoneInput: { flex: 1, minWidth: 0, fontSize: 17, fontWeight: '600', color: c.text, letterSpacing: 0.3 },
+  or: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 14 },
+  orLine: { flex: 1, height: 1, backgroundColor: c.line },
+  telegram: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 54, borderRadius: 999,
+              backgroundColor: '#229ED9' },
+  telegramText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
   note: { flexDirection: 'row', gap: 10, padding: 14, borderRadius: 16, backgroundColor: c.surface, marginTop: 18 },
 }));

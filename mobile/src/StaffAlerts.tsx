@@ -102,7 +102,7 @@ export function StaffAlertsBanner() {
             ? t("Xabarlar to'g'ri kelishi uchun {a} raqamli Telegram'ni ulang.", { a: st.phone ?? '' })
             : pushStatus === 'ok'
             ? t("Telefon ekrani o'chiq yoki ilova yopiq bo'lsa ham yangi bron haqida darhol bilasiz.")
-            : t("Bu telefonda bildirishnoma ishlamayapti — yangi bron haqida faqat Telegram orqali darhol bilasiz.")}
+            : t("Ilova yopiq bo'lsa, yangi bron haqida faqat Telegram orqali bilasiz. Keyingi safar parolsiz ham kirasiz.")}
         </Text>
       </View>
       <Text style={[ty.body, { color: c.accent, fontWeight: '700' }]}>{warn ? t("Tuzatish") : t("Ulash")}</Text>
@@ -115,7 +115,7 @@ export function StaffAlertsRows({ Row }: {
   Row: (p: { icon: IconName; label: string; value?: string; onPress?: () => void }) => ReactNode;
 }) {
   const { st, reload } = useTelegramStatus();
-  const push = pushStatus === 'ok' ? t("Ishlayapti") : pushStatus === 'denied' ? t("Ruxsat berilmagan") : t("Ishlamayapti");
+  const push = pushStatus === 'ok' ? t("Ishlayapti") : pushStatus === 'denied' ? t("Ruxsat berilmagan") : t("Faqat ilova ochiq payti");
   return (
     <>
       {st?.available !== false && (

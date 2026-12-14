@@ -13,7 +13,7 @@ import { FavoritesProvider } from '../src/favorites';
 import { cancelBookingReminder, syncBookingAlarms } from '../src/localReminders';
 import {
   ACTION_ATTEND, ACTION_DECLINE, ALARM_TYPES, alarmKey, ensureNotificationPermission, openedAlarms, setupCategories,
-  setupChannels,
+  setupChannels, STAFF_NOTICE_TYPES,
 } from '../src/notifications';
 import { bioCheck, bioLockEnabled } from '../src/biometric';
 import { ThemeProvider, useTheme } from '../src/theme';
@@ -23,6 +23,8 @@ import {
   PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold, useFonts,
 } from '@expo-google-fonts/plus-jakarta-sans';
+import { onStaffNotices } from '../src/staffNotices';
+import { getRole } from '../src/role';
 import { prepareStartupSound } from '../src/startupSound';
 import { useOtaUpdates } from '../src/useOtaUpdates';
 import { afterSplash, markSplashDone } from '../src/startup';
@@ -32,6 +34,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 // Ochilish ovozi fayli splash animatsiyasidan oldin yuklanib tursin (animatsiya paytida faqat play)
 prepareStartupSound();
 
+const STAFF_POLL_MS = 20_000;    // xodim: yangi bron tez ko'rinsin (src/staffNotices.ts)
 const POLL_MS = 60_000;          // budilnikning o'zi telefonda rejalashtirilgan; bu faqat qo'shimcha tekshiruv
 
 function openAlarm(router: ReturnType<typeof useRouter>, data: Record<string, unknown> = {}) {
@@ -77,8 +80,8 @@ async function handleAction(router: ReturnType<typeof useRouter>, r: Notificatio
     router.push({ pathname: '/review', params: { appointmentId: String(data.appointment_id) } });
     return;
   }
-  // Mijoz "Keldim" bosdi (sql/074) — xodim kabinetidagi kunlik jadval
-  if (data.type === 'client_arrived') {
+  // Yangi/bekor/ko'chirilgan bron, mijoz "Keldim" bosdi (sql/074) — xodim kabinetidagi kunlik jadval
+  if (data.type === 'client_arrived' || (getRole() === 'staff' && STAFF_NOTICE_TYPES.includes(String(data.type)))) {
     router.push('/staff');
     return;
   }
@@ -92,7 +95,7 @@ async function handleAction(router: ReturnType<typeof useRouter>, r: Notificatio
 const AUTH_SCREENS = ['login', 'otp', 'password', 'telegram-wait'];
 const SETUP_SCREENS = { profile: 'onboarding', biometric: 'biometric' } as const;
 // Rol tanlanmagan bo'lsa ochiq ekranlar ("Men mijozman / Men xodimman" va xodim kirishi)
-const ROLE_FREE = ['welcome', 'staff-login'];
+const ROLE_FREE = ['welcome', 'staff-login', 'telegram-wait'];
 // Xodim sessiyasida ochiladigan ekranlar — qolgani (mijoz ekranlari) xodim kabinetiga qaytaradi
 const STAFF_SCREENS = ['staff', 'staff-booking', 'settings', 'biometric', 'alarm'];
 
@@ -153,6 +156,7 @@ function Navigator() {
       else router.replace('/');
     };
     if (AUTH_SCREENS.includes(here ?? '')) {
+      if (role === 'staff' && !setup) return;                 // xodim Telegram bilan kirdi: pastdagi rol himoyasi kabinetni ochadi
       const n = trailing(AUTH_SCREENS);
       if (setup) {
         if (n > 1 && routes.length > n) router.dismiss(n - 1);
@@ -166,7 +170,7 @@ function Navigator() {
     } else if (!setup && setupNames.includes(here ?? '')) {
       leave(trailing(setupNames));
     }
-  }, [me, ready, setup, segments, nav, router]);
+  }, [me, ready, setup, role, segments, nav, router]);
 
   // Rol himoyasi (Role Guard): mijoz va xodim ekranlari aralashmaydi.
   //  - rol tanlanmagan: faqat tanlov ekrani / xodim kirishi
@@ -224,6 +228,8 @@ function Navigator() {
       if (stopped || AppState.currentState !== 'active') return;
       try {
         const items = await api<ApiNotification[]>('/notifications?unread=true&limit=50');
+        if (stopped) return;
+        if (role === 'staff') void onStaffNotices(items);
         const since = Date.now() - 2 * 60 * 60 * 1000;            // eski o'qilmaganlar budilnik chalmasin
         for (const n of items) {
           if (ALARM_TYPES.includes(n.type) && new Date(n.created_at).getTime() > since) {
@@ -242,10 +248,12 @@ function Navigator() {
     afterSplash(() => {
       if (stopped) return;
       void ensureNotificationPermission();
-      void check();
+      if (role !== 'staff') void check();
       sync();
     }, 800);
-    const timer = setInterval(check, POLL_MS);
+    // Xodim: avval push holati aniqlansin (auth.tsx, 1.5 s) — push yetkazgan xabar ikkinchi marta chiqmasin
+    if (role === 'staff') afterSplash(() => { void check(); }, 4000);
+    const timer = setInterval(check, role === 'staff' ? STAFF_POLL_MS : POLL_MS);
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') {
         void check();

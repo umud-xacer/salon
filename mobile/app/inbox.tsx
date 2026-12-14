@@ -6,6 +6,7 @@ import { api, Notification } from '../src/api';
 import { Chip, dateTimeOf, EmptyState, Icon, IconName, makeStyles, Pressy, useShared, useTheme, useType } from '../src/ui';
 
 import { notificationText, t } from "../src/i18n";
+import { staffInboxOpened } from '../src/staffNotices';
 type Group = 'all' | 'booking' | 'promo' | 'system';
 
 const GROUPS: { id: Group; label: string }[] = [
@@ -42,13 +43,15 @@ export default function Inbox({ staff }: { staff?: boolean } = {}) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setItems(await api<Notification[]>('/notifications'));
+      const list = await api<Notification[]>('/notifications');
+      setItems(list);
+      if (staff) staffInboxOpened(list);
     } catch {
       // Ro'yxat bo'sh qoladi, foydalanuvchi pastga tortib qayta urinadi
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [staff]);
 
   useFocusEffect(useCallback(() => {
     load();

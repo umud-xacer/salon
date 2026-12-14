@@ -256,7 +256,8 @@ def _receives_admin_alerts(db: Session, phone: str) -> bool:
 def telegram_contact(db: Session, tg_user_id: int, contact_user_id: int | None, raw_phone: str,
                      full_name: str) -> tuple[str, dict]:
     """Bot kontakt oldi. Natija: ok | not_own | bad_phone | no_request (kirish);
-    linked | mismatch | mismatch_linked | link_expired ("Telegram'ni ulash", sql/082) va xabar uchun qiymatlar."""
+    linked | mismatch | mismatch_linked | link_expired ("Telegram'ni ulash", sql/082);
+    staff_linked | no_request (ilovadan so'rovsiz, to'g'ridan botda yuborilgan raqam) va xabar uchun qiymatlar."""
     if contact_user_id != tg_user_id:
         return "not_own", {}                                     # boshqa odamning kontakti — rad
     try:
@@ -273,7 +274,9 @@ def telegram_contact(db: Session, tg_user_id: int, contact_user_id: int | None, 
                     {"tg": phone, "expected": mask_phone(link["expected"])})
         if link["result"] == "linked" and _receives_admin_alerts(db, phone):
             return "linked_admin", {}
-        return ("linked" if link["result"] == "linked" else "link_expired"), {}
+        if link["result"] == "linked":
+            return "linked", {}
+        return ("staff_linked" if _link_staff_direct(db, phone, tg_user_id) else "link_expired"), {}
     row = db.execute(text("""
         UPDATE telegram_logins SET status = 'ready', phone = :p, full_name = :n
          WHERE id = (SELECT id FROM telegram_logins
@@ -282,7 +285,23 @@ def telegram_contact(db: Session, tg_user_id: int, contact_user_id: int | None, 
         RETURNING id
     """), {"p": phone, "n": full_name.strip()[:120], "u": tg_user_id}).first()
     db.commit()
-    return ("ok" if row else "no_request"), {}
+    if row:
+        return "ok", {}
+    return ("staff_linked" if _link_staff_direct(db, phone, tg_user_id) else "no_request"), {}
+
+
+def _link_staff_direct(db: Session, phone: str, tg_user_id: int) -> bool:
+    """Xodim @bot'ni ilovasiz ochib o'z raqamini yubordi (TZ 2026-12-15): raqam faol muassasa a'zosiniki bo'lsa Telegram
+    ulanadi. Raqamni Telegram tasdiqlagan — kirishdagi qoida bilan bir xil ishonch; bu yerda token berilmaydi.
+    Super Admin bundan mustasno: uning alohida boti bor. Shaxsiy chatda chat_id = foydalanuvchi id."""
+    user = db.scalars(select(User).where(User.phone == phone).with_for_update()).first()
+    if user is None or user.status != "active" or user.is_superadmin \
+            or not db.scalar(text("SELECT app.panel_access(:u)"), {"u": user.id}):
+        db.rollback()
+        return False
+    _link_telegram(db, user, tg_user_id, tg_user_id)
+    db.commit()
+    return True
 
 
 def _require_panel(db: Session, user: User | None, provider: str) -> None:

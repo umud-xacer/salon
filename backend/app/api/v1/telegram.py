@@ -1,7 +1,9 @@
 """Telegram kirish botining webhooki. Telegram faqat sir sarlavha bilan chaqiradi (setWebhook secret_token).
 
+Bot (@ChronixUzBot) — mijoz va xodimlar uchun; Super Admin boti alohida (admin_bot.py).
 Bot vazifasi: ilovadan kelgan /start <nonce> dan keyin foydalanuvchining O'Z kontaktini olish — kirish uchun yoki
 bron xabarlarini ulash uchun (ulashda raqam Chronix profilidagi raqam bilan solishtiriladi, sql/082).
+Xodim botni ilovasiz ochib raqamini yuborsa ham ulanadi (staff_linked): raqam faol muassasa a'zosiniki bo'lishi shart.
 Kontakt boshqa odamniki bo'lsa (contact.user_id != from.id) — rad etiladi.
 """
 import hmac
@@ -29,8 +31,14 @@ MSG = {
            "Для входа в Chronix нажмите кнопку «📱 Отправить номер» ниже.",
     "expired": "Havola eskirgan. Chronix ilovasida qaytadan «Telegram orqali kirish» ni bosing.\n\n"
                "Ссылка устарела. Нажмите «Войти через Telegram» в приложении Chronix ещё раз.",
-    "hello": "Salom! Bu Chronix ilovasiga kirish boti. Ilovada «Telegram orqali kirish» ni bosing.\n\n"
-             "Здравствуйте! Это бот для входа в приложение Chronix. Нажмите «Войти через Telegram» в приложении.",
+    "hello": "Salom! Bu Chronix boti.\n\n"
+             "👤 Xodim yoki direktormisiz? Pastdagi «📱 Raqamni yuborish» tugmasini bosing — raqamingiz muassasangiz "
+             "ro'yxatida bo'lsa, yangi bron xabarlari shu yerga keladi.\n"
+             "📲 Kirish uchun Chronix ilovasi yoki saytida «Telegram orqali kirish» ni bosing.\n\n"
+             "Здравствуйте! Это бот Chronix.\n\n"
+             "👤 Вы сотрудник или директор? Нажмите «📱 Отправить номер» ниже — если номер есть в списке вашего заведения, "
+             "уведомления о новых записях будут приходить сюда.\n"
+             "📲 Для входа нажмите «Войти через Telegram» в приложении или на сайте Chronix.",
     "ok": "✅ Raqam tasdiqlandi. Chronix ilovasi yoki saytiga qayting — kirish avtomatik bo'ladi.\n\n"
           "✅ Номер подтверждён. Вернитесь в приложение или на сайт Chronix — вход выполнится автоматически.",
     "not_own": "Faqat o'zingizning raqamingizni tugma orqali yuboring.\n\n"
@@ -83,8 +91,18 @@ MSG = {
                     "будут приходить и сюда.",
     "link_expired": "Ulash havolasi eskirgan. Chronix'da qaytadan «Telegram'ni ulash» ni bosing.\n\n"
                     "Ссылка устарела. Нажмите «Подключить Telegram» в Chronix ещё раз.",
-    "no_request": "Kirish so'rovi topilmadi yoki eskirgan. Ilovada qaytadan «Telegram orqali kirish» ni bosing.\n\n"
-                  "Запрос на вход не найден или устарел. Нажмите «Войти через Telegram» в приложении ещё раз.",
+    "staff_linked": "✅ Raqam tasdiqlandi, Telegram ulandi. Yangi bron, bekor qilish va vaqt o'zgarishi haqidagi xabarlar "
+                    "shu yerga keladi.\n"
+                    "📲 Kirish uchun Chronix ilovasi yoki saytida «Telegram orqali kirish» ni bosing. Parol ham ishlayveradi.\n\n"
+                    "✅ Номер подтверждён, Telegram подключён. Сюда будут приходить уведомления о новых записях, отменах и "
+                    "переносах.\n"
+                    "📲 Для входа нажмите «Войти через Telegram» в приложении или на сайте Chronix. Пароль тоже работает.",
+    "no_request": "Kirish so'rovi topilmadi yoki eskirgan. Ilovada qaytadan «Telegram orqali kirish» ni bosing.\n"
+                  "Xodim bo'lsangiz: bu raqam muassasa xodimlari ro'yxatida topilmadi — direktoringiz Chronix'ga aynan shu "
+                  "raqamni qo'shganini tekshiring.\n\n"
+                  "Запрос на вход не найден или устарел. Нажмите «Войти через Telegram» в приложении ещё раз.\n"
+                  "Если вы сотрудник: этого номера нет в списке сотрудников — проверьте, что директор добавил в Chronix "
+                  "именно его.",
 }
 
 
@@ -145,7 +163,7 @@ async def webhook(request: Request, db: Session = Depends(get_auth_db),
             else:
                 tg.send_message(chat_id, MSG["link_expired"], tg.REMOVE_KEYBOARD)
         elif not nonce:
-            tg.send_message(chat_id, MSG["hello"], tg.REMOVE_KEYBOARD)
+            tg.send_message(chat_id, MSG["hello"], tg.CONTACT_KEYBOARD)
         elif 16 <= len(nonce) <= 64 and auth_service.telegram_bind_chat(db, nonce, user_id, chat_id):
             log.info("tg-login update: kind=start result=bound")
             tg.send_message(chat_id, MSG["ask"], tg.CONTACT_KEYBOARD)
@@ -157,5 +175,5 @@ async def webhook(request: Request, db: Session = Depends(get_auth_db),
         tg.send_message(chat_id, MSG["use_button"], tg.CONTACT_KEYBOARD)
     else:
         log.info("tg-login update: kind=%s result=hello", "text" if text_ else "other")
-        tg.send_message(chat_id, MSG["hello"])
+        tg.send_message(chat_id, MSG["hello"], tg.CONTACT_KEYBOARD)
     return {"ok": True}

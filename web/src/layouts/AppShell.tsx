@@ -7,7 +7,7 @@ import { locationPing, normalizePath, track } from "../analytics";
 import { useAuth } from "../auth/AuthProvider";
 import { ChangePasswordDialog } from "../components/ChangePasswordDialog";
 import { ProfileNameDialog } from "../components/ProfileNameDialog";
-import { TelegramLinkButton } from "../components/TelegramLinkButton";
+import { TelegramLinkBanner, TelegramLinkButton } from "../components/TelegramLinkButton";
 import { Logo } from "../components/ui";
 import { LangSwitch, t } from "../i18n";
 
@@ -162,7 +162,10 @@ export function AppShell({ nav, title, header, mobileTitle, children }: {
             : <span className="min-w-0 flex-1 truncate font-semibold text-navy">{title}</span>}
           <LangSwitch />
         </div>
-        <main className="mx-auto max-w-5xl p-3 sm:p-4 md:p-6">{children}</main>
+        <main className="mx-auto max-w-5xl p-3 sm:p-4 md:p-6">
+          {me?.workspace === "business" && <TelegramLinkBanner />}
+          {children}
+        </main>
       </div>
       {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
       {editingName && <ProfileNameDialog onClose={() => setEditingName(false)} />}

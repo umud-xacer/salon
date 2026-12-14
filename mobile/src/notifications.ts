@@ -8,6 +8,9 @@ import { api } from './api';
 import { t } from "./i18n";
 export const ALARM_TYPES = ['appointment_reminder', 'attendance_alert', 'test'];
 
+// Xodimga bron xabarlari (server push.py BOOKING_TYPES va "Keldim") — src/staffNotices.ts
+export const STAFF_NOTICE_TYPES = ['booking_new', 'booking_cancelled', 'booking_moved', 'client_arrived'];
+
 // Bildirishnomadagi tugmalar (Android va iOS)
 export const BOOKING_CATEGORY = 'booking_alarm';
 export const ACTION_ATTEND = 'attend';
@@ -25,12 +28,12 @@ export type PushStatus = 'ok' | 'denied' | 'unavailable' | 'error' | 'unknown';
 export let pushStatus: PushStatus = 'unknown';
 export let pushError: string | null = null;
 
-// Ilova ochiq bo'lsa ovozni budilnik ekrani chaladi
+// Ilova ochiq bo'lsa budilnik ovozini uning ekrani chaladi; bron xabari esa o'z ovozi bilan chiqadi
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
+  handleNotification: async (n) => ({
     shouldShowBanner: true,
     shouldShowList: true,
-    shouldPlaySound: false,
+    shouldPlaySound: STAFF_NOTICE_TYPES.includes(String(n.request.content.data?.type)),
     shouldSetBadge: false,
   }),
 });

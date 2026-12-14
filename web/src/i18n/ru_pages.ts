@@ -1785,4 +1785,8 @@ export const RU_PAGES: Record<string, string> = {
   "To'lov tasdiqlangan. Chegirmani o'zgartirish uchun avval to'lovni qaytaring": "Оплата подтверждена. Чтобы изменить скидку, сначала верните оплату",
   "Chegirma va bonus qolgan summadan oshib ketdi": "Скидка и бонус больше оставшейся суммы",
   "Xizmat narxi o'zgargan. Oynani yopib, qayta oching": "Цена услуги изменилась. Закройте окно и откройте снова",
+  "Telegram'ingizni ulang": "Подключите ваш Telegram",
+  "Yangi bron xabari darhol keladi va keyingi safar parolsiz kirasiz. Kerakli raqam: {a}": "Уведомления о новых записях придут сразу, а в следующий раз войдёте без пароля. Нужный номер: {a}",
+  "Keyinroq": "Позже",
+  "Hisobingiz bloklangan": "Ваш аккаунт заблокирован",
 };

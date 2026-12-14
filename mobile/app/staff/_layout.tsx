@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/auth';
 import { t } from '../../src/i18n';
 import { canSeeInventory, canSeePayroll, canSeePrices, canSeeStaffStock, useStaffBusiness } from '../../src/staffBusiness';
+import { useStaffUnread } from '../../src/staffNotices';
 import { font, Icon, IconName, useTheme } from '../../src/ui';
 
 const TABS: Record<string, { label: string; on: IconName; off: IconName }> = {
@@ -25,6 +26,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const { bottom } = useSafeAreaInsets();
   const { me } = useAuth();
   const { current } = useStaffBusiness(me);
+  const unread = useStaffUnread();
   const prices = current ? canSeePrices(current) : false;
   const manager = current ? canSeeInventory(current) : false;
   const stock = manager || (current ? canSeeStaffStock(current) : false);
@@ -48,8 +50,16 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         const color = on ? c.accent : c.text;
         return (
           <Pressable key={route.key} onPress={() => navigateToTab(route.key)} accessibilityRole="tab"
-            accessibilityState={{ selected: on }} accessibilityLabel={tab.label} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-            <Icon name={on ? tab.on : tab.off} size={26} color={color} />
+            accessibilityState={{ selected: on }} accessibilityLabel={route.name === 'inbox' && unread ? `${tab.label}: ${unread}` : tab.label} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+            <View>
+              <Icon name={on ? tab.on : tab.off} size={26} color={color} />
+              {route.name === 'inbox' && unread > 0 && (
+                <View style={{ position: 'absolute', top: -5, right: -9, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4,
+                  backgroundColor: c.danger, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: '#FFFFFF', fontSize: 10, ...font('800') }}>{unread > 9 ? '9+' : unread}</Text>
+                </View>
+              )}
+            </View>
             <Text style={{ fontSize: 12, color, letterSpacing: -0.3, ...font(on ? '600' : '500') }}>{route.name === 'inventory' ? (!manager ? t("Tovarlarim") : pharmacy ? t("Dorilar") : tab.label) : tab.label}</Text>
           </Pressable>
         );

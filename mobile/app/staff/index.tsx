@@ -9,6 +9,7 @@ import { ActionSheetIOS, Alert, AppState, FlatList, Linking, Platform, Pressable
 import { StaffAlertsBanner } from '../../src/StaffAlerts';
 import { api, ApiError, StaffAppointment } from '../../src/api';
 import { useAuth } from '../../src/auth';
+import { onStaffBookingChange } from '../../src/staffNotices';
 import { getLang, pickList, t } from '../../src/i18n';
 import { canBookAnyone, canBookSelf, membershipTitle, ROLE_NAMES, seesAll, useStaffBusiness } from '../../src/staffBusiness';
 import {
@@ -95,9 +96,11 @@ export default function StaffToday() {
   useEffect(() => {
     const timer = setInterval(() => { if (AppState.currentState === 'active') void load(true); }, POLL_MS);
     const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void load(true); });
+    const off = onStaffBookingChange(() => { void load(true); });      // yangi bron xabari keldi — daqiqani kutmaydi
     return () => {
       clearInterval(timer);
       sub.remove();
+      off();
     };
   }, [load]);
 

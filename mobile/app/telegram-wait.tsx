@@ -1,6 +1,7 @@
 // Telegram orqali kirish: bot havolasini ochadi va foydalanuvchi botga raqamini yuborguncha kutadi.
+// staff=1 — "Men xodimman" kirishidan: server faqat muassasa a'zosini kiritadi (panel), sessiya xodim roli bilan saqlanadi.
 // Ilova har 2 soniyada va Telegram'dan qaytganda so'raydi; tasdiqlangach avtomatik kiradi.
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +18,7 @@ export default function TelegramWait() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const top = useTopInset(12);
+  const staff = useLocalSearchParams<{ staff?: string }>().staff === '1';
   const { signIn } = useAuth();
   const { c } = useTheme();
   const s = useStyles();
@@ -32,32 +34,41 @@ export default function TelegramWait() {
   const begin = useCallback(async () => {
     setError(null);
     setExpired(false);
+    done.current = false;
     try {
-      const r = await api<Start>('/auth/telegram/start', { method: 'POST', body: { link_token: getPendingLink() ?? undefined } });
+      const r = await api<Start>('/auth/telegram/start', { method: 'POST', body: { link_token: staff ? undefined : getPendingLink() ?? undefined } });
       setReq(r);
       open(r.url);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("Xatolik yuz berdi"));
+      setError(e instanceof ApiError ? e.message : t("Internetni tekshirib, qayta urinib ko'ring"));
     }
-  }, []);
+  }, [staff]);
 
   const poll = useCallback(async () => {
     if (!req || busy.current || done.current) return;
     busy.current = true;
     try {
       const r = await api<{ status: 'pending' | 'ok'; login: LoginOut | null }>('/auth/telegram/poll', {
-        method: 'POST', body: { nonce: req.nonce } });
+        method: 'POST', body: { nonce: req.nonce, panel: staff } });
       if (r.status === 'ok' && r.login) {
         done.current = true;
-        setPendingLink(null);
-        await signIn(r.login);
+        if (!staff) setPendingLink(null);
+        await signIn(r.login, staff ? 'staff' : undefined);
       }
     } catch (e) {
+      // Tarmoq uzilishi va server vaqtincha javob bermasligi — kutish davom etadi; aniq rad — sababi ko'rsatiladi
       if (e instanceof ApiError && e.status === 401) { setExpired(true); setReq(null); }
+      else if (e instanceof ApiError && e.status === 403) {
+        done.current = true;                        // so'rov ishlatildi: navbatdagi tekshiruv "eskirgan" deb yozmasin
+        setReq(null);
+        setError(staff && e.code === 'not_linked'
+          ? t("Bu Telegram raqami hech bir muassasa xodimlari ro'yxatida yo'q. Direktor qo'shgan raqamli Telegram'dan kiring yoki login va parol bilan kiring.")
+          : t(e.message));
+      }
     } finally {
       busy.current = false;
     }
-  }, [req, signIn]);
+  }, [req, signIn, staff]);
 
   useEffect(() => { void begin(); }, [begin]);
 
@@ -87,6 +98,7 @@ export default function TelegramWait() {
                 </View>
               ))}
             </View>
+            {staff && <Text style={[ty.small, { textAlign: 'center' }]}>{t("Telegram raqamingiz direktor Chronix'ga qo'shgan raqam bilan bir xil bo'lishi kerak.")}</Text>}
             {req && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, justifyContent: 'center' }}>
                 <ActivityIndicator color={c.accent} />
@@ -103,7 +115,7 @@ export default function TelegramWait() {
         {req && !expired
           ? <Button title={t("Telegram'ni qayta ochish")} onPress={() => open(req.url)} />
           : <Button title={t("Qaytadan boshlash")} onPress={() => { void begin(); }} />}
-        <Button title={t("Boshqa usul bilan kirish")} kind="soft" onPress={() => router.back()} />
+        <Button title={staff ? t("Parol bilan kirish") : t("Boshqa usul bilan kirish")} kind="soft" onPress={() => router.back()} />
       </View>
     </View>
   );

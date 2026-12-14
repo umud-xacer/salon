@@ -52,7 +52,7 @@ export default function StaffProfile() {
     await setBioAsked();
   };
 
-  const logout = () => Alert.alert(t("Hisobdan chiqasizmi?"), t("Keyingi safar login va parolni qayta kiritasiz."), [
+  const logout = () => Alert.alert(t("Hisobdan chiqasizmi?"), t("Keyingi safar Telegram orqali yoki login va parol bilan kirasiz."), [
     { text: t("Yo'q"), style: 'cancel' },
     { text: t("Chiqish"), style: 'destructive', onPress: () => { void clearStaffBusiness().then(signOut); } },
   ]);

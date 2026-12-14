@@ -3,7 +3,7 @@
 // (server: panel=true, sql/063). Google hisobi hali bog'lanmagan bo'lsa — bir marta telefon bilan kirib bog'lanadi.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { googleLogin, loginMethods, loginWithPassword, requestOtp, telegramPoll, telegramStart, twofaResend,
+import { ApiError, googleLogin, loginMethods, loginWithPassword, requestOtp, telegramPoll, telegramStart, twofaResend,
          twofaVerify, verifyOtp, type LoginMethods, type TwoFactor } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { normalizePhone } from "../components/format";
@@ -175,15 +175,22 @@ export function LoginPage() {
   useEffect(() => {
     if (!tg) return;
     let alive = true;
+    let asking = false;
     const timer = window.setInterval(async () => {
+      if (asking) return;                             // sekin internetda so'rovlar ustma-ust tushmasin (nonce bir martalik)
+      asking = true;
       try {
         const r = await telegramPoll(tg.nonce);
         if (!alive || r.status !== "ok" || !r.login) return;
         window.clearInterval(timer);
         await signIn(r.login);
       } catch (e) {
+        // Internet uzildi yoki server vaqtincha javob bermadi — kutish davom etadi; aniq rad (4xx) — sababi ko'rsatiladi
+        if (!(e instanceof ApiError) || e.status >= 500) return;
         window.clearInterval(timer);
         if (alive) { setTg(null); setError(e); }
+      } finally {
+        asking = false;
       }
     }, 2000);
     return () => { alive = false; window.clearInterval(timer); };

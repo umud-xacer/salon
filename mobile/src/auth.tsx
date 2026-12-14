@@ -6,6 +6,7 @@ import { api, clearTokens, getRefreshToken, loadTokens, LoginOut, Me, saveTokens
 import { bioAsked, bioKind } from './biometric';
 import { registerForPush, unregisterPush } from './notifications';
 import { getRole, Role, saveRole } from './role';
+import { resetStaffNotices } from './staffNotices';
 import { afterSplash } from './startup';
 
 import { t } from "./i18n";
@@ -107,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const refresh_token = await getRefreshToken();
       if (refresh_token) await api('/auth/logout', { method: 'POST', body: { refresh_token } }).catch(() => {});
       await clearTokens();
+      resetStaffNotices();
       await chooseRole(null);              // keyingi ochilishda yana "Men mijozman / Men xodimman"
       setSetup(null);
       setMe(null);

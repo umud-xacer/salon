@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, Send } from "lucide-react";
+import { AlertTriangle, Check, Send, X } from "lucide-react";
 import { useState } from "react";
 
 import { api } from "../api/client";
@@ -43,6 +43,53 @@ export function TelegramLinkButton({ className }: { className: string }) {
             : s.status === "ok" ? t("Telegram ulangan") : t("Bron xabarlari — Telegram'ga ulash")}
         </span>
       </button>
+      {open && <TelegramDialog s={s} wrong={wrong} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+const LATER_KEY = "chronix_tg_later";
+const LATER_MS = 3 * 24 * 60 * 60 * 1000;
+
+function postponed(): boolean {
+  try {
+    return Date.now() - Number(localStorage.getItem(LATER_KEY) ?? 0) < LATER_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** Telegram ulanmagan xodim va direktorga eslatma (TZ 2026-12-15): menyudagi tugmani ko'pchilik payqamagan.
+ *  «Keyinroq» — 3 kunga yashiradi; ulangach o'zi yo'qoladi. */
+export function TelegramLinkBanner() {
+  const [hidden, setHidden] = useState(postponed);
+  const [open, setOpen] = useState(false);
+  const status = useQuery({
+    queryKey: ["me-telegram"],
+    queryFn: () => api<TelegramStatus>("/me/telegram"),
+    enabled: !hidden,
+    refetchOnWindowFocus: true,
+    refetchInterval: open ? 4000 : false,
+  });
+  const s = status.data;
+  if (!s?.available || (!open && (hidden || s.status === "ok"))) return null;
+  const wrong = s.status !== "ok" && s.telegram_phone !== null;
+  const later = () => {
+    try { localStorage.setItem(LATER_KEY, String(Date.now())); } catch { /* xotira yopiq — shu oynada yashirinadi */ }
+    setHidden(true);
+  };
+  return (
+    <>
+      <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-navy">
+        <Send size={20} className="shrink-0 text-[#229ED9]" aria-hidden />
+        <div className="min-w-0 flex-1 basis-56">
+          <p className="font-semibold">{wrong ? t("Telegram: raqam mos emas") : t("Telegram'ingizni ulang")}</p>
+          <p className="text-muted">{t("Yangi bron xabari darhol keladi va keyingi safar parolsiz kirasiz. Kerakli raqam: {a}", { a: s.phone })}</p>
+        </div>
+        <Button onClick={() => setOpen(true)}>{t("Telegram'ni ulash")}</Button>
+        <button type="button" onClick={later} title={t("Keyinroq")} aria-label={t("Keyinroq")}
+          className="rounded-lg p-2 text-muted hover:bg-sky-100 hover:text-navy"><X size={18} aria-hidden /></button>
+      </div>
       {open && <TelegramDialog s={s} wrong={wrong} onClose={() => setOpen(false)} />}
     </>
   );
