@@ -7,10 +7,11 @@ Kontakt boshqa odamniki bo'lsa (contact.user_id != from.id) — rad etiladi.
 import hmac
 import logging
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_auth_db
+from app.api.v1 import admin_bot
 from app.core.config import get_settings
 from app.services import auth_service, telegram_bot as tg
 
@@ -85,6 +86,21 @@ MSG = {
     "no_request": "Kirish so'rovi topilmadi yoki eskirgan. Ilovada qaytadan «Telegram orqali kirish» ni bosing.\n\n"
                   "Запрос на вход не найден или устарел. Нажмите «Войти через Telegram» в приложении ещё раз.",
 }
+
+
+@router.post("/webhook/admin")
+def admin_webhook(update: dict = Body(), x_telegram_bot_api_secret_token: str | None = Header(default=None)):
+    """Super Admin boti (app/api/v1/admin_bot.py). Har doim 200: xato bo'lsa Telegram xabarni qayta-qayta yubormasin."""
+    s = get_settings()
+    secret = s.superadmin_bot_webhook_secret.get_secret_value() if s.superadmin_bot_webhook_secret else ""
+    if not secret or s.superadmin_bot_token is None or not x_telegram_bot_api_secret_token \
+            or not hmac.compare_digest(secret.encode(), x_telegram_bot_api_secret_token.encode()):
+        raise HTTPException(403, detail={"code": "forbidden", "message": "Ruxsat yo'q"})
+    try:
+        admin_bot.handle(update)
+    except Exception:
+        log.exception("Super Admin boti: xabar ishlanmadi")
+    return {"ok": True}
 
 
 @router.post("/webhook")

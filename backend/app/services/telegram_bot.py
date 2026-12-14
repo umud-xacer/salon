@@ -7,6 +7,8 @@ from app.core.config import get_settings
 
 log = logging.getLogger("telegram")
 API = "https://api.telegram.org"
+# httpx har so'rov manzilini INFO'da yozadi, manzilda esa bot tokeni bor — token logga tushmasin
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 class TelegramError(Exception):
@@ -17,11 +19,13 @@ class TelegramBlocked(TelegramError):
     """Foydalanuvchi botni bloklagan, o'chirgan yoki hisobi yo'q: qayta urinish foydasiz, o'zi botni ochishi kerak."""
 
 
-def _call(method: str, payload: dict) -> dict:
+def _call(method: str, payload: dict, *, admin: bool = False) -> dict:
+    """admin — Super Admin boti (SUPERADMIN_BOT_TOKEN), aks holda kirish va xabarlar boti."""
     s = get_settings()
-    if s.telegram_bot_token is None:
+    token = s.superadmin_bot_token if admin else s.telegram_bot_token
+    if token is None:
         raise TelegramError("bot token sozlanmagan")
-    url = f"{API}/bot{s.telegram_bot_token.get_secret_value()}/{method}"
+    url = f"{API}/bot{token.get_secret_value()}/{method}"
     try:
         r = httpx.post(url, json=payload, timeout=10)
     except httpx.HTTPError as e:

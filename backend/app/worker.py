@@ -431,6 +431,44 @@ def send_superadmin_logins() -> int:
         log.info("Super Admin kirish xabari #%s (%s-urinish): %s", row["id"], tries, [r["status"] for r in results])
 
 
+def send_superadmin_bot() -> int:
+    """Super Admin boti (sql/093): yangi ariza/lokatsiya — hamma bog'langan raqamga; saytda yoki boshqa telefonda ko'rib
+    chiqilgani — o'sha xabarning o'zida natija bilan (tugmalari olinadi)."""
+    from app.services import admin_bot_texts as texts
+    from app.services import telegram_bot
+    from app.services.auth_service import superadmin_extra_phones
+    if get_settings().superadmin_bot_token is None:
+        return 0
+    with worker_session() as db:
+        due = db.execute(text("SELECT * FROM app.superadmin_bot_due(:p)"), {"p": superadmin_extra_phones()}).mappings().all()
+        db.commit()
+    for row in due:
+        body, buttons = texts.notice(row["kind"], row["ref_id"], row["data"])
+        try:
+            sent = telegram_bot._call("sendMessage", {"chat_id": row["chat_id"], "text": body, "parse_mode": "HTML",
+                                                      "reply_markup": {"inline_keyboard": buttons}}, admin=True)
+            message_id = sent["message_id"]
+        except telegram_bot.TelegramBlocked:
+            message_id = None
+        except Exception as e:                                # tarmoq uzilsa navbat keyinroq qayta uradi (sql/093)
+            log.warning("Super Admin boti: xabar #%s ketmadi: %s", row["id"], e)
+            continue
+        with worker_session() as db:
+            db.execute(text("SELECT app.superadmin_bot_sent(:i, :m, :b)"), {"i": row["id"], "m": message_id, "b": body})
+            db.commit()
+    with worker_session() as db:
+        closed = db.execute(text("SELECT * FROM app.superadmin_bot_closed()")).mappings().all()
+        db.commit()
+    for row in closed:
+        try:
+            telegram_bot._call("editMessageText", {
+                "chat_id": row["chat_id"], "message_id": row["message_id"], "parse_mode": "HTML",
+                "text": f"{row['body']}\n\n{texts.outcome(row['outcome'], row['reason'])}"}, admin=True)
+        except Exception as e:                                # xabar o'chirilgan yoki matn o'sha-o'sha — muhim emas
+            log.info("Super Admin boti: xabar yangilanmadi: %s", e)
+    return len(due) + len(closed)
+
+
 def run_once() -> dict:
     expired = expire_subscriptions()
     auto_cancelled = expire_pending()      # eslatmadan oldin: bekor bo'lgan bronga eslatma ketmasin
@@ -446,14 +484,14 @@ def run_once() -> dict:
     alerts = raise_alerts()
     telegram = send_staff_telegram()
     logins = send_superadmin_logins()
-    return {"superadmin_logins": logins, "staff_telegram": telegram, "expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
+    return {"superadmin_bot": send_superadmin_bot(), "superadmin_logins": logins, "staff_telegram": telegram, "expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
             "unconfirmed": unconfirmed,
             "pushes": pushes + send_pushes()}
 
 
 def deliver_now() -> dict:
     """Tezkor yo'l: yangi xabar tushdi — push va xodim Telegram'i darhol (to'liq aylanishni kutmasdan)."""
-    return {"superadmin_logins": send_superadmin_logins(), "pushes": send_pushes(), "staff_telegram": send_staff_telegram()}
+    return {"superadmin_bot": send_superadmin_bot(), "superadmin_logins": send_superadmin_logins(), "pushes": send_pushes(), "staff_telegram": send_staff_telegram()}
 
 
 def _listener():

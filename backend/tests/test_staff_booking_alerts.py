@@ -94,8 +94,8 @@ def test_notification_insert_wakes_worker(client, superadmin, admin):
     with psycopg.connect(url.render_as_string(hide_password=False), autocommit=True) as conn:
         conn.execute("LISTEN chronix_notify")
         scenario(client, superadmin, telegram=False, admin=admin)       # bron -> notifications
-        got = [n.channel for n in conn.notifies(timeout=5, stop_after=1)]
-    assert got == ["chronix_notify"]
+        got = {n.payload for n in conn.notifies(timeout=2)}
+    assert "" in got                                        # 'superadmin_bot' — ariza/lokatsiya signali (sql/093), bu emas
 
 
 def test_staff_links_telegram_from_app(client, superadmin, admin, bot):

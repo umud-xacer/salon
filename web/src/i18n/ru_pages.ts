@@ -1590,6 +1590,10 @@ export const RU_PAGES: Record<string, string> = {
   // IP himoyasi
   "Xavfsizlik (IP blok)": "Безопасность (блок IP)",
   "avtomatik blokladi": "автоматически заблокировал",
+  "Super Admin boti": "Бот Super Admin",
+  "Telegram'ni uladi": "подключил Telegram",
+  "Telegram'ni uzdi": "отключил Telegram",
+  "Telegram botdan bajardi": "выполнил из Telegram-бота",
   "Juda ko'p so'rov": "Слишком много запросов",
   "Ko'p xato so'rov (skanerlash)": "Много ошибочных запросов (сканирование)",
   "Parol/kodni taxmin qilish": "Подбор пароля/кода",

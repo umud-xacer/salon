@@ -18,6 +18,7 @@ const ENTITY_LABELS: Record<string, string> = {
   stock: t("Ombor"), service: t("Xizmat"), client: t("Mijoz"), password: t("Parol"), schedule: t("Ish jadvali"),
   location: t("Lokatsiya"), business_hours: t("Ish vaqti"), compensation: t("Maosh sozlamasi"), expense_category: t("Xarajat toifasi"),
   member_services: t("Xodim xizmatlari"), staff_schedule: t("Ish jadvali"), security: t("Xavfsizlik (IP blok)"),
+  superadmin_bot: t("Super Admin boti"),
 };
 const ACTION_LABELS: Record<string, string> = {
   create: t("yaratdi"), update: t("o'zgartirdi"), delete: t("o'chirdi"), renew: t("uzaytirdi"), toggle: t("yoqdi/o'chirdi"),
@@ -25,6 +26,7 @@ const ACTION_LABELS: Record<string, string> = {
   password_set: t("parol berdi"), discount: t("chegirma yoki bonusni o'zgartirdi"), password_self: t("o'z parolini almashtirdi"), refund: t("qaytardi"), accept: t("qabul qildi"), pay: t("to'ladi"), approve: t("tasdiqladi"), reject: t("rad etdi"), submit: t("tasdiqqa yubordi"),
   adjust: t("tuzatdi"), generate: t("hisobladi"), usage: t("ishlatdi"), purchase: t("kirim qildi"), deactivate: t("nofaol qildi"),
   status: t("holatini o'zgartirdi"), reschedule: t("ko'chirdi"), view_phone: t("telefonni ko'rdi"),
+  link: t("Telegram'ni uladi"), unlink: t("Telegram'ni uzdi"), bot: t("Telegram botdan bajardi"),
   ip_block: t("avtomatik blokladi"), ip_unblock: t("blokdan chiqardi"),
 };
 const entityLabel = (tx: string) => ENTITY_LABELS[tx] ?? tx;

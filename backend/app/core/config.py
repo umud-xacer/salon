@@ -105,6 +105,10 @@ class Settings(BaseSettings):
     telegram_bot_username: str | None = None              # "ChronixUzBot" (@ siz)
     telegram_webhook_secret: SecretStr | None = None
     telegram_login_ttl_seconds: int = 600
+    # Super Admin uchun ALOHIDA bot (sql/093, app/api/v1/admin_bot.py). Kirish huquqi: asosiy Super Admin raqami va
+    # SUPERADMIN_2FA_PHONES. Webhook: POST /api/v1/telegram/webhook/admin; o'rnatish: python -m app.cli admin-bot-webhook
+    superadmin_bot_token: SecretStr | None = None
+    superadmin_bot_webhook_secret: SecretStr | None = None
 
     # Google orqali kirish: Google Cloud OAuth "Web" mijoz ID si (ID token auditoriyasi). Bo'sh — tugma yashirin.
     google_web_client_id: str | None = None
@@ -156,6 +160,8 @@ class Settings(BaseSettings):
                 raise ValueError("prod muhitida CORS '*' taqiqlangan")
             if self.telegram_bot_token is not None and self.telegram_webhook_secret is None:
                 raise ValueError("TELEGRAM_BOT_TOKEN bilan TELEGRAM_WEBHOOK_SECRET ham kerak")
+            if self.superadmin_bot_token is not None and self.superadmin_bot_webhook_secret is None:
+                raise ValueError("SUPERADMIN_BOT_TOKEN bilan SUPERADMIN_BOT_WEBHOOK_SECRET ham kerak")
         if self.review_code is not None and not (self.review_code.get_secret_value().isdigit()
                                                   and len(self.review_code.get_secret_value()) == 6):
             raise ValueError("REVIEW_CODE 6 xonali raqam bo'lishi kerak")

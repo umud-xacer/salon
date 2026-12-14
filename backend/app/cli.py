@@ -71,6 +71,24 @@ def sms_check(phone: str | None, text: str) -> None:
         sys.exit(f"Xato: {e}")
 
 
+def admin_bot_webhook(url: str) -> None:
+    """Super Admin boti: webhook, buyruqlar va tavsif. Token va sir — .env (SUPERADMIN_BOT_TOKEN, ..._WEBHOOK_SECRET)."""
+    from app.services import telegram_bot as tg
+    s = get_settings()
+    if s.superadmin_bot_token is None or s.superadmin_bot_webhook_secret is None:
+        sys.exit("SUPERADMIN_BOT_TOKEN va SUPERADMIN_BOT_WEBHOOK_SECRET kerak")
+    try:
+        tg._call("setWebhook", {"url": url, "secret_token": s.superadmin_bot_webhook_secret.get_secret_value(),
+                                "allowed_updates": ["message", "callback_query"], "drop_pending_updates": True}, admin=True)
+        tg._call("setMyCommands", {"commands": [{"command": "start", "description": "Bosh menyu"},
+                                                {"command": "chiqish", "description": "Bu Telegramni botdan uzish"}]}, admin=True)
+        tg._call("setMyDescription", {"description": "Chronix boshqaruv boti. Faqat Super Adminlar uchun."}, admin=True)
+        info = tg._call("getWebhookInfo", {}, admin=True)
+    except tg.TelegramError as e:
+        sys.exit(f"Xato: {e}")
+    print(f"Webhook: {info.get('url')} kutayotgan={info.get('pending_update_count')} xato={info.get('last_error_message')}")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="app.cli")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -83,6 +101,8 @@ def main(argv: list[str] | None = None) -> None:
     sc.add_argument("--phone", help="berilsa, shu raqamga bitta haqiqiy SMS ketadi")
     sc.add_argument("--text", default="Bu Eskiz dan test", help="Eskiz'da tasdiqlangan matn")
     sub.add_parser("make-thumbs", help="eski rasmlar uchun xarita kichik nusxalari (_t.webp)")
+    ab = sub.add_parser("admin-bot-webhook", help="Super Admin botini serverga ulash")
+    ab.add_argument("--url", required=True, help="https://.../api/v1/telegram/webhook/admin")
     args = p.parse_args(argv)
 
     if args.cmd == "setup-roles":
@@ -91,6 +111,8 @@ def main(argv: list[str] | None = None) -> None:
         create_superadmin(args.phone, args.name, args.password)
     elif args.cmd == "sms-check":
         sms_check(args.phone, args.text)
+    elif args.cmd == "admin-bot-webhook":
+        admin_bot_webhook(args.url)
     elif args.cmd == "make-thumbs":
         from app.services.media import backfill_thumbs
         made, failed = backfill_thumbs()
