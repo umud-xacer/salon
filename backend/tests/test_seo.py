@@ -5,6 +5,9 @@ import re
 import pytest
 
 from app.core.config import get_settings
+from sqlalchemy import create_engine, text
+
+from app.core.config import get_settings
 from tests.conftest import approve_location, auth_header, create_business
 from tests.test_schedule import url
 
@@ -79,6 +82,11 @@ def test_russian_version_and_home(client, index_file, salon):
     assert r.status_code == 200 and '<html lang="ru"' in page and r.headers["content-language"] == "ru"
     assert f'<link rel="canonical" href="https://chronix.uz/ru/s/{salon["slug"]}" />' in page
     assert "120 000 сум" in page and "Услуги" in page
+    # Bosh sahifada faqat birinchi 200 ta salon: to'liq to'plamda salon ko'p bo'lsa ham shu salon ro'yxatga kirsin
+    eng = create_engine(get_settings().migration_database_url)
+    with eng.begin() as c:
+        c.execute(text("UPDATE businesses SET rating_avg = 5 WHERE id = :b"), {"b": salon["id"]})
+    eng.dispose()
     r, page = render(client, "/ru")
     assert "Онлайн-запись" in page and f'href="https://chronix.uz/ru/s/{salon["slug"]}"' in page
     r, page = render(client, "/")

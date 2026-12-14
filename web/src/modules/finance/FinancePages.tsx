@@ -1,131 +1,148 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { api, json } from "../../api/client";
-import type { CashDay, Expense, ExpenseCategory, ExpenseList, Membership, UnpaidAppointment } from "../../api/types";
-import { addDays, formatDate, formatMoney, formatTime, METHOD_LABELS, STATUS_LABELS, todayIso } from "../../components/format";
+import type { CashPeriod, Expense, ExpenseCategory, ExpenseList, LedgerVisit, Membership } from "../../api/types";
+import { addDays, formatDate, formatMoney, METHOD_LABELS, todayIso } from "../../components/format";
 import { Modal } from "../../components/Modal";
-import { Button, Card, Empty, ErrorNote, inputClass, PageTitle, Spinner } from "../../components/ui";
+import { Button, Card, Empty, ErrorNote, inputClass, PageTitle, Spinner, Tabs } from "../../components/ui";
+import { CashWalkInDialog } from "./CashWalkInDialog";
+import { LedgerSummary, VisitList } from "./Ledger";
 import { PaymentPanel, PaymentRow } from "./PaymentPanel";
 import { ShiftCard } from "./ShiftCard";
 import { useVocab } from "../vocab";
 
 import { dyn, expenseNote, pickList, t } from "../../i18n";
-function Tile({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
-  return (
-    <Card>
-      <p className="text-xs text-muted">{label}</p>
-      <p className={`mt-1 tabular-nums break-words ${strong ? "text-lg font-semibold text-navy" : "text-lg"}`}>
-        {formatMoney(value)}
-      </p>
-    </Card>
-  );
+type Preset = "today" | "yesterday" | "week" | "month" | "custom";
+
+function presetRange(p: Exclude<Preset, "custom">): [string, string] {
+  const today = todayIso();
+  if (p === "today") return [today, today];
+  if (p === "yesterday") return [addDays(today, -1), addDays(today, -1)];
+  return p === "week" ? [addDays(today, -6), today] : [`${today.slice(0, 8)}01`, today];
 }
 
 export function CashPage({ membership }: { membership: Membership }) {
   const v = useVocab();
   const b = membership.business_id;
   const queryClient = useQueryClient();
-  const [day, setDay] = useState(todayIso);
-  const [paying, setPaying] = useState<UnpaidAppointment | null>(null);
+  const [preset, setPreset] = useState<Preset>("today");
+  const [custom, setCustom] = useState<[string, string]>(presetRange("today"));
+  const [opened, setOpened] = useState<LedgerVisit | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [from, to] = preset === "custom" ? custom : presetRange(preset);
+  const valid = from <= to && addDays(from, 30) >= to;
   const query = useQuery({
-    queryKey: ["cash-day", b, day],
+    queryKey: ["cash-day", b, from, to],
+    enabled: valid,
     placeholderData: keepPreviousData,
-    queryFn: () => api<CashDay>(`/businesses/${b}/cash/day?date=${day}`),
+    queryFn: () => api<CashPeriod>(`/businesses/${b}/cash/period?date_from=${from}&date_to=${to}`),
   });
   const data = query.data;
-  const canRefund = membership.permissions.includes("payments.refund");
+  const can = (p: string) => membership.permissions.includes(p);
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["cash-day", b] });
+    await queryClient.invalidateQueries({ queryKey: ["shift", b] });
+    await queryClient.invalidateQueries({ queryKey: ["calendar", b] });
+    await queryClient.invalidateQueries({ queryKey: ["appointments", b] });
+    await queryClient.invalidateQueries({ queryKey: ["reports", b] });
+  };
 
   return (
     <>
       <PageTitle
         title={t("Kassa")}
-        hint={t("Qaytarish qaytarilgan kunga yoziladi")}
-        action={
-          <div className="flex items-center gap-1">
-            <Button variant="secondary" aria-label={t("Oldingi kun")} onClick={() => setDay(addDays(day, -1))}>
-              <ChevronLeft size={16} aria-hidden />
-            </Button>
-            <input type="date" aria-label={t("Kun")} className="rounded-lg border border-line bg-white px-2 py-2 text-sm"
-              value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
-            <Button variant="secondary" aria-label={t("Keyingi kun")} onClick={() => setDay(addDays(day, 1))}>
-              <ChevronRight size={16} aria-hidden />
-            </Button>
-          </div>
-        }
+        action={can("payments.accept") && can("appointments.manage") && (
+          <Button className="flex items-center gap-1" onClick={() => setAdding(true)}>
+            <Plus size={16} aria-hidden />{" "}{t("Ko'chadan kelgan mijoz")}
+          </Button>
+        )}
       />
-      <div className="mb-4">
-        <ShiftCard businessId={b} canManage={membership.permissions.includes("payments.accept")} />
-      </div>
-      {query.isPending && <Spinner />}
+      <Tabs
+        tabs={[
+          { id: "today", label: t("Bugun") }, { id: "yesterday", label: t("Kecha") }, { id: "week", label: t("7 kun") },
+          { id: "month", label: t("Shu oy") }, { id: "custom", label: t("Tanlash") },
+        ]}
+        value={preset}
+        onChange={(p) => {
+          if (p === "custom") setCustom([from, to]);
+          setPreset(p);
+        }}
+      />
+      {preset === "custom" && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+          <input type="date" aria-label={t("Boshlanish sanasi")} className={`${inputClass} mt-0 w-auto`} value={custom[0]}
+            onChange={(e) => e.target.value && setCustom([e.target.value, e.target.value > custom[1] ? e.target.value : custom[1]])} />
+          <span className="text-muted">–</span>
+          <input type="date" aria-label={t("Tugash sanasi")} className={`${inputClass} mt-0 w-auto`} value={custom[1]}
+            min={custom[0]} onChange={(e) => e.target.value && setCustom([custom[0], e.target.value])} />
+          {!valid && <span className="text-danger">{t("Davr 31 kundan oshmasin")}</span>}
+        </div>
+      )}
+      {query.isPending && valid && <Spinner />}
       {query.error && <ErrorNote error={query.error} />}
       {data && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
-            <Tile label={t("Kirim")} value={data.income} />
-            <Tile label={t("Qaytarilgan")} value={data.refunds} />
-            {data.expenses !== null && <Tile label={t("Xarajat")} value={data.expenses} />}
-            {data.net !== null && <Tile label={t("Sof tushum")} value={data.net} strong />}
-          </div>
-
-          {data.methods.length > 0 && (
-            <Card>
-              <h2 className="mb-2 text-sm font-medium">{t("To'lov usullari")}</h2>
-              <ul className="divide-y divide-line text-sm">
-                {data.methods.map((m) => (
-                  <li key={m.method} className="flex justify-between gap-3 py-1.5">
-                    <span>{METHOD_LABELS[m.method] ?? m.method}</span>
-                    <span className="tabular-nums">{formatMoney(m.income - m.refunds)}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-
-          <Card>
-            <h2 className="mb-1 text-sm font-medium">{t("To'lanmagan bronlar")}</h2>
-            {data.unpaid.length === 0 ? <Empty>{t("Qarz yo'q")}</Empty> : (
-              <ul className="divide-y divide-line text-sm">
-                {data.unpaid.map((u) => (
-                  <li key={u.id}>
-                    <button onClick={() => setPaying(u)}
-                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 py-2 text-left hover:bg-page">
-                      <span className="text-muted tabular-nums">{formatTime(u.starts_at)}</span>
-                      <span className="min-w-0 flex-1 basis-40">
-                        <span className="block font-medium break-words">{u.client_name}</span>
-                        <span className="block text-xs text-muted break-words">
-                          {pickList(u.services, u.services_ru).join(", ")} · {u.member_name} · {STATUS_LABELS[u.status] ?? u.status}
-                        </span>
-                      </span>
-                      <span className="tabular-nums">{formatMoney(u.due)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-
-          <Card>
-            <h2 className="mb-1 text-sm font-medium">{t("Kun to'lovlari")}</h2>
+          <LedgerSummary totals={data.totals} title={t("Mijozlar hisobi")} />
+          <CashMoney data={data} />
+          <VisitList visits={data.visits} withDate={from !== to} onOpen={setOpened} />
+          <details className="rounded-xl border border-line bg-white p-4">
+            <summary className="cursor-pointer text-sm font-medium">
+              {t("To'lovlar ro'yxati va qaytarish")} <span className="text-muted tabular-nums">({data.payments.length})</span>
+            </summary>
+            <p className="mt-1 text-xs text-muted">{t("Qaytarish qaytarilgan kunga yoziladi")}</p>
             {data.payments.length === 0 ? <Empty>{t("To'lov yo'q")}</Empty> : (
-              <ul className="divide-y divide-line text-sm">
+              <ul className="mt-2 divide-y divide-line text-sm">
                 {data.payments.map((p) => (
-                  <PaymentRow key={p.id} businessId={b} payment={p} canRefund={canRefund} showClient
-                    onRefunded={() => queryClient.invalidateQueries({ queryKey: ["cash-day", b] })} />
+                  <PaymentRow key={p.id} businessId={b} payment={p} canRefund={can("payments.refund")} showClient
+                    onRefunded={refresh} />
                 ))}
               </ul>
             )}
-          </Card>
+          </details>
+          <ShiftCard businessId={b} canManage={can("payments.accept")} />
         </div>
       )}
-      {paying && (
-        <Modal title={paying.client_name ?? v.clientOne} onClose={() => setPaying(null)}>
-          <p className="text-sm text-muted">{pickList(paying.services, paying.services_ru).join(", ")}</p>
-          <PaymentPanel membership={membership} appointmentId={paying.id} onPaid={() => setPaying(null)} />
+      {adding && (
+        <CashWalkInDialog membership={membership} onClose={() => setAdding(false)}
+          onSaved={async () => { setAdding(false); setPreset("today"); await refresh(); }} />
+      )}
+      {opened && (
+        <Modal title={opened.nameless ? t("Ko'chadan kelgan") : opened.client_name ?? v.clientOne} onClose={() => setOpened(null)}>
+          <p className="text-sm text-muted">
+            {[pickList(opened.services, opened.services_ru).join(", "), opened.member_name].filter(Boolean).join(" · ")}
+          </p>
+          <PaymentPanel membership={membership} appointmentId={opened.id} onPaid={() => setOpened(null)} />
         </Modal>
       )}
     </>
+  );
+}
+
+/** Kassaga shu davrda tushgan pul: usullar bo'yicha, qaytarish va xarajat ayirilib — qolgani */
+function CashMoney({ data }: { data: CashPeriod }) {
+  const got = data.income - data.refunds;
+  const line = (label: string, value: string, strong = false) => (
+    <div key={label} className={`flex justify-between gap-3 py-1.5 ${strong ? "border-t border-line font-semibold text-navy" : ""}`}>
+      <dt className={strong ? "" : "text-muted"}>{label}</dt><dd className="tabular-nums">{value}</dd>
+    </div>
+  );
+  return (
+    <Card>
+      <h2 className="mb-1 text-sm font-medium">{t("Kassaga tushgan pul")}</h2>
+      <dl className="text-sm">
+        {data.methods.filter((m) => m.income > 0).map((m) => line(METHOD_LABELS[m.method] ?? m.method, formatMoney(m.income)))}
+        {data.refunds > 0 && line(t("Mijozga qaytarildi"), `− ${formatMoney(data.refunds)}`)}
+        {data.expenses !== null && data.expenses > 0 && line(t("Xarajat"), `− ${formatMoney(data.expenses)}`)}
+        {line(data.net === null ? t("Jami") : t("Qoldi"), formatMoney(data.net ?? got), true)}
+      </dl>
+      {got !== data.totals.paid && (
+        <p className="mt-1 text-xs text-muted">
+          {t("«Olindi»dan farqi bor: oldindan to'langan, boshqa kuni to'langan yoki bekor bo'lgan bronlar puli ham shu yerda hisoblanadi.")}
+        </p>
+      )}
+    </Card>
   );
 }
 

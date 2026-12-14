@@ -1,12 +1,13 @@
 // Hisobotlar (W6): davr bo'yicha pul, bronlar, xizmatlar, xodimlar, mijozlar. Excel'ga yuklab olish.
 import { useQuery } from "@tanstack/react-query";
 import { Download, TrendingDown, TrendingUp } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { api, downloadFile } from "../../api/client";
 import type { Membership, Report, ReportDay } from "../../api/types";
 import { addDays, formatMoney, METHOD_LABELS, shortDate, STATUS_LABELS, todayIso } from "../../components/format";
 import { Button, Card, Empty, ErrorNote, inputClass, PageTitle, Spinner, Tabs } from "../../components/ui";
+import { LedgerSummary } from "../finance/Ledger";
 import { useVocab } from "../vocab";
 
 import { dyn, pick, t } from "../../i18n";
@@ -129,6 +130,8 @@ function ReportView({ r }: { r: Report }) {
   const noCat = (r.categories ?? []).find((c) => c.category_id === null);
   return (
     <div className="space-y-4">
+      {/* Avval oddiy savollarga javob: nechta keldi, qancha olindi, chegirma, bonus, qarz (Kassa bilan bir xil formula) */}
+      <LedgerSummary totals={r.ledger} title={t("Mijozlar hisobi")} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label={t("Sof tushum")} value={formatMoney(m.net_income)}
           sub={<Delta now={m.net_income} prev={m.prev_net_income} />} />
@@ -164,6 +167,43 @@ function ReportView({ r }: { r: Report }) {
         </Card>
       </div>
 
+      {/* Batafsil jadvallar yopiq turadi — sahifa birinchi ochilganda faqat asosiy raqamlar ko'rinadi */}
+      <More title={t("Xizmatlar va bo'limlar")}>
+      <Card>
+        <h2 className="mb-3 text-sm font-medium">{t("Xizmatlar (bajarilgan bronlar)")}</h2>
+        <Table empty={t("Bu davrda bajarilgan xizmat yo'q")} head={[t("Xizmat"), t("Soni"), t("Summa")]}
+          rows={r.services.map((s) => [pick(s.name, s.name_ru), s.count, formatMoney(s.revenue)])} />
+      </Card>
+      {/* Bo'limlar: faqat haqiqiy bo'limlar (TZ 2026-12-11). Hammasi "Bo'limsiz" bo'lsa blok "Xizmatlar"ni
+          takrorlardi — u holda ko'rsatilmaydi; biriktirilmaganlari qisqa izoh bo'lib qoladi. */}
+      {realCats.length > 0 && (
+        <Card>
+          <h2 className="mb-3 text-sm font-medium">{t("Bo'limlar (bajarilgan bronlar)")}</h2>
+          <Table empty={t("Bu davrda bajarilgan xizmat yo'q")} head={[t("Bo'lim"), t("Soni"), t("Summa")]}
+            rows={realCats.map((c) => [pick(c.name ?? "", c.name_ru), c.count, formatMoney(c.revenue)])} />
+          {noCat && (
+            <p className="mt-3 text-xs text-muted">
+              {t("Yana {a} ta xizmat ({b}) bo'limga biriktirilmagan", { a: noCat.count, b: formatMoney(noCat.revenue) })}
+            </p>
+          )}
+        </Card>
+      )}
+      </More>
+      <More title={t("Xodimlar bo'yicha")}>
+      <Card>
+        <h2 className="mb-1 text-sm font-medium">{t("Xodimlar")}</h2>
+        <p className="mb-3 text-xs text-slate-500">{t("Summa — xodim o'zi bajargan xizmatlar bo'yicha (chegirmadan keyin). \"Muassasa hisobiga\" xizmatlar hech kimga yozilmaydi.")}</p>
+        <p className="mb-3 text-xs text-slate-500">{t("Kelmagan — \"Kelmadi\" belgilangan va vaqti o'tib, mijoz kelmagan (hech kim belgilamagan) bronlar; qavsda — belgilanmaganlari. Yopilmagan — mijoz kelgan, lekin bron yakunlanmagan.")}</p>
+        <Table empty={t("Bu davrda bron yo'q")}
+          head={[t("Xodim"), t("Bronlar"), t("Bajarilgan"), t("Kelmagan"), t("Yopilmagan"), t("Bekor qilingan"), t("Xizmatlar"), t("Summa")]}
+          rows={r.staff.map((s) => [s.name, s.bookings,
+            s.awaiting_payment ? t("{a} (+{b} to'lov kutilmoqda)", { a: s.completed, b: s.awaiting_payment }) : s.completed,
+            s.no_show_unmarked ? `${s.no_show} (${s.no_show_unmarked})` : s.no_show,
+            s.unclosed ?? 0, s.cancelled ?? 0, s.services ?? 0, formatMoney(s.revenue)])} />
+      </Card>
+      {r.staff.some((s) => (s.gross ?? 0) > 0) && <StaffMoney r={r} />}
+      </More>
+      <More title={t("Bronlar va mijozlar soni")}>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <h2 className="mb-3 text-sm font-medium">{t("Bronlar")}</h2>
@@ -209,38 +249,17 @@ function ReportView({ r }: { r: Report }) {
         </Card>
       </div>
 
-      <Card>
-        <h2 className="mb-3 text-sm font-medium">{t("Xizmatlar (bajarilgan bronlar)")}</h2>
-        <Table empty={t("Bu davrda bajarilgan xizmat yo'q")} head={[t("Xizmat"), t("Soni"), t("Summa")]}
-          rows={r.services.map((s) => [pick(s.name, s.name_ru), s.count, formatMoney(s.revenue)])} />
-      </Card>
-      {/* Bo'limlar: faqat haqiqiy bo'limlar (TZ 2026-12-11). Hammasi "Bo'limsiz" bo'lsa blok "Xizmatlar"ni
-          takrorlardi — u holda ko'rsatilmaydi; biriktirilmaganlari qisqa izoh bo'lib qoladi. */}
-      {realCats.length > 0 && (
-        <Card>
-          <h2 className="mb-3 text-sm font-medium">{t("Bo'limlar (bajarilgan bronlar)")}</h2>
-          <Table empty={t("Bu davrda bajarilgan xizmat yo'q")} head={[t("Bo'lim"), t("Soni"), t("Summa")]}
-            rows={realCats.map((c) => [pick(c.name ?? "", c.name_ru), c.count, formatMoney(c.revenue)])} />
-          {noCat && (
-            <p className="mt-3 text-xs text-muted">
-              {t("Yana {a} ta xizmat ({b}) bo'limga biriktirilmagan", { a: noCat.count, b: formatMoney(noCat.revenue) })}
-            </p>
-          )}
-        </Card>
-      )}
-      <Card>
-        <h2 className="mb-1 text-sm font-medium">{t("Xodimlar")}</h2>
-        <p className="mb-3 text-xs text-slate-500">{t("Summa — xodim o'zi bajargan xizmatlar bo'yicha (chegirmadan keyin). \"Muassasa hisobiga\" xizmatlar hech kimga yozilmaydi.")}</p>
-        <p className="mb-3 text-xs text-slate-500">{t("Kelmagan — \"Kelmadi\" belgilangan va vaqti o'tib, mijoz kelmagan (hech kim belgilamagan) bronlar; qavsda — belgilanmaganlari. Yopilmagan — mijoz kelgan, lekin bron yakunlanmagan.")}</p>
-        <Table empty={t("Bu davrda bron yo'q")}
-          head={[t("Xodim"), t("Bronlar"), t("Bajarilgan"), t("Kelmagan"), t("Yopilmagan"), t("Bekor qilingan"), t("Xizmatlar"), t("Summa")]}
-          rows={r.staff.map((s) => [s.name, s.bookings,
-            s.awaiting_payment ? t("{a} (+{b} to'lov kutilmoqda)", { a: s.completed, b: s.awaiting_payment }) : s.completed,
-            s.no_show_unmarked ? `${s.no_show} (${s.no_show_unmarked})` : s.no_show,
-            s.unclosed ?? 0, s.cancelled ?? 0, s.services ?? 0, formatMoney(s.revenue)])} />
-      </Card>
-      {r.staff.some((s) => (s.gross ?? 0) > 0) && <StaffMoney r={r} />}
+      </More>
     </div>
+  );
+}
+
+function More({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="cursor-pointer rounded-xl border border-line bg-white px-4 py-3 text-sm font-medium hover:bg-page">{title}</summary>
+      <div className="mt-3 space-y-4">{children}</div>
+    </details>
   );
 }
 

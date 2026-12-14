@@ -92,7 +92,9 @@ def options(business_id: int = Depends(_booking), db: Session = Depends(get_db))
     staff = db.execute(text("""
         SELECT m.id, u.full_name, m.title,
                coalesce((SELECT array_agg(ms.service_id) FROM member_services ms WHERE ms.member_id = m.id),
-                        '{}') AS service_ids
+                        '{}') AS service_ids,
+               coalesce((SELECT jsonb_object_agg(ms.service_id, ms.custom_price) FROM member_services ms
+                          WHERE ms.member_id = m.id AND ms.custom_price IS NOT NULL), '{}') AS prices
           FROM business_members m
           JOIN users u ON u.id = m.user_id
          WHERE m.business_id = :b AND m.is_active AND m.is_bookable

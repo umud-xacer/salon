@@ -6,6 +6,7 @@ Oylik to'langanda u xarajatlarga avtomatik yoziladi (015_payroll.sql), shuning u
 """
 import io
 from datetime import date, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel
@@ -16,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, require_permission
 from app.schemas.reports import (BookingStats, CancelReasonRow, CategoryRow, ClientStats, DayRow, ExpenseRow, MethodRow, MoneyStats, ReportOut,
                                  ServiceRow, StaffRow, StaffTotals)
+from app.services import cash_ledger
 
 router = APIRouter(prefix="/businesses/{business_id}/reports", tags=["reports"])
 
@@ -217,11 +219,13 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
 
     clients = db.execute(text(f"""
         WITH seen AS (
-            SELECT DISTINCT a.client_id FROM appointments a CROSS JOIN {_TZ}
+            -- Ismi so'ralmagan mijozlar bitta umumiy yozuvda (sql/092): har tashrifi — alohida yangi mijoz
+            SELECT DISTINCT a.client_id, c.is_walk_in, CASE WHEN c.is_walk_in THEN a.id END AS visit
+              FROM appointments a JOIN business_clients c ON c.id = a.client_id CROSS JOIN {_TZ}
              WHERE a.business_id = :b AND {in_period} AND a.status <> 'cancelled'
         )
         SELECT count(*) AS total,
-               count(*) FILTER (WHERE NOT EXISTS (
+               count(*) FILTER (WHERE seen.is_walk_in OR NOT EXISTS (
                    SELECT 1 FROM appointments o CROSS JOIN {_TZ}
                     WHERE o.business_id = :b AND o.client_id = seen.client_id AND o.status <> 'cancelled'
                       AND o.starts_at < CAST(:f AS timestamp) AT TIME ZONE z.timezone)) AS new
@@ -253,7 +257,7 @@ def build_report(db: Session, business_id: int, f: date, t: date) -> ReportOut:
     staff = staff_rows(db, p)
     total = sum(statuses.values())
     return ReportOut(
-        date_from=f, date_to=t,
+        date_from=f, date_to=t, ledger=cash_ledger.totals(db, business_id, f, t),
         money=MoneyStats(income=income, refunds=refunds, net_income=income - refunds, expenses=expenses,
                          profit=income - refunds - expenses,
                          prev_net_income=prev_income - prev_refunds,
@@ -304,7 +308,9 @@ def export(period: tuple[date, date] = Depends(_period), business_id: int = Depe
          ORDER BY p.paid_at
     """), _params(business_id, f, t)).mappings().all()
     name = db.scalar(text("SELECT name FROM businesses WHERE id = :b"), {"b": business_id})
-    data = build_workbook(name, r, payments)
+    tz = ZoneInfo(db.scalar(text("SELECT timezone FROM businesses WHERE id = :b"), {"b": business_id}))
+    visits = [(v.starts_at.astimezone(tz).replace(tzinfo=None), v) for v in reversed(cash_ledger.visits(db, business_id, f, t))]
+    data = build_workbook(name, r, payments, visits)
     filename = f"hisobot_{f.isoformat()}_{t.isoformat()}.xlsx"
     return StreamingResponse(io.BytesIO(data),
                              media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

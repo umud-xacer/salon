@@ -173,7 +173,7 @@ export interface BlockType {
 
 export interface ReceptionOptions {
   services: { id: number; name: string; duration_min: number; price: number }[];
-  staff: (CalendarStaff & { service_ids: number[] })[];
+  staff: (CalendarStaff & { service_ids: number[]; prices: Record<number, number> })[];
 }
 
 export interface Slot {
@@ -341,6 +341,7 @@ export interface ReportDay {
 }
 
 export interface Report {
+  ledger: LedgerTotals;
   date_from: string;
   date_to: string;
   money: { income: number; refunds: number; net_income: number; expenses: number; profit: number;
@@ -475,7 +476,10 @@ export interface Payment {
 export interface AppointmentPayments {
   appointment_id: number;
   payable: boolean;
-  total: number;
+  price: number;                          // chegirmasiz narx
+  discount: number;
+  bonus: number;
+  total: number;                          // price − discount − bonus
   paid: number;
   due: number;
   payments: Payment[];
@@ -483,25 +487,45 @@ export interface AppointmentPayments {
   payment_confirmed_at?: string | null;   // to'lov tasdiqlangan — hisobot/oylikka shundan keyin tushadi
 }
 
-export interface UnpaidAppointment {
+export interface LedgerTotals {       // price − discount − bonus = paid + due
+  visits: number;
+  walk_ins: number;
+  price: number;
+  discount: number;
+  bonus: number;
+  paid: number;
+  due: number;
+  debtors: number;
+}
+
+export interface LedgerVisit {
   id: number;
   starts_at: string;
   status: string;
+  source: string;
   client_name: string | null;
+  nameless: boolean;                  // ismi so'ralmagan (ko'chadan kelgan)
   member_name: string | null;
   services: string[];
   services_ru?: string[];
+  price: number;
+  discount: number;
+  bonus: number;
+  paid: number;
   due: number;
+  methods: string[];
 }
 
-export interface CashDay {
-  date: string;
+export interface CashPeriod {
+  date_from: string;
+  date_to: string;
   income: number;
   refunds: number;
   expenses: number | null;
   net: number | null;
   methods: { method: string; income: number; refunds: number }[];
-  unpaid: UnpaidAppointment[];
+  totals: LedgerTotals;
+  visits: LedgerVisit[];
   payments: Payment[];
 }
 

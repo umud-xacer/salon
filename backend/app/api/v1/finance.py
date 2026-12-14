@@ -6,10 +6,11 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_any_permission, require_permission
-from app.schemas.finance import (AppointmentPayments, CashDay, ConfirmPaymentIn, ExpenseCategoryIn, ExpenseCategoryOut, ExpenseIn,
+from app.schemas.finance import (AppointmentPayments, CashDay, CashPeriod, CashWalkInIn, ConfirmPaymentIn, DiscountIn,
+                                 ExpenseCategoryIn, ExpenseCategoryOut, ExpenseIn,
                                  ExpenseList, ExpenseOut, MethodTotal, PaymentIn, PaymentOut, RefundIn,
                                  UnpaidAppointment)
-from app.services import audit
+from app.services import audit, cash_ledger
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["finance"])
 
@@ -50,7 +51,8 @@ def _cash_viewer(business_id: int = Path(ge=1), db: Session = Depends(get_db)) -
 
 def _appointment_payments(db: Session, business_id: int, appointment_id: int) -> AppointmentPayments:
     a = db.execute(text("""
-        SELECT status::text AS status, total_price - discount AS total, payment_confirmed_at FROM appointments
+        SELECT status::text AS status, total_price AS price, discount - bonus_amount AS discount, bonus_amount AS bonus,
+               total_price - discount AS total, payment_confirmed_at FROM appointments
          WHERE id = :id AND business_id = :b
     """), {"id": appointment_id, "b": business_id}).mappings().first()
     if a is None:
@@ -60,7 +62,7 @@ def _appointment_payments(db: Session, business_id: int, appointment_id: int) ->
     payments = [PaymentOut(**r) for r in rows]
     paid = sum(p.amount for p in payments if p.status == "paid")
     return AppointmentPayments(appointment_id=appointment_id, payable=a["status"] not in ("cancelled", "no_show"),
-                               total=a["total"], paid=paid, due=max(a["total"] - paid, 0), payments=payments,
+                               price=a["price"], discount=a["discount"], bonus=a["bonus"], total=a["total"], paid=paid, due=max(a["total"] - paid, 0), payments=payments,
                                status=a["status"], payment_confirmed_at=a["payment_confirmed_at"])
 
 
@@ -94,6 +96,29 @@ def confirm_payment(body: ConfirmPaymentIn, appointment_id: int = Path(ge=1), bu
     return _appointment_payments(db, business_id, appointment_id)
 
 
+@router.put("/appointments/{appointment_id}/discount", response_model=AppointmentPayments)
+def set_discount(body: DiscountIn, appointment_id: int = Path(ge=1),
+                 business_id: int = Depends(require_permission("payments.accept")), db: Session = Depends(get_db)):
+    """Kassir chegirma va bonusni so'mda yozadi (jurnalga tushadi). To'lov tasdiqlangandan keyin o'zgarmaydi (sql/092)."""
+    db.execute(text("SELECT app.set_visit_discount(:b, :a, :d, :n)"),
+               {"b": business_id, "a": appointment_id, "d": body.discount, "n": body.bonus})
+    db.commit()
+    return _appointment_payments(db, business_id, appointment_id)
+
+
+@router.post("/cash/walk-in", response_model=AppointmentPayments, status_code=201)
+def cash_walk_in(body: CashWalkInIn, business_id: int = Depends(require_permission("payments.accept")),
+                 db: Session = Depends(get_db)):
+    """Ko'chadan kelgan mijoz: tashrif, chegirma/bonus va to'lov bitta tranzaksiyada (app.cash_walk_in, sql/092)."""
+    appointment_id = db.scalar(
+        text("SELECT app.cash_walk_in(:b, :m, :s, :name, :phone, :d, :n, :method, :note, :e, :k)"),
+        {"b": business_id, "m": body.member_id, "s": body.service_ids, "name": (body.client_name or "").strip() or None,
+         "phone": body.client_phone, "d": body.discount, "n": body.bonus, "method": body.method,
+         "note": (body.note or "").strip() or None, "e": body.expected_price, "k": body.key})
+    db.commit()
+    return _appointment_payments(db, business_id, appointment_id)
+
+
 @router.post("/payments/{payment_id}/refund", response_model=PaymentOut)
 def refund_payment(body: RefundIn, payment_id: int = Path(ge=1), business_id: int = Depends(_refund),
                    db: Session = Depends(get_db)):
@@ -103,11 +128,9 @@ def refund_payment(body: RefundIn, payment_id: int = Path(ge=1), business_id: in
     return PaymentOut(**row)
 
 
-@router.get("/cash/day", response_model=CashDay)
-def cash_day(day: date = Query(alias="date"), business_id: int = Depends(_cash_viewer),
-             db: Session = Depends(get_db)):
-    """Kunlik kassa. Qaytarish to'lov kuniga emas, qaytarilgan kunga yoziladi: o'tgan kun hisoboti o'zgarmaydi."""
-    params = {"b": business_id, "d": day, "next": day + timedelta(days=1)}
+def _cash_money(db: Session, business_id: int, f: date, t: date) -> dict:
+    """Kassaga tushgan pul. Qaytarish to'lov kuniga emas, qaytarilgan kunga yoziladi: o'tgan kun hisoboti o'zgarmaydi."""
+    params = {"b": business_id, "d": f, "to": t, "next": t + timedelta(days=1)}
     paid_in_day = _IN_DAY.format(col="p.paid_at")
     refunded_in_day = _IN_DAY.format(col="p.refunded_at")
 
@@ -124,10 +147,35 @@ def cash_day(day: date = Query(alias="date"), business_id: int = Depends(_cash_v
 
     expenses = net = None
     if _can(db, business_id, "finance.view"):
-        expenses = db.scalar(text("SELECT coalesce(sum(amount), 0)::bigint FROM expenses WHERE business_id = :b AND spent_at = :d"),
+        expenses = db.scalar(text("SELECT coalesce(sum(amount), 0)::bigint FROM expenses WHERE business_id = :b "
+                                  "AND spent_at BETWEEN :d AND :to"),
                              params)
         net = income - refunds - expenses
 
+    payments = db.execute(text(f"""{_PAYMENT_SELECT} CROSS JOIN {_TZ}
+         WHERE p.business_id = :b AND (({paid_in_day}) OR ({refunded_in_day}))
+         ORDER BY p.paid_at DESC
+    """), params).mappings()
+    return {"income": income, "refunds": refunds, "expenses": expenses, "net": net,
+            "methods": [MethodTotal(**m) for m in methods], "payments": [PaymentOut(**p) for p in payments]}
+
+
+@router.get("/cash/period", response_model=CashPeriod)
+def cash_period(date_from: date, date_to: date, business_id: int = Depends(_cash_viewer), db: Session = Depends(get_db)):
+    """Kassa sahifasi: kelgan har mijoz (narx, chegirma, bonus, olindi, qarz), jami va kassaga tushgan pul."""
+    if date_to < date_from or (date_to - date_from).days > 30:
+        raise HTTPException(422, detail={"code": "invalid_period", "message": "Davr 31 kundan oshmasin"})
+    return CashPeriod(date_from=date_from, date_to=date_to,
+                      totals=cash_ledger.totals(db, business_id, date_from, date_to),
+                      visits=cash_ledger.visits(db, business_id, date_from, date_to),
+                      **_cash_money(db, business_id, date_from, date_to))
+
+
+@router.get("/cash/day", response_model=CashDay)
+def cash_day(day: date = Query(alias="date"), business_id: int = Depends(_cash_viewer),
+             db: Session = Depends(get_db)):
+    """Kunlik kassa (eski ko'rinish; panel endi /cash/period ni o'qiydi)."""
+    params = {"b": business_id, "d": day, "next": day + timedelta(days=1)}
     unpaid = db.execute(text(f"""
         SELECT a.id, a.starts_at, a.status::text AS status, c.full_name AS client_name, u.full_name AS member_name,
                coalesce((SELECT array_agg(s.service_name ORDER BY s.id) FROM appointment_services s
@@ -146,16 +194,8 @@ def cash_day(day: date = Query(alias="date"), business_id: int = Depends(_cash_v
            AND {_IN_DAY.format(col="a.starts_at")}
          ORDER BY a.starts_at
     """), params).mappings()
-
-    payments = db.execute(text(f"""{_PAYMENT_SELECT} CROSS JOIN {_TZ}
-         WHERE p.business_id = :b AND (({paid_in_day}) OR ({refunded_in_day}))
-         ORDER BY p.paid_at DESC
-    """), params).mappings()
-
-    return CashDay(date=day, income=income, refunds=refunds, expenses=expenses, net=net,
-                   methods=[MethodTotal(**m) for m in methods],
-                   unpaid=[UnpaidAppointment(**u) for u in unpaid if u["due"] > 0],
-                   payments=[PaymentOut(**p) for p in payments])
+    return CashDay(date=day, unpaid=[UnpaidAppointment(**u) for u in unpaid if u["due"] > 0],
+                   **_cash_money(db, business_id, day, day))
 
 
 @router.get("/expense-categories", response_model=list[ExpenseCategoryOut])

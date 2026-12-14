@@ -41,6 +41,7 @@ class OptionService(BaseModel):
 
 class OptionStaff(CalendarStaff):
     service_ids: list[int]
+    prices: dict[int, int] = {}              # shu xodimning o'z narxi bor xizmatlari
 
 
 class ReceptionOptions(BaseModel):

@@ -1,7 +1,10 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.security import normalize_phone
 
 MAX_AMOUNT = 1_000_000_000_000
 
@@ -36,7 +39,10 @@ class PaymentOut(BaseModel):
 class AppointmentPayments(BaseModel):
     appointment_id: int
     payable: bool
-    total: int
+    price: int                                      # chegirmasiz narx
+    discount: int                                   # bonusdan tashqari chegirma
+    bonus: int
+    total: int                                      # price - discount - bonus
     paid: int
     due: int
     payments: list[PaymentOut]
@@ -64,6 +70,75 @@ class MethodTotal(BaseModel):
     method: str
     income: int
     refunds: int
+
+
+class DiscountIn(BaseModel):
+    """So'mda. Jami narxdan (to'langan qismi chiqarilib) oshmasligini baza tekshiradi."""
+    discount: int = Field(default=0, ge=0, le=MAX_AMOUNT)
+    bonus: int = Field(default=0, ge=0, le=MAX_AMOUNT)
+
+
+class CashWalkInIn(BaseModel):
+    """Ko'chadan kelgan mijoz: ism va telefon ixtiyoriy. method=None — pul hali olinmagan (qarz)."""
+    key: UUID                                       # bitta oyna — bitta kalit: qayta yuborilsa dublikat yozilmaydi
+    member_id: int = Field(ge=1)
+    service_ids: list[Annotated[int, Field(ge=1)]] = Field(min_length=1, max_length=30)
+    client_name: str | None = Field(default=None, max_length=120)
+    client_phone: str | None = None
+    discount: int = Field(default=0, ge=0, le=MAX_AMOUNT)
+    bonus: int = Field(default=0, ge=0, le=MAX_AMOUNT)
+    expected_price: int = Field(ge=0, le=MAX_AMOUNT)
+    method: Method | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+    @field_validator("client_phone")
+    @classmethod
+    def _phone(cls, v: str | None) -> str | None:
+        return normalize_phone(v) if v and v.strip() else None
+
+
+class LedgerTotals(BaseModel):
+    """price - discount - bonus = paid + due (har doim)."""
+    visits: int = 0
+    walk_ins: int = 0
+    price: int = 0
+    discount: int = 0
+    bonus: int = 0
+    paid: int = 0
+    due: int = 0
+    debtors: int = 0
+
+
+class LedgerVisit(BaseModel):
+    id: int
+    starts_at: datetime
+    status: str
+    source: str
+    client_name: str | None
+    nameless: bool                                  # ismi so'ralmagan (umumiy yozuv)
+    member_name: str | None
+    services: list[str]
+    services_ru: list[str] = []
+    price: int
+    discount: int
+    bonus: int
+    paid: int
+    due: int
+    methods: list[str]
+
+
+class CashPeriod(BaseModel):
+    """Kassa sahifasi: kelgan mijozlar hisobi + kassaga tushgan pul."""
+    date_from: date
+    date_to: date
+    totals: LedgerTotals
+    visits: list[LedgerVisit]
+    income: int
+    refunds: int
+    expenses: int | None          # finance.view bo'lmasa ko'rsatilmaydi
+    net: int | None
+    methods: list[MethodTotal]
+    payments: list[PaymentOut]
 
 
 class CashDay(BaseModel):

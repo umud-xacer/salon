@@ -2,6 +2,8 @@ from datetime import date
 
 from pydantic import BaseModel
 
+from app.schemas.finance import LedgerTotals
+
 
 class MoneyStats(BaseModel):
     income: int            # to'langan
@@ -102,6 +104,7 @@ class DayRow(BaseModel):
 class ReportOut(BaseModel):
     date_from: date
     date_to: date
+    ledger: LedgerTotals   # kelgan mijozlar hisobi: narx - chegirma - bonus = olindi + qarz
     money: MoneyStats
     methods: list[MethodRow]
     expenses_by_category: list[ExpenseRow]

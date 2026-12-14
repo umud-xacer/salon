@@ -9,6 +9,7 @@ import type { AppointmentPayments, Membership, Payment } from "../../api/types";
 import { formatMoney, formatTime, METHOD_LABELS } from "../../components/format";
 import { Badge, Button, ErrorNote, inputClass, Spinner } from "../../components/ui";
 
+import { MoneyInput } from "./MoneyInput";
 import { t } from "../../i18n";
 export function PaymentPanel({ membership, appointmentId, onPaid }: {
   membership: Membership;
@@ -23,6 +24,7 @@ export function PaymentPanel({ membership, appointmentId, onPaid }: {
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ["payments", b, appointmentId] });
     await queryClient.invalidateQueries({ queryKey: ["cash-day", b] });
+    await queryClient.invalidateQueries({ queryKey: ["reports", b] });
     await queryClient.invalidateQueries({ queryKey: ["appointments", b] });
     await queryClient.invalidateQueries({ queryKey: ["calendar", b] });
   };
@@ -47,6 +49,8 @@ export function PaymentPanel({ membership, appointmentId, onPaid }: {
           <span className="text-sm">{t("Qolgan:")}{" "}<b className="tabular-nums">{formatMoney(data.due)}</b></span>
         )}
       </div>
+      <PriceLines data={data} url={`/businesses/${b}/appointments/${appointmentId}/discount`} onDone={refresh}
+        canEdit={membership.permissions.includes("payments.accept") && data.payable && !data.payment_confirmed_at} />
       {data.payments.length > 0 && (
         <ul className="mt-2 divide-y divide-line text-sm">
           {data.payments.map((p) => (
@@ -76,6 +80,57 @@ export function PaymentPanel({ membership, appointmentId, onPaid }: {
   );
 }
 
+/** Narx − chegirma − bonus = to'lanadi. Kassir to'lovgacha chegirma va bonusni so'mda yozadi (sql/092) */
+function PriceLines({ data, url, canEdit, onDone }: {
+  data: AppointmentPayments;
+  url: string;
+  canEdit: boolean;
+  onDone: () => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [discount, setDiscount] = useState(data.discount);
+  const [bonus, setBonus] = useState(data.bonus);
+  const save = useMutation({
+    mutationFn: () => api(url, json("PUT", { discount, bonus })),
+    onSuccess: async () => { setEditing(false); await onDone(); },
+  });
+  const left = data.price - data.paid;                 // olingan puldan pastga tushib bo'lmaydi
+  const line = (label: string, value: string, strong = false) => (
+    <div className={`flex justify-between gap-3 ${strong ? "font-medium" : "text-muted"}`}>
+      <dt>{label}</dt><dd className="tabular-nums">{value}</dd>
+    </div>
+  );
+  return (
+    <div className="mt-2 rounded-lg bg-page px-3 py-2 text-sm">
+      <dl className="space-y-0.5">
+        {line(t("Narxi"), formatMoney(data.price))}
+        {data.discount > 0 && line(t("Chegirma"), `− ${formatMoney(data.discount)}`)}
+        {data.bonus > 0 && line(t("Bonus"), `− ${formatMoney(data.bonus)}`)}
+        {(data.discount > 0 || data.bonus > 0) && line(t("To'lanadi"), formatMoney(data.total), true)}
+      </dl>
+      {canEdit && !editing && (
+        <button type="button" className="mt-1.5 text-xs font-medium text-primary hover:underline"
+          onClick={() => { setDiscount(data.discount); setBonus(data.bonus); save.reset(); setEditing(true); }}>
+          {data.discount + data.bonus > 0 ? t("Chegirma yoki bonusni o'zgartirish") : t("Chegirma yoki bonus yozish")}
+        </button>
+      )}
+      {editing && (
+        <form className="mt-2 space-y-2 border-t border-line pt-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+          <div className="grid grid-cols-2 gap-3">
+            <MoneyInput label={t("Chegirma, so'm")} value={discount} onChange={setDiscount} max={left - bonus} />
+            <MoneyInput label={t("Bonus, so'm")} value={bonus} onChange={setBonus} max={left - discount} />
+          </div>
+          {save.error && <ErrorNote error={save.error} />}
+          <div className="flex gap-2">
+            <Button type="submit" disabled={save.isPending || discount + bonus > left}>{t("Saqlash")}</Button>
+            <Button type="button" variant="secondary" onClick={() => setEditing(false)}>{t("Bekor qilish")}</Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 /** "To'lov qabul qilindi": usul tanlanadi, so'ng tasdiq so'raladi (tasodifiy bosish pul yozmasin) */
 function ConfirmPaid({ url, due, onDone }: { url: string; due: number; onDone: () => Promise<void> }) {
   const [method, setMethod] = useState("cash");
@@ -90,7 +145,7 @@ function ConfirmPaid({ url, due, onDone }: { url: string; due: number; onDone: (
       <p className="text-sm">
         {due > 0
           ? t("Ish yakunlandi. Mijozdan {a} olindimi?", { a: formatMoney(due) })
-          : t("Ish yakunlandi. To'lov oldindan olingan — tasdiqlang.")}
+          : t("Ish yakunlandi, qarz qolmagan — tasdiqlang.")}
       </p>
       {due > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">

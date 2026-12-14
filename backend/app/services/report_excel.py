@@ -53,14 +53,19 @@ def _widths(ws, widths: list[int]) -> None:
         ws.column_dimensions[get_column_letter(i)].width = w
 
 
-def build_workbook(business_name: str, r: ReportOut, payments: list) -> bytes:
+def build_workbook(business_name: str, r: ReportOut, payments: list, visits: list) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Umumiy"
     _cell(ws, 1, 1, business_name).font = Font(bold=True, size=14)
     _cell(ws, 2, 1, f"Hisobot: {r.date_from:%d.%m.%Y} – {r.date_to:%d.%m.%Y}")
     m, b = r.money, r.bookings
-    row = _table(ws, 4, ["Ko'rsatkich", "Qiymat"], [
+    g = r.ledger
+    row = _table(ws, 4, ["Mijozlar hisobi", "Qiymat"], [
+        ["Xizmatlar narxi", g.price], ["Chegirma", g.discount], ["Bonus", g.bonus], ["Olindi", g.paid], ["Qarz", g.due],
+    ], money_cols={2})
+    row = _table(ws, row + 1, ["Kelgan mijozlar", "Soni"], [["Jami", g.visits], ["Ko'chadan kelgan", g.walk_ins]])
+    row = _table(ws, row + 1, ["Ko'rsatkich", "Qiymat"], [
         ["Tushum", m.income], ["Qaytarilgan", m.refunds], ["Sof tushum", m.net_income],
         ["Xarajatlar", m.expenses], ["Foyda", m.profit],
         ["Oldingi davr sof tushumi", m.prev_net_income], ["Oldingi davr foydasi", m.prev_profit],
@@ -78,6 +83,13 @@ def build_workbook(business_name: str, r: ReportOut, payments: list) -> bytes:
     _table(ws, row + 1, ["To'lov usuli", "Tushum", "Qaytarilgan"],
            [[METHODS.get(x.method, x.method), x.income, x.refunds] for x in r.methods], money_cols={2, 3})
     _widths(ws, [32, 18, 16])
+
+    ws = wb.create_sheet("Mijozlar")
+    _table(ws, 1, ["Vaqt", "Mijoz", "Qayerdan", "Xizmat", "Xodim", "Narxi", "Chegirma", "Bonus", "Olindi", "Qarz", "To'lov usuli"],
+           [[at, v.client_name or "", SOURCES.get(v.source, v.source), ", ".join(v.services), v.member_name or "",
+             v.price, v.discount, v.bonus, v.paid, v.due, ", ".join(METHODS.get(x, x) for x in v.methods)] for at, v in visits],
+           money_cols={6, 7, 8, 9, 10})
+    _widths(ws, [18, 26, 13, 34, 24, 16, 14, 14, 16, 14, 16])
 
     ws = wb.create_sheet("Kunlar")
     _table(ws, 1, ["Sana", "Tushum", "Qaytarilgan", "Xarajat", "Bronlar"],

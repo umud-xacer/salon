@@ -65,7 +65,7 @@ def list_clients(q: str = Query(default="", max_length=60), tag: str | None = Qu
     """Telefon yoki ism bo'yicha qidirish (+ teg bo'yicha filtr). % va _ oddiy belgi sifatida ishlanadi."""
     pattern = "%" + q.strip().replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_") + "%"
     rows = db.execute(text(_CLIENT_SELECT + r"""
-         WHERE c.business_id = :b AND (c.phone LIKE :p ESCAPE '\' OR c.full_name ILIKE :p ESCAPE '\')
+         WHERE c.business_id = :b AND NOT c.is_walk_in AND (c.phone LIKE :p ESCAPE '\' OR c.full_name ILIKE :p ESCAPE '\')
            AND (CAST(:tag AS text) IS NULL
                 OR EXISTS (SELECT 1 FROM unnest(ci.tags) x WHERE lower(x) = lower(CAST(:tag AS text))))
     """ + _GROUP + """
