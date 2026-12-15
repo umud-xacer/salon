@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useAuth } from './auth';
+import { t } from './i18n';
+import { motionMode } from './motion';
 import { playStartupSound } from './startupSound';
 import { colors } from './ui';
+import { isWinter, Snowfall } from './winter';
 
 // Barcha o'lchamlar chroniximage.jpg (1254x1254) pikselida, oxirgi kadr rasmning o'zi bo'lishi uchun
 const IMAGE = 1254;
@@ -40,6 +43,10 @@ function Hand({ length, angle, k }: { length: number; angle: Animated.AnimatedIn
 
 export function AnimatedSplash({ onReady, onDone }: { onReady: () => void; onDone: () => void }) {
   const { width } = useWindowDimensions();
+  // Yangi yil (10.12–14.01, src/winter.tsx): C ustiga qor qalpoqchasi tushadi, millar to'xtamay sekin aylanadi,
+  // fonda qor yog'adi, shior o'rnida "Yangi yil muborak!". Vaqt chizig'i (2,5 s) o'sha-o'sha — ochilish kechikmaydi.
+  const winter = useMemo(() => isWinter(), []);
+  const mode = useMemo(() => motionMode(), []);
   // Butun animatsiya BITTA qiymatdan (0 → TOTAL ms) va to'liq native'da: bosqichlar orasida JS kutilmaydi,
   // shuning uchun ilova ochilishda JS band bo'lsa ham animatsiya qotmaydi (avval Animated.sequence edi).
   const time = useRef(new Animated.Value(0)).current;
@@ -53,12 +60,21 @@ export function AnimatedSplash({ onReady, onDone }: { onReady: () => void; onDon
       extrapolate: 'clamp',
     });
   };
-  const spin = seg(0, T.spin);
   const move = seg(T.spin, T.move);
   const word = seg(T.spin, T.word);
   const tagline = seg(T.move, T.tagline);
   const full = seg(T.tagline, T.full);
   const exit = seg(T.hold, T.total, 1, 0);
+  const capIn = seg(T.spin * 0.55, T.move + 120);
+  // Strelka burchagi: aylanib kelib (ease-out) to'xtaydi; qishda keyin ham sekin davom etadi
+  const handAngle = (from: number, to: number, drift: number) => {
+    const ease = [0, 0.488, 0.784, 0.936, 0.992, 1];
+    return time.interpolate({
+      inputRange: [...ease.map((_, n) => (T.spin * n) / 5), T.total],
+      outputRange: [...ease.map((e) => `${from + (to - from) * e}deg`), `${to + (winter ? drift : 0)}deg`],
+      extrapolate: 'clamp',
+    });
+  };
 
   // Animatsiya asosiy ekran chizilib bo'lgach boshlanadi (tizim splash'i shu vaqtgacha turadi): ekranni chizish
   // UI oqimini band qiladi va animatsiya paytida bo'lsa — qotish ko'rinadi. Kirish tekshiruvi cho'zilsa — 1,5 s dan keyin baribir.
@@ -106,6 +122,7 @@ export function AnimatedSplash({ onReady, onDone }: { onReady: () => void; onDon
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.screen, { opacity: exit }]}>
+      {winter && <Snowfall mode={mode} />}
       <View style={{ width: stage, height: stage }}>
         <Animated.View style={{
           position: 'absolute',
@@ -136,8 +153,8 @@ export function AnimatedSplash({ onReady, onDone }: { onReady: () => void; onDon
             );
           })}
           {/* To'liq aylanib, tizim splash'idagi va rasmdagi holatda to'xtaydi */}
-          <Hand k={k} length={59} angle={spin.interpolate({ inputRange: [0, 1], outputRange: ['-410deg', '-50deg'] })} />
-          <Hand k={k} length={95} angle={spin.interpolate({ inputRange: [0, 1], outputRange: ['-665deg', '55deg'] })} />
+          <Hand k={k} length={59} angle={handAngle(-410, -50, 6)} />
+          <Hand k={k} length={95} angle={handAngle(-665, 55, 48)} />
           <View style={{
             position: 'absolute',
             left: CLOCK.x * k - pin / 2,
@@ -147,6 +164,16 @@ export function AnimatedSplash({ onReady, onDone }: { onReady: () => void; onDon
             borderRadius: pin,
             backgroundColor: '#fff',
           }} />
+          {winter && (
+            // Qor qalpoqchasi, padub shoxchasi va muz naqshi (scripts/make_winter_assets.py) — ring.png kadrida
+            <Animated.Image
+              source={require('../assets/brand/winter-mark.png')}
+              style={{
+                position: 'absolute', left: 0, top: 0, width: markSize, height: markSize, opacity: capIn,
+                transform: [{ translateY: capIn.interpolate({ inputRange: [0, 1], outputRange: [-markSize * 0.06, 0] }) }],
+              }}
+            />
+          )}
         </Animated.View>
         <Animated.Image
           source={require('../assets/brand/wordmark.png')}
@@ -160,7 +187,17 @@ export function AnimatedSplash({ onReady, onDone }: { onReady: () => void; onDon
             transform: rise(word),
           }}
         />
-        <Animated.Image
+        {winter ? (
+          <Animated.View style={{
+            position: 'absolute', left: TAG.x * k - 40 * k, top: TAG.y * k - 6 * k, width: TAG.width * k + 80 * k,
+            height: TAG.height * k + 12 * k, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+            gap: 12 * k, opacity: tagline, transform: rise(tagline),
+          }}>
+            <Image source={require('../assets/brand/snowflake.png')} style={{ width: 34 * k, height: 34 * k, opacity: 0.85 }} />
+            <Animated.Text style={[styles.greet, { fontSize: 44 * k }]} numberOfLines={1}>{t("Yangi yil muborak!")}</Animated.Text>
+            <Image source={require('../assets/brand/snowflake.png')} style={{ width: 34 * k, height: 34 * k, opacity: 0.85 }} />
+          </Animated.View>
+        ) : <Animated.Image
           source={require('../assets/brand/tagline.png')}
           style={{
             position: 'absolute',
@@ -171,11 +208,12 @@ export function AnimatedSplash({ onReady, onDone }: { onReady: () => void; onDon
             opacity: tagline,
             transform: rise(tagline),
           }}
-        />
-        <Animated.Image
+        />}
+        {/* Oxirgi kadr — logotip rasmining o'zi; qishda emas (qor qalpoqchasini yopib qo'ymasin) */}
+        {!winter && <Animated.Image
           source={require('../assets/brand/full.jpg')}
           style={{ position: 'absolute', left: 0, top: 0, width: stage, height: stage, opacity: full }}
-        />
+        />}
       </View>
     </Animated.View>
   );
@@ -185,4 +223,5 @@ const styles = StyleSheet.create({
   screen: { backgroundColor: colors.navy, alignItems: 'center', justifyContent: 'center', zIndex: 10, overflow: 'hidden' },
   hand: { position: 'absolute', alignItems: 'center' },
   tick: { position: 'absolute', backgroundColor: '#fff', opacity: 0.9 },
+  greet: { color: '#C9D6FF', fontFamily: 'PlusJakartaSans_600SemiBold', letterSpacing: 0.6 },
 });

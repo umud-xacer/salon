@@ -963,4 +963,5 @@ export const RU: Record<string, string> = {
   "Bron boshlanishiga 10 daqiqadan kam qoldi — endi bekor qilib bo'lmaydi. Kela olmasangiz, muassasaga qo'ng'iroq qiling": "До начала записи меньше 10 минут — отменить уже нельзя. Если не успеваете, позвоните в заведение",
   "Avval xizmat va mutaxassisni tanlang": "Сначала выберите услугу и специалиста",
   "Bo'sh vaqtlarni yuklab bo'lmadi": "Не удалось загрузить свободное время",
+  "Yangi yil muborak!": "С Новым годом!",
 };
