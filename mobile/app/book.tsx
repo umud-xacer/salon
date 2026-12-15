@@ -139,35 +139,52 @@ export default function Book() {
   const masters = useMemo(() => (b && service ? b.staff.filter((m) => m.service_ids.includes(service)) : []), [b, service]);
   const chosen = b?.staff.find((m) => m.member_id === (slot?.member ?? member));
 
+  // Yakka muassasada mutaxassis har doim o'sha yagona odam (member state bo'sh qolsa ham — TZ 2026-12-15:
+  // "Sana va vaqt" da aylana to'xtamasdi, chunki xizmat bosilganda member null bo'lib, yuklash umuman boshlanmasdi)
+  const who = member ?? soloId;
+  // Eski so'rov javobi yangisini bosib ketmasin (kunni tez almashtirganda)
+  const slotsReq = useRef(0);
+
   // quiet — fon yangilanishi (aylanuvchi belgisiz): kimdir bekor qilsa bo'shagan vaqt ro'yxatda o'z o'rnida chiqadi
   const loadSlots = useCallback(async (quiet = false) => {
-    if (!service || member === null || !b) return;
-    if (!quiet) setSlots(null);
-    setError(null);
+    if (!b) return;                                     // muassasa hali yuklanmoqda — aylana to'g'ri
+    if (!service || who === null) {
+      if (!quiet) { setSlots([]); setError(t("Avval xizmat va mutaxassisni tanlang")); }
+      return;
+    }
+    const req = ++slotsReq.current;
+    if (!quiet) { setSlots(null); setError(null); }
     const one = async (m: number) => {
       const p = new URLSearchParams({ member_id: String(m), service_id: String(service), date: day });
       return (await api<{ slots: Slot[] }>(`/catalog/slots?${p}`)).slots.map((x) => ({ starts_at: x.starts_at, time: x.time, member: m }));
     };
     try {
-      if (member !== ANY) {
-        setSlots((await one(member)).sort((a, z) => a.starts_at.localeCompare(z.starts_at)));
-        return;
+      let list: Pick[];
+      if (who !== ANY) {
+        list = await one(who);
+      } else {
+        // "Farqi yo'q": har vaqtga o'sha kuni eng ko'p bo'sh vaqti bor usta (yuklama teng taqsimlanadi)
+        const settled = await Promise.allSettled(masters.map((m) => one(m.member_id)));
+        const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+        if (failed && settled.every((r) => r.status === 'rejected')) throw failed.reason;   // hammasi xato — "bo'sh vaqt yo'q" deb aldamaymiz
+        const lists = settled.map((r) => (r.status === 'fulfilled' ? r.value : [] as Pick[]));
+        const free = new Map(lists.map((l, i) => [masters[i].member_id, l.length]));
+        const best = new Map<string, Pick>();
+        for (const p of lists.flat()) {
+          const cur = best.get(p.starts_at);
+          if (!cur || (free.get(p.member) ?? 0) > (free.get(cur.member) ?? 0)) best.set(p.starts_at, p);
+        }
+        list = [...best.values()];
       }
-      // "Farqi yo'q": har vaqtga o'sha kuni eng ko'p bo'sh vaqti bor usta (yuklama teng taqsimlanadi)
-      const lists = await Promise.all(masters.map((m) => one(m.member_id).catch(() => [] as Pick[])));
-      const free = new Map(lists.map((l, i) => [masters[i].member_id, l.length]));
-      const best = new Map<string, Pick>();
-      for (const p of lists.flat()) {
-        const cur = best.get(p.starts_at);
-        if (!cur || (free.get(p.member) ?? 0) > (free.get(cur.member) ?? 0)) best.set(p.starts_at, p);
-      }
-      setSlots([...best.values()].sort((a, z) => a.starts_at.localeCompare(z.starts_at)));
+      if (req !== slotsReq.current) return;
+      setSlots(list.sort((a, z) => a.starts_at.localeCompare(z.starts_at)));
+      if (quiet) setError(null);
     } catch (e) {
-      if (quiet) return;                     // fon yangilanishi xatosi — eski ro'yxat qoladi
+      if (quiet || req !== slotsReq.current) return;   // fon yangilanishi xatosi — eski ro'yxat qoladi
       setSlots([]);
       setError(e instanceof ApiError ? e.message : t("Yuklab bo'lmadi"));
     }
-  }, [service, member, day, b, masters]);
+  }, [service, who, day, b, masters]);
 
   useEffect(() => {
     if (current !== 'time') return;
@@ -311,7 +328,7 @@ export default function Book() {
             {list.map((x) => {
               const on = service === x.id;
               return (
-                <Pressy key={x.id} onPress={() => { setService(x.id); if (!clinic && !params.memberId) setMember(null); setSlot(null); }}
+                <Pressy key={x.id} onPress={() => { setService(x.id); if (!clinic && !params.memberId) setMember(soloId); setSlot(null); }}
                   style={[s.option, on && s.optionOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
                   <View style={{ flex: 1, gap: 3 }}>
                     <Text style={ty.h3}>{pick(x.name, x.name_ru)}</Text>
@@ -400,6 +417,14 @@ export default function Book() {
           </ScrollView>
           <Text style={ty.small}>{dateText(day)}{member === ANY ? ` · ${t("usta avtomatik tanlanadi")}` : chosen ? ` · ${chosen.full_name}` : ''}</Text>
           {slots === null ? <ActivityIndicator style={{ marginTop: 16 }} color={c.accent} />
+            : slots.length === 0 && error ? (
+              <View style={{ gap: 12, alignItems: 'center', paddingVertical: 8 }}>
+                <Icon name="cloud-offline-outline" size={30} color={c.muted} />
+                <Text style={[ty.body, { textAlign: 'center' }]}>{t("Bo'sh vaqtlarni yuklab bo'lmadi")}</Text>
+                <Text style={[ty.small, { textAlign: 'center' }]}>{error}</Text>
+                <Button title={t("Qayta urinish")} kind="outline" icon="refresh" compact onPress={() => { void loadSlots(); }} />
+              </View>
+            )
             : slots.length === 0 ? (
               <View style={{ gap: 12, alignItems: 'center' }}>
                 <Empty text={t("Bu kunda bo'sh vaqt yo'q. Boshqa kunni tanlang yoki navbatga yoziling.")} />
@@ -479,7 +504,7 @@ export default function Book() {
           <Text style={[ty.small, s.note]}>{t("To'lov muassasada. Bron vaqtidan 30 daqiqa oldin eslatma keladi — \"Boraman\" yoki \"Bormayman\" deb javob berasiz.")}</Text>
         </>
       )}
-      <ErrorText text={error} />
+      {!(current === 'time' && slots?.length === 0) && <ErrorText text={error} />}
     </StepIn>
   );
 
