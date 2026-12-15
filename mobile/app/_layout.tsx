@@ -91,7 +91,15 @@ async function handleAction(router: ReturnType<typeof useRouter>, r: Notificatio
     router.push({ pathname: '/business/[slug]', params: { slug: data.slug } });
     return;
   }
-  openAlarm(router, data);
+  if (ALARM_TYPES.includes(String(data.type))) {
+    openAlarm(router, data);
+    return;
+  }
+  // Qolgan push'lar (bron tasdiqlandi/bekor, navbat taklifi, tug'ilgan kun...): bron bo'lsa — Bronlarim,
+  // bo'lmasa — Xabarlar. Push ilova ichidagi xabarning o'zi, shuning uchun u yerda bir marta ko'rinadi.
+  if (getRole() === 'staff') router.push('/staff/inbox');
+  else if (data.appointment_id != null) router.push('/bookings');
+  else router.push('/inbox');
 }
 
 const AUTH_SCREENS = ['login', 'otp', 'password', 'telegram-wait'];
