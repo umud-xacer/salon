@@ -308,7 +308,7 @@ def test_cancel_reasons_rls(world):
             db.execute(text("UPDATE cancel_reasons SET business_id = :b WHERE id = :id"), {"b": b["id"], "id": own})
         assert sqlstate(e) == "42501"
         db.rollback()
-    # Qabulxona o'qiydi, yoza olmaydi; usta umuman ko'rmaydi
+    # Qabulxona o'qiydi, yoza olmaydi; usta o'z muassasasinikini o'qiydi (sql/094), yoza olmaydi
     with api_session(uid(world["rec"]["tokens"])) as db:
         assert db.execute(text("SELECT count(*) FROM cancel_reasons")).scalar() > 0
         with pytest.raises(DBAPIError) as e:
@@ -316,7 +316,12 @@ def test_cancel_reasons_rls(world):
         assert sqlstate(e) == "42501"
         db.rollback()
     with api_session(uid(world["usta"]["tokens"])) as db:
-        assert db.execute(text("SELECT count(*) FROM cancel_reasons")).scalar() == 0
+        assert {r[0] for r in db.execute(text("SELECT DISTINCT business_id FROM cancel_reasons"))} == {a["id"]}
+        with pytest.raises(DBAPIError) as e:
+            db.execute(text("INSERT INTO cancel_reasons (business_id, name) VALUES (:b, 'Usta')"), {"b": a["id"]})
+        assert sqlstate(e) == "42501"
+        db.rollback()
+        assert db.execute(text("UPDATE cancel_reasons SET name = 'xx'")).rowcount == 0
 
 
 def test_arrival_only_through_function_for_staff(world):

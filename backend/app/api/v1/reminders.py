@@ -27,9 +27,11 @@ def client_arrived(appointment_id: int = Path(ge=1), db: Session = Depends(get_d
 
 @router.get("/appointments/{appointment_id}/client-contact", response_model=ClientContactOut)
 def client_contact(appointment_id: int = Path(ge=1), db: Session = Depends(get_db)):
-    """Ustaning qo'ng'iroq tugmasi: faqat ochiq ogohlantirish bo'yicha ishlaydi."""
+    """Ustaning qo'ng'iroq tugmasi: ochiq ogohlantirish yoki tasdiq kutayotgan o'z broni bo'yicha (006, 094)."""
     phone = db.scalar(text("SELECT app.client_contact(:id)"), {"id": appointment_id})
     db.commit()
+    if not phone:            # ko'chadan kelgan mijoz raqamini aytmagan bo'lishi mumkin (085)
+        raise HTTPException(404, detail={"code": "no_phone", "message": "Mijozning telefon raqami yozilmagan"})
     return ClientContactOut(phone=phone, tel_url=f"tel:{phone}")
 
 

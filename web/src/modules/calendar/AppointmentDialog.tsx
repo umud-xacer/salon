@@ -34,6 +34,8 @@ export function AppointmentDialog({ membership, appointment, masterName, onClose
   const canManage = membership.permissions.includes("appointments.manage");
   // Mutaxassis o'ziga yozilgan bronni tasdiqlaydi (sql/072); jadvalda unga faqat o'z bronlari ko'rinadi
   const canConfirm = canManage || (membership.permissions.includes("appointments.manage_own") && a.member_id === membership.member_id);
+  // Bekor qilish ham shu qoida bilan: mutaxassis o'z bronini (sql/094), qabulxona/direktor — istalganini
+  const canCancel = canConfirm;
   const resources = useQuery({ queryKey: ["resources", b], queryFn: () => api<Resource[]>(`/businesses/${b}/resources`) });
   const moveResource = useMutation({
     mutationFn: (rid: number) => api<Appointment>(`/businesses/${b}/appointments/${a.id}/resource`, json("PUT", { resource_id: rid })),
@@ -161,7 +163,7 @@ export function AppointmentDialog({ membership, appointment, masterName, onClose
         </div>
       )}
 
-      {canManage && confirmCancel && OPEN.includes(a.status) && (
+      {canCancel && confirmCancel && OPEN.includes(a.status) && (
         <CancelForm businessId={b} busy={busy} onBack={() => setConfirmCancel(false)}
                     onConfirm={(reason) => cancel.mutate(reason)} />
       )}
@@ -184,7 +186,7 @@ export function AppointmentDialog({ membership, appointment, masterName, onClose
         </div>
       )}
 
-      {!confirmCancel && !confirmNoShow && (canManage || canArrive || canConfirm) && (OPEN.includes(a.status) || a.status === "in_progress") && (
+      {!confirmCancel && !confirmNoShow && (canManage || canArrive || canConfirm || canCancel) && (OPEN.includes(a.status) || a.status === "in_progress") && (
         <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
           {canConfirm && a.status === "pending" && !a.arrived_at && (
             <Button disabled={busy} onClick={() => setStatus.mutate("confirmed")}>
@@ -202,10 +204,12 @@ export function AppointmentDialog({ membership, appointment, masterName, onClose
                       onClick={() => setStatus.mutate("in_progress")}>
                 {t("Boshlash")}
               </Button>
-              <Button variant="danger" onClick={() => setConfirmCancel(true)}>
-                {t("Bekor qilish")}
-              </Button>
             </>
+          )}
+          {OPEN.includes(a.status) && canCancel && (
+            <Button variant="danger" onClick={() => setConfirmCancel(true)}>
+              {t("Bekor qilish")}
+            </Button>
           )}
           {OPEN.includes(a.status) && canArrive && !a.arrived_at && started && !confirmNoShow && (
             <Button disabled={busy} variant="secondary" onClick={() => setConfirmNoShow(true)}>

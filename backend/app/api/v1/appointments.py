@@ -235,13 +235,14 @@ def mark_arrived(body: ArrivedIn, appointment_id: int = Path(ge=1), business_id:
 
 
 # ─── Bekor qilish sabablari (Sozlamalar) ───────────────────────────────────────────────────────
-# O'qish: bronni bekor qila oladiganlar; yozish: 'business.manage' (RLS — 048_arrival_cancel_reasons.sql)
+# O'qish: bronni bekor qila oladiganlar (o'z bronini — 094); yozish: 'business.manage' (RLS — 048, 094)
 
 _REASON_NOT_FOUND = HTTPException(404, detail={"code": "not_found", "message": "Sabab topilmadi"})
 
 
 @router.get("/businesses/{business_id}/cancel-reasons", response_model=list[CancelReasonOut])
-def list_cancel_reasons(business_id: int = Depends(require_any_permission("appointments.manage", "business.manage")),
+def list_cancel_reasons(business_id: int = Depends(require_any_permission("appointments.manage", "appointments.manage_own",
+                                                                         "business.manage")),
                         db: Session = Depends(get_db)):
     rows = db.execute(text("SELECT id, name, sort_order FROM cancel_reasons WHERE business_id = :b "
                            "ORDER BY sort_order, id"), {"b": business_id}).mappings()

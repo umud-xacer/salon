@@ -98,8 +98,13 @@ def test_owner_manages_reasons_reception_only_reads(client, biz):
                          headers=auth_header(biz["owner"])).status_code == 204
 
 
-def test_master_cannot_read_reasons(client, biz, ctx):
-    assert client.get(url(biz, "cancel-reasons"), headers=auth_header(ctx["a"]["tokens"])).status_code == 403
+def test_master_reads_reasons_but_cannot_change(client, biz, ctx):
+    """Usta o'z bronini bekor qila oladi (sql/094) — sabablar ro'yxatini o'qiydi, o'zgartira olmaydi"""
+    h = auth_header(ctx["a"]["tokens"])
+    rows = client.get(url(biz, "cancel-reasons"), headers=h)
+    assert rows.status_code == 200 and len(rows.json()) > 0
+    assert client.post(url(biz, "cancel-reasons"), headers=h, json={"name": "Usta"}).status_code == 403
+    assert client.delete(url(biz, f"cancel-reasons/{rows.json()[0]['id']}"), headers=h).status_code == 403
 
 
 def test_reasons_isolated_between_businesses(client, superadmin, biz):

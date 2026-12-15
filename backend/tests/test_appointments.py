@@ -171,16 +171,20 @@ def test_cancel_frees_slot_for_someone_else(client, biz, setup):
     assert client.post(f"{API}/{a['id']}/cancel", headers=auth_header(c), json={}).status_code == 409
 
 
-def test_owner_and_receptionist_can_cancel_staff_cannot(client, biz, setup):
+def test_owner_and_receptionist_can_cancel_staff_only_own(client, biz, setup):
     s, m, day = setup["service"], setup["master"], setup["day"]
     a = book(client, setup["client"], m, s, day, "10:00").json()
     b = book(client, setup["client"], m, s, day, "12:00").json()
-    # Usta bronni ko'radi, lekin bekor qila olmaydi
+    c = book(client, setup["client"], m, s, day, "14:00").json()
+    # Boshqa usta begona bronni bekor qila olmaydi
+    other = new_master(client, biz, s)
+    assert client.post(f"{API}/{a['id']}/cancel", headers=auth_header(other["tokens"]), json={}).status_code == 404
+    # Usta o'z bronini bekor qiladi (sql/094, TZ 2026-12-15 — avval mumkin emas edi)
     assert client.get(f"{API}/{a['id']}", headers=auth_header(m["tokens"])).status_code == 200
-    assert client.post(f"{API}/{a['id']}/cancel", headers=auth_header(m["tokens"]), json={}).status_code == 404
-    assert client.post(f"{API}/{a['id']}/cancel", headers=auth_header(biz["owner"]), json={}).status_code == 200
+    assert client.post(f"{API}/{a['id']}/cancel", headers=auth_header(m["tokens"]), json={}).status_code == 200
+    assert client.post(f"{API}/{b['id']}/cancel", headers=auth_header(biz["owner"]), json={}).status_code == 200
     rec = add_member(client, biz, "receptionist")
-    assert client.post(f"{API}/{b['id']}/cancel", headers=auth_header(rec["tokens"]), json={}).status_code == 200
+    assert client.post(f"{API}/{c['id']}/cancel", headers=auth_header(rec["tokens"]), json={}).status_code == 200
 
 
 def test_reschedule(client, biz, setup):

@@ -128,6 +128,23 @@ export default function StaffToday() {
     { text: t("Ha, kelmadi"), style: 'destructive', onPress: () => { void setStatus(a, 'no_show'); } },
   ]);
 
+  // "Bekor qilish": tasodifiy bosilmasin — avval qayta so'raladi. Usta o'z bronini, qabulxona/direktor istalganini
+  // bekor qiladi (server: app.cancel_appointment, sql/094). Mijozga "Bron bekor qilindi" xabari server orqali ketadi.
+  const cancel = (a: StaffAppointment) => Alert.alert(t("Aniq bekor qilasizmi?"),
+    t("{a}, {b} bron «Bekor qilingan» bo'ladi va mijozga xabar boradi.", { a: a.client_name || t("Mijoz"), b: timeOf(a.starts_at) }), [
+      { text: t("Bekor qilmaslik"), style: 'cancel' },
+      { text: t("Ha, bekor qilish"), style: 'destructive', onPress: () => {
+        void act(a, async () => {
+          try {
+            return await api<StaffAppointment>(`/appointments/${a.id}/cancel`, { method: 'POST', body: { reason: null } });
+          } catch (e) {
+            if (e instanceof ApiError && e.status === 404) throw new ApiError(404, e.code, t("Bu bronni bekor qilishga ruxsatingiz yo'q"));
+            throw e;
+          }
+        });
+      } },
+    ]);
+
   const call = async (a: StaffAppointment) => {
     try {
       const url = a.client_phone
@@ -155,6 +172,9 @@ export default function StaffToday() {
 
   // To'lov olish: kassir/qabulxona — istalgan bron; qabulxonasiz muassasada usta — o'z mijozidan (server tekshiradi)
   const canAccept = !!current?.permissions?.some((p) => p === 'payments.accept' || p === 'payments.accept_own');
+  // Bekor qilish — server qoidasi bilan bir xil (sql/094): qabulxona/direktor istalganini, xodim o'z bronini
+  const canCancel = (a: StaffAppointment) => !!current?.permissions?.includes('appointments.manage')
+    || (!!current?.permissions?.includes('appointments.manage_own') && a.member_id === current?.member_id);
   const active = items.filter((a) => a.status !== 'cancelled');
   const done = active.filter((a) => a.status === 'completed').length;
   // Tushum — hisobotdagi qoida bilan bir xil: faqat to'lovi tasdiqlangan bronlar; qolgani "kutilmoqda" bo'lib turadi
@@ -292,11 +312,33 @@ export default function StaffToday() {
                   <Text style={[ty.small, { color: c.success }]}>{t("Mijoz keldi: {a}", { a: timeOf(a.arrived_at) })}</Text>
                 )}
 
-                {open && (
+                {/* Tasdiq kutilayotgan bron: Tasdiqlash / Telefon qilish / Bekor qilish. Vaqti o'tgan bronni bekor qilib
+                    bo'lmaydi (server) — u yerda "Kelmadi" qoladi */}
+                {a.status === 'pending' && (
+                  <View style={{ gap: 8 }}>
+                    <Button title={t("Tasdiqlash")} icon="checkmark-circle-outline" compact busy={busy}
+                      onPress={() => { void setStatus(a, 'confirmed'); }} />
+                    <View style={s.actions}>
+                      {/* Raqam: qabulxonaga darhol; ustaga — o'z kutayotgan broni bo'yicha serverdan, auditga yoziladi (094) */}
+                      {(a.client_phone || a.needs_contact || canCancel(a)) && (
+                        <View style={{ flex: 1 }}>
+                          <Button title={t("Telefon qilish")} icon="call-outline" kind="soft" compact disabled={busy} onPress={() => { void call(a); }} />
+                        </View>
+                      )}
+                      {new Date(a.starts_at).getTime() > Date.now() ? canCancel(a) && (
+                        <View style={{ flex: 1 }}>
+                          <Button title={t("Bekor qilish")} icon="close-circle-outline" kind="danger" compact disabled={busy} onPress={() => cancel(a)} />
+                        </View>
+                      ) : !a.arrived_at && (
+                        <View style={{ flex: 1 }}>
+                          <Button title={t("Kelmadi")} icon="close-circle-outline" kind="danger" compact disabled={busy} onPress={() => noShow(a)} />
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                )}
+                {open && a.status !== 'pending' && (
                   <View style={s.actions}>
-                    {a.status === 'pending' && (
-                      <View style={{ flex: 1 }}><Button title={t("Tasdiqlash")} compact busy={busy} onPress={() => { void setStatus(a, 'confirmed'); }} /></View>
-                    )}
                     {a.status === 'confirmed' && (
                       <View style={{ flex: 1 }}>
                         <Button title={a.arrived_at ? t("Boshlash") : t("Mijoz keldi")} compact busy={busy}
@@ -304,7 +346,7 @@ export default function StaffToday() {
                       </View>
                     )}
                     {/* "Kelmadi": faqat bron boshlangach va "Mijoz keldi" belgisi yo'q bo'lsa (server ham tekshiradi) */}
-                    {(a.status === 'pending' || a.status === 'confirmed') && !a.arrived_at && new Date(a.starts_at).getTime() <= Date.now() && (
+                    {a.status === 'confirmed' && !a.arrived_at && new Date(a.starts_at).getTime() <= Date.now() && (
                       <IconAction icon="close-circle-outline" label={t("Kelmadi")} onPress={() => noShow(a)} />
                     )}
                     {a.status === 'in_progress' && (

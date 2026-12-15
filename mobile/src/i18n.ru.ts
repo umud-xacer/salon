@@ -948,4 +948,9 @@ export const RU: Record<string, string> = {
   "Telegram raqamingiz direktor Chronix'ga qo'shgan raqam bilan bir xil bo'lishi kerak.": "Номер вашего Telegram должен совпадать с номером, который директор добавил в Chronix.",
   "Parolsiz: direktor qo'shgan raqamdagi Telegram bilan bir bosishda.": "Без пароля: в одно нажатие через Telegram с номером, который добавил директор.",
   "Hisobingiz bloklangan": "Ваш аккаунт заблокирован",
+  "Aniq bekor qilasizmi?": "Точно отменить?",
+  "{a}, {b} bron «Bekor qilingan» bo'ladi va mijozga xabar boradi.": "Запись {a}, {b} станет «Отменена», клиент получит уведомление.",
+  "Bekor qilmaslik": "Не отменять",
+  "Telefon qilish": "Позвонить",
+  "Bu bronni bekor qilishga ruxsatingiz yo'q": "У вас нет прав отменить эту запись",
 };
