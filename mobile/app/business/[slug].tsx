@@ -145,7 +145,7 @@ export default function Business() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Animated.ScrollView ref={scroll} showsVerticalScrollIndicator={false} scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: bottom + 100 }}
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: false, listener: onScroll })}>
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true, listener: onScroll }   /* faqat opacity/transform — native oqimda */)}>
         {/* 0 — rasm */}
         <View style={{ height: heroH }}>
           {b.photos.length > 0 ? (

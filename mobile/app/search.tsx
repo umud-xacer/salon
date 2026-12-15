@@ -14,6 +14,7 @@ import { TASHKENT, useMyLocation } from '../src/location';
 import { useCategories } from '../src/useCategories';
 import { SalonCard } from '../src/SalonCard';
 import { Button, Chip, EmptyState, ErrorText, FadeIn, Icon, IconButton, makeStyles, money, useBottomSpace, useTheme, useType } from '../src/ui';
+import { LIST_PERF } from '../src/motion';
 
 type Sort = 'distance' | 'rating' | 'price';
 const POPULAR = [t("Soch turmagi"), t("Manikyur"), t("Tish oqartirish"), t("Massaj"), t("Soqol"), t("Kosmetolog")];
@@ -169,6 +170,7 @@ export default function Search() {
         </View>
       </View>
       <FlatList
+        {...LIST_PERF}
         data={items ?? []}
         keyExtractor={(b) => String(b.id)}
         ListHeaderComponent={header}

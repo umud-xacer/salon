@@ -1,7 +1,7 @@
 // Mening bronlarim (prototip "10"): kelgusi / tarix / bekor qilingan; ko'chirish, bekor qilish, yo'nalish, baholash.
 import { track } from '../../src/analytics';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, FlatList, Linking, Platform, RefreshControl, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,6 +15,7 @@ import {
   Badge, Button, dateTimeOf, dayOf, EmptyState, FadeIn, Icon, makeStyles, money, Segments, timeOf, useTabSpace, useTheme, useType,
 } from '../../src/ui';
 import { useConnection, useOnReconnect } from '../../src/connection';
+import { LIST_PERF } from '../../src/motion';
 
 type Tab = 'active' | 'history' | 'cancelled';
 type Tone = 'accent' | 'success' | 'warning' | 'danger';
@@ -35,6 +36,9 @@ const isPast = (a: Appointment) => new Date(a.ends_at).getTime() <= Date.now();
 // "Keldim": bron boshlanishidan 1 soat oldindan tugashigacha (server ham shuni tekshiradi)
 const canArrive = (a: Appointment) => (a.status === 'pending' || a.status === 'confirmed') && !a.arrived_at
   && Date.now() >= new Date(a.starts_at).getTime() - 60 * 60_000 && !isPast(a);
+// Bekor qilish: bron boshlanishidan kamida 10 daqiqa oldin (server ham shuni tekshiradi — sql/095, P0478)
+const CLIENT_CANCEL_CUTOFF_MS = 10 * 60_000;
+const canClientCancel = (a: Appointment, now: number) => new Date(a.starts_at).getTime() - CLIENT_CANCEL_CUTOFF_MS > now;
 const inTab = (a: Appointment, tab: Tab) => {
   if (tab === 'cancelled') return a.status === 'cancelled' || a.status === 'no_show';
   if (tab === 'history') return a.status === 'completed' || (a.status === 'confirmed' && isPast(a));
@@ -67,6 +71,12 @@ export default function Bookings() {
   const [tab, setTab] = useState<Tab>('active');
   const [loading, setLoading] = useState(false);
   const { offline } = useConnection();
+  // Soat: "Bekor qilish" 10 daqiqa qolganda o'zi yo'qolsin (ekran ochiq tursa ham)
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 20_000);
+    return () => clearInterval(timer);
+  }, []);
   const { me } = useAuth();
   const { requireAuth } = useAuthGate();
 
@@ -127,7 +137,9 @@ export default function Bookings() {
     );
   }
 
+  // Kelgusi — eng yaqini tepada (soat tartibida); Tarix/Bekor — yangisi tepada (server tartibi)
   const shown = items.filter((a) => inTab(a, tab));
+  if (tab === 'active') shown.sort((a, z) => new Date(a.starts_at).getTime() - new Date(z.starts_at).getTime());
   const counts = { active: items.filter((a) => inTab(a, 'active')).length };
 
   return (
@@ -141,6 +153,7 @@ export default function Bookings() {
         ]} />
       </View>
       <FlatList
+        {...LIST_PERF}
         data={shown}
         keyExtractor={(a) => String(a.id)}
         contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: tabSpace }}
@@ -231,8 +244,18 @@ export default function Bookings() {
                             onPress={() => act(() => api(`/appointments/${a.id}/attend`, { method: 'POST' }))} />
                         </View>
                       )}
-                      <View style={{ flex: 1 }}><Button title={t("Bekor qilish")} kind="danger" compact onPress={() => cancel(a)} /></View>
+                      {canClientCancel(a, now) && (
+                        <View style={{ flex: 1 }}><Button title={t("Bekor qilish")} kind="danger" compact onPress={() => cancel(a)} /></View>
+                      )}
                     </View>
+                    {!canClientCancel(a, now) && (
+                      <View style={[s.note, { marginTop: 0, backgroundColor: c.surface2 }]}>
+                        <Icon name="time-outline" size={16} color={c.muted} />
+                        <Text style={[ty.small, { flex: 1 }]}>
+                          {t("Bron boshlanishiga 10 daqiqadan kam qoldi — endi bekor qilib bo'lmaydi. Kela olmasangiz, muassasaga qo'ng'iroq qiling")}
+                        </Text>
+                      </View>
+                    )}
                   </View>
                 )}
 

@@ -71,6 +71,7 @@ export function BookingDialog({ membership, preset, onClose, onBlockInstead, onW
       const r = await api<{ slots: Slot[] }>(`/businesses/${b}/slots?member_id=${selectedMember}&${params}`);
       return r.slots;
     },
+    refetchInterval: 30_000,                // oyna ochiq turganda boshqa bron bekor qilinsa — bo'shagan vaqt o'zi chiqadi
   });
 
   // Kalendarda bosilgan vaqt bo'sh bo'lsa, o'zi belgilanadi

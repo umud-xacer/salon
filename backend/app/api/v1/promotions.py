@@ -241,7 +241,7 @@ def _hot_for_business(db: Session, business_id: int) -> list[dict]:
                 key = (m["member_id"], sid, rule["today"])
                 if key not in first_slot:
                     first_slot[key] = db.execute(text(
-                        "SELECT slot_start, slot_time FROM app.available_slots(:m, :s, :d, 15)"),
+                        "SELECT slot_start, slot_time FROM app.available_slots(:m, :s, :d, 15) ORDER BY slot_start"),
                         {"m": m["member_id"], "s": sid, "d": rule["today"]}).mappings().all()
                 for slot in first_slot[key]:
                     t = dt.time.fromisoformat(slot["slot_time"])

@@ -54,6 +54,8 @@ export function AppointmentDialog({ membership, appointment, masterName, onClose
     // Bekor qilinsa server kutish ro'yxatini darhol tekshiradi — banner yangilansin
     await queryClient.invalidateQueries({ queryKey: ["waitlist-summary", b] });
     await queryClient.invalidateQueries({ queryKey: ["waitlist", b] });
+    // Bekor qilingan vaqt bo'sh vaqtlar ro'yxatlariga darhol qaytsin (bron oynasi, tezkor bron, xodim paneli)
+    await Promise.all(["reception-slots", "walk-in", "my-slots"].map((k) => queryClient.invalidateQueries({ queryKey: [k, b] })));
     onClose();
   };
   const setStatus = useMutation({

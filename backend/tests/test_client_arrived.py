@@ -110,7 +110,8 @@ def test_arrival_rejected_for_others_cancelled_and_wrong_time(client, superadmin
     assert arrive(client, sc, sc["master"]["tokens"]).status_code == 404
     assert client.post(f"/api/v1/appointments/{sc['id']}/arrived").status_code == 401
 
-    # Bekor qilingan bron
+    # Bekor qilingan bron (mijoz 10 daqiqa qolguncha bekor qiladi — sql/095)
+    shift(admin, sc["id"], 30)
     assert client.post(f"/api/v1/appointments/{sc['id']}/cancel", headers=auth_header(sc["customer"]), json={}).status_code == 200
     r = arrive(client, sc)
     assert r.status_code == 409 and r.json()["detail"]["code"] == "not_changeable"

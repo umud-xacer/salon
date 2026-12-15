@@ -8,6 +8,7 @@ import { Chip, dateTimeOf, EmptyState, Icon, IconName, makeStyles, Pressy, useSh
 import { notificationText, t } from "../src/i18n";
 import { staffInboxOpened } from '../src/staffNotices';
 import { useOnReconnect } from '../src/connection';
+import { LIST_PERF } from '../src/motion';
 type Group = 'all' | 'booking' | 'promo' | 'system';
 
 const GROUPS: { id: Group; label: string }[] = [
@@ -93,6 +94,7 @@ export default function Inbox({ staff }: { staff?: boolean } = {}) {
         </ScrollView>
       </View>
       <FlatList
+        {...LIST_PERF}
         data={shown}
         keyExtractor={(n) => String(n.id)}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}

@@ -362,4 +362,5 @@ export const RU: Record<string, string> = {
   "Copyright © {a} Chronix. Barcha huquqlar himoyalangan.": "Copyright © {a} Chronix. Все права защищены.",
   "Foydalanish shartlari": "Условия использования",
   "Biznesingizni ulang": "Подключите бизнес",
+  "Bron boshlanishiga 10 daqiqadan kam qoldi — endi bekor qilib bo'lmaydi. Kela olmasangiz, muassasaga qo'ng'iroq qiling": "До начала записи меньше 10 минут — отменить уже нельзя. Если не успеваете, позвоните в заведение",
 };

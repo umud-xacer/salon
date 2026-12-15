@@ -960,4 +960,5 @@ export const RU: Record<string, string> = {
   "Bronlar yuklanmadi": "Записи не загрузились",
   "Internet qaytishi bilan bronlaringiz shu yerda ko'rinadi": "Ваши записи появятся здесь, как только вернётся интернет",
   "Internet qaytishi bilan bu kunning bronlari shu yerda ko'rinadi": "Записи на этот день появятся здесь, как только вернётся интернет",
+  "Bron boshlanishiga 10 daqiqadan kam qoldi — endi bekor qilib bo'lmaydi. Kela olmasangiz, muassasaga qo'ng'iroq qiling": "До начала записи меньше 10 минут — отменить уже нельзя. Если не успеваете, позвоните в заведение",
 };

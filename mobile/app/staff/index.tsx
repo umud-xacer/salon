@@ -16,6 +16,7 @@ import {
   Badge, Button, dayOf, EmptyState, FadeIn, Icon, makeStyles, money, timeOf, useTabSpace, useTheme, useTopInset, useType,
 } from '../../src/ui';
 import { useConnection, useOnReconnect } from '../../src/connection';
+import { LIST_PERF } from '../../src/motion';
 
 type Tone = 'accent' | 'success' | 'warning' | 'danger';
 type Next = 'confirmed' | 'in_progress' | 'completed' | 'no_show';
@@ -213,6 +214,7 @@ export default function StaffToday() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <FlatList
+        {...LIST_PERF}
         data={items}
         keyExtractor={(a) => String(a.id)}
         contentContainerStyle={{ paddingTop: top, paddingBottom: tabSpace, paddingHorizontal: 16 }}

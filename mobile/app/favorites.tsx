@@ -9,6 +9,7 @@ import { EmptyState, ErrorText, FadeIn, useBottomSpace, useShared, useTheme } fr
 
 import { t } from "../src/i18n";
 import { useOnReconnect } from '../src/connection';
+import { LIST_PERF } from '../src/motion';
 export default function Favorites() {
   const router = useRouter();
   const shared = useShared();
@@ -42,6 +43,7 @@ export default function Favorites() {
     <View style={shared.screen}>
       <ErrorText text={error} />
       <FlatList
+        {...LIST_PERF}
         data={shown}
         keyExtractor={(b) => String(b.id)}
         contentContainerStyle={{ paddingBottom: bottom }}

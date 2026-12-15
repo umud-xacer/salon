@@ -24,6 +24,7 @@ import {
   PlusJakartaSans_800ExtraBold, useFonts,
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { ConnectionArea } from '../src/OfflineBanner';
+import { useMotion } from '../src/motion';
 import { onStaffNotices } from '../src/staffNotices';
 import { getRole } from '../src/role';
 import { prepareStartupSound } from '../src/startupSound';
@@ -124,6 +125,7 @@ function LockScreen({ onUnlock }: { onUnlock: () => void }) {
 }
 
 function Navigator() {
+  const motion = useMotion();
   const { me, ready, setup, role } = useAuth();
   const { c, dark } = useTheme();
   const router = useRouter();
@@ -285,7 +287,10 @@ function Navigator() {
       headerTitleStyle: { fontWeight: '800', color: c.text },
       headerTintColor: c.text,
       contentStyle: { backgroundColor: c.bg },
-      animation: 'slide_from_right',
+      // Aqlli rejim (src/motion.ts): tizimda animatsiya o'chirilgan bo'lsa — o'tishsiz, kuchsiz/qotayotgan
+      // qurilmada — qisqaroq o'tish (iOS; Android tizim davomiyligini o'zi oladi)
+      animation: motion === 'off' ? 'none' : 'slide_from_right',
+      animationDuration: motion === 'lite' ? 200 : 280,
     }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="welcome" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />

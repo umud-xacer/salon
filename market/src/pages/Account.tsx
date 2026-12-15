@@ -10,6 +10,8 @@ import { btn, ErrorText, Spinner } from "../components/ui";
 import { dateLong, money, timeOf } from "../util";
 import { t } from "../i18n";
 
+const CANCEL_CUTOFF_MS = 10 * 60_000;
+
 const STATUS: Record<Appointment["status"], [string, string]> = {
   pending: [t("Tasdiq kutilmoqda"), "bg-amber-100 text-amber-800"],
   confirmed: [t("Tasdiqlangan"), "bg-brand-soft text-brand"],
@@ -44,6 +46,7 @@ export function Bookings() {
   const list = (q.data ?? []).filter((a) => tab === "next"
     ? ["pending", "confirmed", "in_progress"].includes(a.status) && new Date(a.ends_at).getTime() > now
     : !(["pending", "confirmed", "in_progress"].includes(a.status) && new Date(a.ends_at).getTime() > now));
+  if (tab === "next") list.sort((a, z) => new Date(a.starts_at).getTime() - new Date(z.starts_at).getTime());   // eng yaqini tepada
   const cancel = async (a: Appointment) => {
     if (!window.confirm(t("Bronni bekor qilasizmi?"))) return;
     await api(`/appointments/${a.id}/cancel`, { method: "POST", body: {} }).catch((e) => window.alert(e instanceof ApiError ? t(e.message) : t("Bajarib bo'lmadi")));
@@ -78,7 +81,10 @@ export function Bookings() {
               {a.business_address && <p className="mt-1 flex items-center gap-1 text-sm text-muted"><MapPin size={14} />{a.business_address}</p>}
               <div className="mt-4 flex items-center justify-between">
                 <b>{money(a.total_price - (a.discount ?? 0))}</b>
-                {tab === "next" && a.status !== "in_progress" && <button onClick={() => cancel(a)} className="text-sm font-bold text-hot">{t("Bekor qilish")}</button>}
+                {/* Bekor qilish — bron boshlanishidan kamida 10 daqiqa oldin (server ham tekshiradi — sql/095) */}
+                {tab === "next" && a.status !== "in_progress" && (new Date(a.starts_at).getTime() - CANCEL_CUTOFF_MS > now
+                  ? <button onClick={() => cancel(a)} className="text-sm font-bold text-hot">{t("Bekor qilish")}</button>
+                  : <span className="max-w-[60%] text-right text-xs text-muted">{t("Bron boshlanishiga 10 daqiqadan kam qoldi — endi bekor qilib bo'lmaydi. Kela olmasangiz, muassasaga qo'ng'iroq qiling")}</span>)}
               </div>
             </div>
           ))}

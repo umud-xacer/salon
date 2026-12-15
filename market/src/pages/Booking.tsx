@@ -61,21 +61,31 @@ export default function Booking() {
   useEffect(() => {
     if (step !== "time" || !service || member === null || !b) return;
     let alive = true;
-    setSlots(null);
     const one = async (m: number) => (await api<{ slots: Slot[] }>(`/catalog/slots?${new URLSearchParams({ member_id: String(m), service_id: String(service), date: day })}`)).slots
       .map((x) => ({ starts_at: x.starts_at, time: x.time, member: m }));
-    (async () => {
+    // quiet — fon yangilanishi: kimdir bekor qilsa, bo'shagan vaqt ro'yxatda o'z o'rnida (tartib bilan) chiqadi
+    const load = async (quiet: boolean) => {
+      if (!quiet) setSlots(null);
       try {
-        if (member !== ANY) { const s = await one(member); if (alive) setSlots(s); return; }
+        if (member !== ANY) { const s = (await one(member)).sort((a, z) => a.starts_at.localeCompare(z.starts_at)); if (alive) setSlots(s); return; }
         const lists = await Promise.all(masters.map((m) => one(m.member_id).catch(() => [] as PickSlot[])));
         const free = new Map(lists.map((l, i) => [masters[i].member_id, l.length]));
         const best = new Map<string, PickSlot>();
         for (const p of lists.flat()) { const c = best.get(p.starts_at); if (!c || (free.get(p.member) ?? 0) > (free.get(c.member) ?? 0)) best.set(p.starts_at, p); }
         if (alive) setSlots([...best.values()].sort((a, z) => a.starts_at.localeCompare(z.starts_at)));
-      } catch (e) { if (alive) { setSlots([]); setError(e instanceof ApiError ? t(e.message) : t("Yuklab bo'lmadi")); } }
-    })();
-    return () => { alive = false; };
+      } catch (e) { if (alive && !quiet) { setSlots([]); setError(e instanceof ApiError ? t(e.message) : t("Yuklab bo'lmadi")); } }
+    };
+    void load(false);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(true); }, 30_000);
+    const onVisible = () => { if (document.visibilityState === "visible") void load(true); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [step, service, member, day, b, masters]);
+
+  // Tanlangan vaqtni shu orada boshqa mijoz olgan bo'lsa — tanlov olib tashlanadi
+  useEffect(() => {
+    if (step === "time" && slot && slots && !slots.some((p) => p.starts_at === slot.starts_at && p.member === slot.member)) setSlot(null);
+  }, [step, slot, slots]);
 
   // Narx va chegirmani server hisoblaydi (kirgan bo'lsa)
   useEffect(() => {

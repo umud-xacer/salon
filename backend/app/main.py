@@ -97,6 +97,8 @@ _DB_ERRORS = {
     "P0475": (409, "discount_locked", "To'lov tasdiqlangan. Chegirmani o'zgartirish uchun avval to'lovni qaytaring"),
     "P0476": (409, "discount_too_big", "Chegirma va bonus qolgan summadan oshib ketdi"),
     "P0477": (409, "price_changed", "Xizmat narxi o'zgargan. Oynani yopib, qayta oching"),
+    "P0478": (409, "cancel_too_late", "Bron boshlanishiga 10 daqiqadan kam qoldi — endi bekor qilib bo'lmaydi. "
+                                      "Kela olmasangiz, muassasaga qo'ng'iroq qiling"),          # sql/095
     "P0413": (409, "already_refunded", "Bu to'lov allaqachon qaytarilgan"),
     "P0414": (409, "insufficient_stock", "Omborda yetarli qoldiq yo'q"),
     "P0415": (409, "product_inactive", "Mahsulot yashirilgan, avval uni faollashtiring"),

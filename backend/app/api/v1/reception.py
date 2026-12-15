@@ -110,6 +110,7 @@ def any_staff_slots(service_id: int = Query(ge=1), day: date = Query(alias="date
     rows = db.execute(text("""
         SELECT slot_start AS starts_at, slot_end AS ends_at, slot_time AS time, free_staff
           FROM app.any_staff_slots(:b, :s, :d, :step)
+         ORDER BY slot_start
     """), {"b": business_id, "s": service_id, "d": day, "step": step}).mappings()
     return [AnySlot(**r) for r in rows]
 

@@ -5,7 +5,7 @@ import { track } from '../src/analytics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions,
+  ActivityIndicator, Animated, AppState, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +20,10 @@ import {
   Avatar, Button, dayOf, Empty, ErrorText, Icon, IconButton, makeStyles, money, nextDays, Pressy, Steps, timeOf, useBottomSpace,
   useTheme, useType,
 } from '../src/ui';
+import { useOnReconnect } from '../src/connection';
+import { dur, motionMode } from '../src/motion';
+
+const SLOTS_REFRESH_MS = 30_000;
 
 type StepId = 'service' | 'master' | 'doctor' | 'time' | 'confirm';
 type Pick = { starts_at: string; time: string; member: number };
@@ -37,7 +41,9 @@ const SOURCE: Record<string, string> = { hot: t("Bo'sh soat chegirmasi"), promo:
 function StepIn({ children }: { children: ReactNode }) {
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(v, { toValue: 1, duration: 340, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    const m = motionMode();
+    if (m === 'off') { v.setValue(1); return; }
+    Animated.timing(v, { toValue: 1, duration: m === 'lite' ? 150 : 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [v]);
   return (
     <Animated.View style={{ gap: 10, opacity: v, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }}>
@@ -79,9 +85,17 @@ export default function Book() {
 
   const y = useRef(new Animated.Value(height)).current;
   useEffect(() => {
-    Animated.spring(y, { toValue: 0, useNativeDriver: true, damping: 20, stiffness: 170, mass: 0.9 }).start();
+    // Pastki oyna: oddiy rejimda prujina (≈300 ms, sakrashsiz), yengilda — 180 ms timing, "off" da — darhol
+    const m = motionMode();
+    if (m === 'off') y.setValue(0);
+    else if (m === 'lite') Animated.timing(y, { toValue: 0, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    else Animated.spring(y, { toValue: 0, useNativeDriver: true, damping: 26, stiffness: 260, mass: 0.9, overshootClamping: true }).start();
   }, [y]);
-  const close = () => Animated.timing(y, { toValue: height, duration: 220, useNativeDriver: true }).start(() => router.back());
+  const close = () => {
+    const ms = dur(200);
+    if (!ms) { router.back(); return; }
+    Animated.timing(y, { toValue: height, duration: ms, useNativeDriver: true }).start(() => router.back());
+  };
 
   // Muassasa (ko'chirishda — bron orqali)
   useEffect(() => {
@@ -125,9 +139,10 @@ export default function Book() {
   const masters = useMemo(() => (b && service ? b.staff.filter((m) => m.service_ids.includes(service)) : []), [b, service]);
   const chosen = b?.staff.find((m) => m.member_id === (slot?.member ?? member));
 
-  const loadSlots = useCallback(async () => {
+  // quiet — fon yangilanishi (aylanuvchi belgisiz): kimdir bekor qilsa bo'shagan vaqt ro'yxatda o'z o'rnida chiqadi
+  const loadSlots = useCallback(async (quiet = false) => {
     if (!service || member === null || !b) return;
-    setSlots(null);
+    if (!quiet) setSlots(null);
     setError(null);
     const one = async (m: number) => {
       const p = new URLSearchParams({ member_id: String(m), service_id: String(service), date: day });
@@ -135,7 +150,7 @@ export default function Book() {
     };
     try {
       if (member !== ANY) {
-        setSlots(await one(member));
+        setSlots((await one(member)).sort((a, z) => a.starts_at.localeCompare(z.starts_at)));
         return;
       }
       // "Farqi yo'q": har vaqtga o'sha kuni eng ko'p bo'sh vaqti bor usta (yuklama teng taqsimlanadi)
@@ -148,14 +163,28 @@ export default function Book() {
       }
       setSlots([...best.values()].sort((a, z) => a.starts_at.localeCompare(z.starts_at)));
     } catch (e) {
+      if (quiet) return;                     // fon yangilanishi xatosi — eski ro'yxat qoladi
       setSlots([]);
       setError(e instanceof ApiError ? e.message : t("Yuklab bo'lmadi"));
     }
   }, [service, member, day, b, masters]);
 
   useEffect(() => {
-    if (current === 'time') void loadSlots();
+    if (current !== 'time') return;
+    void loadSlots();
+    // Vaqt tanlash oynasi ochiq turganda: har 30 soniyada va ilovaga qaytilganda jim yangilanadi
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void loadSlots(true); }, SLOTS_REFRESH_MS);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void loadSlots(true); });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
   }, [current, loadSlots]);
+  useOnReconnect(() => { if (current === 'time') void loadSlots(true); });
+  // Tanlangan vaqtni shu orada boshqa mijoz olgan bo'lsa — tanlov olib tashlanadi (keyin 409 bo'lmasin)
+  useEffect(() => {
+    if (current === 'time' && slot && slots && !slots.some((p) => p.starts_at === slot.starts_at && p.member === slot.member)) setSlot(null);
+  }, [current, slot, slots]);
 
   // Tasdiqlash: narx va chegirmani server hisoblaydi
   const loadQuote = useCallback(async (promo: string | null) => {

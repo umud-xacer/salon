@@ -4,12 +4,13 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ComponentProps, ReactNode, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Image, Modal, Platform, Pressable, PressableProps, ScrollView, ScrollViewProps, StatusBar as RNStatusBar, StyleProp,
+  ActivityIndicator, Animated, Easing, Image, Modal, Platform, Pressable, PressableProps, ScrollView, ScrollViewProps, StatusBar as RNStatusBar, StyleProp,
   Text, TextInput, TextInputProps, TextStyle, useWindowDimensions, View, ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from './i18n';
+import { motionMode, shouldAnimateEnter } from './motion';
 import { font, light, makeStyles, Palette, useTheme } from './theme';
 
 export { font, makeStyles, useTheme } from './theme';
@@ -60,7 +61,14 @@ export function Pressy({ style, children, scaleTo = 0.97, ...props }: PressableP
   style?: StyleProp<ViewStyle>; children?: ReactNode; scaleTo?: number;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
-  const to = (v: number) => Animated.spring(scale, { toValue: v, useNativeDriver: Platform.OS !== 'web', speed: 40, bounciness: 6 }).start();
+  // Yengil rejimda sakrashsiz qisqa timing, "off" da — umuman yo'q
+  const to = (v: number) => {
+    const m = motionMode();
+    if (m === 'off') return;
+    (m === 'lite'
+      ? Animated.timing(scale, { toValue: v, duration: 90, useNativeDriver: Platform.OS !== 'web' })
+      : Animated.spring(scale, { toValue: v, useNativeDriver: Platform.OS !== 'web', speed: 40, bounciness: 6 })).start();
+  };
   return (
     <AnimatedPressable {...props} style={[style, { transform: [{ scale }] }]}
       onPressIn={(e) => { to(scaleTo); props.onPressIn?.(e); }}
@@ -412,13 +420,25 @@ export function BottomSheet({ visible, title, onClose, children, footer, header 
 }
 
 /** Ro'yxat elementlari pastdan sekin ko'tarilib chiqadi (prototipdagi .fade) */
+/** Paydo bo'lish: faqat opacity/transform (native driver, 60 FPS). Aqlli rejim (src/motion.ts):
+ *  full — 220 ms siljish+shaffoflik, kaskad 140 ms bilan cheklangan; lite — faqat shaffoflik, 140 ms, kaskadsiz;
+ *  off — animatsiyasiz. Skroll paytida chizilgan ro'yxat elementlari animatsiyasiz chiqadi. */
 export function FadeIn({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: StyleProp<ViewStyle> }) {
-  const v = useRef(new Animated.Value(0)).current;
+  const mode = motionMode();
+  const animate = useRef(mode !== 'off' && shouldAnimateEnter()).current;
+  const v = useRef(new Animated.Value(animate ? 0 : 1)).current;
   useEffect(() => {
-    Animated.timing(v, { toValue: 1, duration: 420, delay, useNativeDriver: true }).start();
-  }, [v, delay]);
+    if (!animate) return;
+    const lite = mode === 'lite';
+    const a = Animated.timing(v, { toValue: 1, duration: lite ? 140 : 220, delay: lite ? 0 : Math.min(delay, 140),
+      easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== 'web' });
+    a.start();
+    return () => a.stop();
+  }, [v, delay, animate, mode]);
+  if (!animate) return <View style={style}>{children}</View>;
   return (
-    <Animated.View style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
+    <Animated.View style={[style, { opacity: v },
+      mode === 'lite' ? null : { transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>
       {children}
     </Animated.View>
   );
