@@ -146,7 +146,7 @@ export function BusinessesPage() {
                   </span>
                 </button>
                 <span className="shrink-0 pr-3">
-                  <PasswordReveal businessId={b.id} memberId={b.owner_member_id} status={b.owner_password_status} />
+                  <PasswordReveal businessId={b.id} memberId={b.owner_member_id} status={b.owner_password_status} ownVisible />
                 </span>
               </li>
             ))}

@@ -231,6 +231,7 @@ export function SignupPage() {
               {verified?.has_password && (
                 <p className="text-[13px] text-slate-500">{t("Bu raqam bilan hisob bor — o'sha parolni kiriting.")}</p>
               )}
+              <p className="text-[13px] text-amber-700">{t("Diqqat: parolingiz platforma administratoriga (Super Admin) ko'rinadi. Boshqa joylarda ishlatadigan parolingizni qo'ymang.")}</p>
             </>
           )}
 

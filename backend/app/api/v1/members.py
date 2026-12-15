@@ -98,9 +98,15 @@ def issued_password(business_id: int = Path(ge=1), member_id: int = Path(ge=1), 
     """Rahbar bergan parol (odam o'z parolini qo'ymaguncha). Huquq — parol berish bilan bir xil, ko'rish jurnalga yoziladi."""
     enc = db.scalar(text("SELECT app.issued_password(:b, :m)"), {"b": business_id, "m": member_id})
     m = _member_out(db, member_id)
+    password = secretbox.open_sealed(enc, member_id) if enc else None
+    # Direktorning o'zi qo'ygan paroli — faqat Super Admin'ga (sql/097); baza ham shuni tekshiradi
+    if password is None and m.password_status == "own" and db.scalar(text("SELECT app.is_superadmin()")):
+        row = db.execute(text("SELECT o_enc, o_user FROM app.owner_password(:b, :m)"),
+                         {"b": business_id, "m": member_id}).first()
+        if row and row.o_enc:
+            password = secretbox.open_owner(row.o_enc, row.o_user)
     db.commit()
-    return IssuedPasswordOut(password=secretbox.open_sealed(enc, member_id) if enc else None,
-                             status=m.password_status, changed_at=m.password_changed_at)
+    return IssuedPasswordOut(password=password, status=m.password_status, changed_at=m.password_changed_at)
 
 
 @router.get("/{member_id}/services", response_model=list[MemberServiceIn])

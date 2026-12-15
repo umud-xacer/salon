@@ -89,6 +89,9 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_auth_db))
                "city": body.city, "a": body.address, "p": body.contact_phone, "lat": body.lat, "lng": body.lng})
         slug = adb.scalar(text("SELECT slug FROM businesses WHERE id = :b"), {"b": bid})
         adb.commit()
+    # Ro'yxatdan o'tishda qo'yilgan parol ham Super Admin'ga ko'rinadi (sql/097) — formada ogohlantirish bor
+    auth_service.remember_owner_password(db, user.id, body.password)
+    db.commit()
     out = _login_out(user, tokens, is_new)
     return SignupOut(**out.model_dump(), business_id=bid, business_slug=slug)
 

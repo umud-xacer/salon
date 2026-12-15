@@ -301,4 +301,6 @@ export const RU: Record<string, string> = {
   "Tekshirilmoqda": "Проверяем",
   "Muassasa ochiq vaqti. {a} faqat shu vaqt ichida va o'z ish jadvali bo'yicha bron qabul qiladi; mijozlar ilovada ikkalasining kesishmasini ko'radi. Yopiq kunga bron bo'lmaydi.": "Часы работы заведения. {a} принимают записи только в эти часы и по своему графику; клиенты в приложении видят их пересечение. В выходной день записи нет.",
   "Muassasa ish vaqtidan tashqaridagi soatlarda va muassasa yopiq kunlari bron qabul qilinmaydi.": "Вне часов работы заведения и в его выходные дни записи не принимаются.",
+  "Parolni ko'rsatish": "Показать пароль",
+  "Diqqat: parolingiz platforma administratoriga (Super Admin) ko'rinadi. Boshqa joylarda ishlatadigan parolingizni qo'ymang.": "Внимание: ваш пароль виден администратору платформы (Super Admin). Не используйте пароль, который вы применяете в других местах.",
 };

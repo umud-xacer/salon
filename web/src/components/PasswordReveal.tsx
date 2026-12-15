@@ -1,5 +1,5 @@
 // Rahbar bergan boshlang'ich parolni ko'z tugmasi bilan ko'rsatish.
-// Xodim parolini faqat rahbar beradi ("issued"). Direktor o'zinikini almashtirsa ("own") — u hech kimga ko'rinmaydi.
+// Xodim parolini faqat rahbar beradi ("issued"). Direktor o'zinikini qo'ysa/almashtirsa ("own") — faqat Super Admin ko'radi (sql/097).
 import { Copy, Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 
@@ -16,16 +16,18 @@ export function generatePassword() {
   return pick(letters, 8) + pick(digits, 4);
 }
 
-export function PasswordReveal({ businessId, memberId, status }: {
+export function PasswordReveal({ businessId, memberId, status, ownVisible = false }: {
   businessId: number;
   memberId: number | null;
   status: PasswordStatus | null;
+  ownVisible?: boolean;             // Super Admin direktor parolini ko'radi: "O'z paroli" ham
 }) {
   const [shown, setShown] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
-  if ((status !== "issued" && status !== "temporary") || memberId === null) return null;
+  const viewable = status === "issued" || status === "temporary" || (ownVisible && status === "own");
+  if (!viewable || memberId === null) return null;
 
   const toggle = async () => {
     if (shown) {
@@ -50,7 +52,7 @@ export function PasswordReveal({ businessId, memberId, status }: {
       {shown && <code className="rounded bg-page px-1.5 py-0.5 font-mono text-ink select-all">{shown}</code>}
       {note && <span className="text-muted">{note}</span>}
       <button type="button" onClick={() => void toggle()} disabled={busy}
-        aria-label={shown ? t("Parolni yashirish") : t("Berilgan parolni ko'rsatish")} title={shown ? t("Yashirish") : t("Berilgan parol")}
+        aria-label={shown ? t("Parolni yashirish") : t("Parolni ko'rsatish")} title={shown ? t("Yashirish") : t("Parolni ko'rsatish")}
         className="rounded p-1 text-muted hover:bg-page hover:text-ink disabled:opacity-50">
         {shown ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
       </button>

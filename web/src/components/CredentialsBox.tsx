@@ -11,7 +11,7 @@ import { PasswordInput, PasswordReveal } from "./PasswordReveal";
 import { Button, ErrorNote, PasswordBadge } from "./ui";
 
 import { t } from "../i18n";
-export function CredentialsBox({ businessId, memberId, phone, status, changedAt, selfChanged, canView, onChanged, title }: {
+export function CredentialsBox({ businessId, memberId, phone, status, changedAt, selfChanged, canView, ownVisible, onChanged, title }: {
   businessId: number;
   memberId: number | null;
   phone: string | null;
@@ -19,6 +19,7 @@ export function CredentialsBox({ businessId, memberId, phone, status, changedAt,
   changedAt: string | null;
   selfChanged?: boolean;            // hozirgi parolni egasi o'zi almashtirgan (direktor, sql/091)
   canView: boolean;                 // parolni ko'rish (Super Admin — faqat direktorniki)
+  ownVisible?: boolean;             // Super Admin: direktorning o'zi qo'ygan paroli ham (sql/097)
   onChanged: () => unknown;         // ro'yxatni yangilash
   title: string;
 }) {
@@ -68,7 +69,7 @@ export function CredentialsBox({ businessId, memberId, phone, status, changedAt,
           ) : (
             <>
               <PasswordBadge status={status} />
-              {canView && <PasswordReveal businessId={businessId} memberId={memberId} status={status} />}
+              {canView && <PasswordReveal businessId={businessId} memberId={memberId} status={status} ownVisible={ownVisible} />}
               {changedAt && (
                 <span className="text-xs text-muted">
                   {selfChanged ? t("O'zi o'zgartirgan: {a}", { a: `${formatDate(changedAt)} ${formatTime(changedAt)}` })

@@ -1,4 +1,4 @@
-"""Direktor o'z parolini almashtiradi, Super Admin buni jurnal va muassasa ma'lumotida ko'radi (sql/091)."""
+"""Direktor o'z parolini almashtiradi, Super Admin buni jurnal va muassasa ma'lumotida ko'radi (sql/091, 097)."""
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -63,7 +63,7 @@ def test_owner_changes_password_and_superadmin_sees_it(client, superadmin, biz):
     everything = client.get(f"{API}/superadmin/audit", headers=auth_header(superadmin), params={"business_id": biz["id"]}).text
     assert NEW not in everything and OLD not in everything
     r = client.get(f"{API}/businesses/{biz['id']}/members/{biz['owner_member_id']}/password", headers=auth_header(superadmin))
-    assert r.json()["password"] is None and r.json()["status"] == "own"
+    assert r.json()["password"] == NEW and r.json()["status"] == "own"                            # sql/097
     # Super Admin yangisini bersa, "o'zi o'zgartirgan" belgisi darhol yo'qoladi
     assert client.post(f"{API}/businesses/{biz['id']}/members/{biz['owner_member_id']}/password",
                        headers=auth_header(superadmin), json={"new_password": OLD}).status_code == 204

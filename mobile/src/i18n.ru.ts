@@ -964,4 +964,5 @@ export const RU: Record<string, string> = {
   "Avval xizmat va mutaxassisni tanlang": "Сначала выберите услугу и специалиста",
   "Bo'sh vaqtlarni yuklab bo'lmadi": "Не удалось загрузить свободное время",
   "Yangi yil muborak!": "С Новым годом!",
+  "Diqqat: parolingiz platforma administratoriga (Super Admin) ko'rinadi. Boshqa joylarda ishlatadigan parolingizni qo'ymang.": "Внимание: ваш пароль виден администратору платформы (Super Admin). Не используйте пароль, который вы применяете в других местах.",
 };

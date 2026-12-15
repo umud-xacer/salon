@@ -10,7 +10,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app.core import security
+from app.core import secretbox, security
 from app.core.config import get_settings
 from app.models import OtpCode, RefreshToken, User
 from app.services import sms
@@ -744,7 +744,24 @@ def set_password(db: Session, user_id: int, old_password: str | None, new_passwo
                .values(revoked_at=_now()))
     db.flush()
     db.execute(text("SELECT app.note_password_change(:u, :ip, :d)"), {"u": user_id, "ip": ip, "d": device_name(user_agent)})
+    if _is_owner(db, user_id):
+        remember_owner_password(db, user_id, new_password)
     db.commit()
+
+
+def _is_owner(db: Session, user_id: int) -> bool:
+    """Faol muassasa direktori: rahbari bor (password_managed), lekin o'zi almashtira oladi (sql/091)."""
+    return bool(db.scalar(text("SELECT app.password_managed(:u) AND app.password_self_allowed(:u)"), {"u": user_id}))
+
+
+def remember_owner_password(db: Session, user_id: int, password: str) -> None:
+    """Direktor qo'ygan parolning shifrlangan nusxasi — faqat Super Admin ko'radi (sql/097, egasi qarori).
+    Parol yozilgan tranzaksiyaning o'zida chaqiriladi; nusxa faqat joriy parolga mos bo'lsa yoziladi."""
+    current = db.scalar(text("SELECT password_hash FROM users WHERE id = :u"), {"u": user_id})
+    if not current or not security.verify_password(password, current):
+        return
+    db.execute(text("UPDATE users SET owner_password_enc = :e WHERE id = :u"),
+               {"e": secretbox.seal_owner(password, user_id), "u": user_id})
 
 
 # ─── Parolni tiklash ────────────────────────────────────────────────────────
