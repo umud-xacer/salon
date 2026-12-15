@@ -16,7 +16,7 @@ def url(biz, tail=""):
 
 
 def chain(client, superadmin, months_ahead=2):
-    head = create_business(client, superadmin)
+    head = create_business(client, superadmin, open_sunday=False)   # filial ish vaqti boshdan nusxalanadi (6 kun)
     end = next_first(datetime.now(timezone.utc))
     for _ in range(months_ahead - 1):
         end = next_first(end + timedelta(days=1))

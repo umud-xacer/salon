@@ -70,7 +70,7 @@ def test_create_requires_location_and_sets_default_hours(client, superadmin):
     r = client.post("/api/v1/superadmin/businesses", headers=h, json=body)
     assert r.status_code == 422                                                   # lokatsiyasiz bo'lmaydi
 
-    biz = create_business(client, superadmin, category_id=pharmacy["id"], lat=LAT, lng=LNG)
+    biz = create_business(client, superadmin, category_id=pharmacy["id"], lat=LAT, lng=LNG, open_sunday=False)
     hours = client.get(f"/api/v1/businesses/{biz['id']}/hours", headers=auth_header(biz["owner"])).json()
     assert [d["weekday"] for d in hours] == [1, 2, 3, 4, 5, 6]
     assert hours[0]["opens_at"].startswith("08:00") and hours[0]["closes_at"].startswith("22:00")

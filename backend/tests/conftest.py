@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 ADMIN_URL = os.environ.get("TEST_PG_ADMIN_URL", "postgresql+psycopg://postgres@127.0.0.1:55432/postgres")
@@ -109,8 +109,12 @@ def superadmin(client) -> dict:
 
 
 def create_business(client, superadmin, *, modules=("booking",), lat=41.2995, lng=69.2401,
-                    category_id=1, name=None) -> dict:
-    """Biznes + egasi. Qaytaradi: id, slug, owner tokenlari, owner_member_id."""
+                    category_id=1, name=None, open_sunday=True) -> dict:
+    """Biznes + egasi. Qaytaradi: id, slug, owner tokenlari, owner_member_id.
+
+    open_sunday: haqiqiy standart dushanba–shanba (yakshanba yopiq). Testlarda yakshanba ham ochiq qilinadi —
+    "ertaga/N kundan keyin" bron qiladigan testlar hafta kuniga bog'liq bo'lmasin (shanba kuni yiqilmasin).
+    Ish vaqti qoidasining o'zini tekshiradigan testlar open_sunday=False beradi."""
     owner_phone = new_phone()
     slug = f"biz-{owner_phone[-7:]}"
     r = client.post("/api/v1/superadmin/businesses", headers=auth_header(superadmin), json={
@@ -120,6 +124,13 @@ def create_business(client, superadmin, *, modules=("booking",), lat=41.2995, ln
     })
     assert r.status_code == 201, r.text
     biz = r.json()
+    if open_sunday:
+        eng = create_engine(_test_settings_url())
+        with eng.begin() as c:
+            c.execute(text("INSERT INTO business_hours (business_id, weekday, opens_at, closes_at) "
+                           "SELECT business_id, 7, opens_at, closes_at FROM business_hours "
+                           "WHERE business_id = :b AND weekday = 1 ON CONFLICT DO NOTHING"), {"b": biz["id"]})
+        eng.dispose()
     return {"id": biz["id"], "slug": slug, "owner_member_id": biz["owner_member_id"],
             "owner": otp_login(client, owner_phone)}
 
@@ -140,6 +151,11 @@ def approve_location(client, superadmin, business_id):
     q = next(b["location_request"]["id"] for b in rows if b["id"] == business_id)
     r = client.post(f"/api/v1/superadmin/location-requests/{q}/approve", headers=h)
     assert r.status_code == 204, r.text
+
+
+def _test_settings_url() -> str:
+    from app.core.config import get_settings
+    return get_settings().migration_database_url
 
 
 def without_business_hours(business: dict) -> dict:

@@ -37,7 +37,7 @@ def set_hours(client, biz, days):
 
 @pytest.fixture()
 def biz(client, superadmin):
-    b = create_business(client, superadmin)
+    b = create_business(client, superadmin, open_sunday=False)
     # Muassasa: dushanba–shanba 09:00–20:00, yakshanba yopiq (yangi muassasaning odatiy holati)
     set_hours(client, b, [{"weekday": d, "opens_at": "09:00", "closes_at": "20:00"} for d in range(1, 7)])
     return b
