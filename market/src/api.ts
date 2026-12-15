@@ -93,6 +93,9 @@ export type Me = { user: User; workspace: "client" | "business" | "superadmin" }
 
 export type Category = { id: number; slug: string; name_uz: string; name_ru?: string | null };
 
+// Joylashuv tanlovi: muassasasi bor shaharlar (markazidan 50 km)
+export type City = { slug: string; name_uz: string; name_ru: string; lat: number; lng: number; count: number };
+
 export type BusinessCard = {
   id: number; slug: string; name: string; category?: string; category_name: string; category_name_ru?: string | null;
   city: string | null; address: string | null; lat: number; lng: number; distance_m: number | null;

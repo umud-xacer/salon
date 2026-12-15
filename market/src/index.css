@@ -59,6 +59,18 @@ body {
   transform: translate(-50%, -50%); display: inline-block; transition: transform .15s;
 }
 .chx-pin.on { background: #1f5bff; transform: translate(-50%, -50%) scale(1.18); }
+/* Guruh: yaqin turgan bir nechta muassasa — soni */
+.chx-pin.chx-cluster {
+  min-width: 34px; height: 34px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 14px; background: #1f5bff; border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(31, 91, 255, .28), 0 6px 16px rgba(10, 22, 80, .35);
+  cursor: pointer;
+}
+.chx-pin.chx-cluster:hover { transform: translate(-50%, -50%) scale(1.08); }
+.chx-pin.chx-cluster.on { background: #0a1650; }
+.chx-list { display: flex; flex-direction: column; gap: 2px; min-width: 200px; max-height: 240px; overflow-y: auto; }
+.chx-list button { display: flex; justify-content: space-between; gap: 12px; text-align: left; padding: 8px 10px; border-radius: 10px; font-size: 13px; }
+.chx-list button:hover { background: #eef3ff; }
+.chx-list button span { color: #6b7280; white-space: nowrap; }
 
 /* ── Ilova ko'rgazmasi animatsiyalari ── */
 @keyframes chx-screen { from { opacity: 0; transform: translateX(28px) scale(.98); } to { opacity: 1; transform: none; } }

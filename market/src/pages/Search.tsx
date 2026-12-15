@@ -55,7 +55,7 @@ export default function Search() {
   const items = res.data?.items ?? [];
 
   const pins = useMemo<Pin[]>(() => items.map((b) => ({
-    id: b.id, lat: b.lat, lng: b.lng, slug: b.slug, label: b.rating_count ? `★ ${b.rating_avg.toFixed(1).replace(".", ",")}` : t("Yangi"),
+    id: b.id, lat: b.lat, lng: b.lng, slug: b.slug, name: b.branch_name ? `${b.name} · ${b.branch_name}` : b.name, label: b.rating_count ? `★ ${b.rating_avg.toFixed(1).replace(".", ",")}` : t("Yangi"),
   })), [items]);
   const onSelect = useCallback((p: Pin) => p.slug && nav(`/s/${p.slug}${day ? `?day=${day}` : ""}`), [nav, day]);
   // Analitika: yuborilgan qidiruv so'zi va natijalar soni
@@ -140,7 +140,11 @@ export default function Search() {
       </button>
       {mobileMap && (
         <div className="fixed inset-0 z-[900] bg-white lg:hidden">
-          <MapView pins={pins} center={[lat, lng]} onSelect={onSelect} className="h-full w-full" />
+          <MapView pins={pins} center={[lat, lng]} onSelect={onSelect} onMoveEnd={setArea} className="h-full w-full" />
+          {area && (Math.abs(area.lat - lat) > 0.005 || Math.abs(area.lng - lng) > 0.005) && (
+            <button onClick={() => { const n = new URLSearchParams(sp); n.set("lat", area.lat.toFixed(5)); n.set("lng", area.lng.toFixed(5)); setSp(n, { replace: true }); }}
+              className="absolute left-1/2 top-4 z-[500] -translate-x-1/2 rounded-full bg-navy px-5 py-2.5 text-sm font-bold text-white shadow-lg">{t("Shu hududda qidirish")}</button>
+          )}
           <button onClick={() => setMobileMap(false)} className="absolute right-4 top-4 z-[500] flex h-11 w-11 items-center justify-center rounded-full bg-white shadow-lg" aria-label={t("Yopish")}><X size={20} /></button>
         </div>
       )}

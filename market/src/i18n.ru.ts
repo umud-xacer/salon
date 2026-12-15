@@ -112,6 +112,8 @@ export const RU: Record<string, string> = {
   "Aniqlanmoqda…": "Определяем…",
   "Yaqin atrofdagi salonlar": "Салоны поблизости",
   "Butun shahar bo'yicha": "По всему городу",
+  "Butun shahar · {n} ta muassasa": "Весь город · {n} заведений",
+  "Bu joyda {n} ta muassasa": "Здесь {n} заведений",
   "Hozir ochiq": "Открыто сейчас",
 
   // ─── Salon sahifasi ───

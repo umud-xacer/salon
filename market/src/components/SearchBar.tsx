@@ -1,9 +1,11 @@
 // Uch qismli qidiruv paneli: xizmat/salon · joylashuv · kun. Har bo'lak bosilganda o'z popoveri ochiladi.
 import { CalendarDays, LocateFixed, MapPin, Search } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import type { Category } from "../api";
+import { api } from "../api";
+import type { Category, City } from "../api";
 import { locateMe, nextDays, setLocation, useLocation2 } from "../util";
 import { pick, t } from "../i18n";
 
@@ -19,6 +21,10 @@ export function SearchBar({ categories, compact }: { categories: Category[]; com
   const [locating, setLocating] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const days = nextDays(14);
+  const cities = useQuery({ queryKey: ["cities"], queryFn: () => api<City[]>("/catalog/cities"), staleTime: 600_000 });
+  // Ro'yxat kelmaguncha (yoki xato bo'lsa) — Toshkent; muassasasi bor har bir shahar API'dan
+  const cityList: City[] = cities.data?.length ? cities.data
+    : [{ slug: "toshkent", name_uz: "Toshkent", name_ru: "Ташкент", lat: 41.3111, lng: 69.2797, count: 0 }];
 
   useEffect(() => {
     const f = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(null); };
@@ -53,7 +59,7 @@ export function SearchBar({ categories, compact }: { categories: Category[]; com
           <MapPin size={18} className="shrink-0 text-brand" />
           <span className="min-w-0">
             <span className="block text-[11px] font-bold uppercase tracking-wide text-muted">{t("Joylashuv")}</span>
-            <span className="block truncate text-[15px] font-semibold">{t(loc.label)}</span>
+            <span className="block truncate text-[15px] font-semibold">{loc.label_ru ? pick(loc.label, loc.label_ru) : t(loc.label)}</span>
           </span>
         </button>
         <span className="hidden w-px self-center bg-line md:block md:h-8" />
@@ -86,17 +92,20 @@ export function SearchBar({ categories, compact }: { categories: Category[]; com
             </div>
           )}
           {open === "where" && (
-            <div className="space-y-2">
+            <div className="max-h-[60vh] space-y-2 overflow-y-auto">
               <button disabled={locating} onClick={async () => { setLocating(true); try { await locateMe(); setOpen("when"); } catch { /* ruxsat yo'q */ } finally { setLocating(false); } }}
                 className="flex w-full items-center gap-3 rounded-2xl p-3 text-left hover:bg-soft">
                 <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-brand"><LocateFixed size={18} /></span>
                 <span><b className="block">{locating ? t("Aniqlanmoqda…") : t("Mening joylashuvim")}</b><span className="text-sm text-muted">{t("Yaqin atrofdagi salonlar")}</span></span>
               </button>
-              <button onClick={() => { setLocation({ lat: 41.3111, lng: 69.2797, label: "Toshkent", precise: false }); setOpen("when"); }}
-                className="flex w-full items-center gap-3 rounded-2xl p-3 text-left hover:bg-soft">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-soft"><MapPin size={18} /></span>
-                <span><b className="block">{t("Toshkent")}</b><span className="text-sm text-muted">{t("Butun shahar bo'yicha")}</span></span>
-              </button>
+              {cityList.map((c) => (
+                <button key={c.slug} onClick={() => { setLocation({ lat: c.lat, lng: c.lng, label: c.name_uz, label_ru: c.name_ru, precise: false }); setOpen("when"); }}
+                  className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left hover:bg-soft ${!loc.precise && loc.label === c.name_uz ? "bg-soft" : ""}`}>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-soft"><MapPin size={18} /></span>
+                  <span><b className="block">{pick(c.name_uz, c.name_ru)}</b><span className="text-sm text-muted">
+                    {c.count ? t("Butun shahar · {n} ta muassasa", { n: c.count }) : t("Butun shahar bo'yicha")}</span></span>
+                </button>
+              ))}
             </div>
           )}
           {open === "when" && (

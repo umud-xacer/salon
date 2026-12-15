@@ -43,7 +43,7 @@ export function timeOf(iso: string) {
 }
 
 // ─── Joylashuv (standart: Toshkent markazi) ────────────────────────────────
-export type Coords = { lat: number; lng: number; label: string; precise: boolean };
+export type Coords = { lat: number; lng: number; label: string; precise: boolean; label_ru?: string };
 const DEFAULT: Coords = { lat: 41.3111, lng: 69.2797, label: "Toshkent", precise: false };
 let current: Coords = (() => {
   try {
