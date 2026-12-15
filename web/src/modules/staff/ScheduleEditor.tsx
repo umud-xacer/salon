@@ -64,6 +64,7 @@ export function ScheduleEditor({ businessId, memberId }: { businessId: number; m
 
   return (
     <>
+      <p className="mb-1 text-xs text-muted">{t("Muassasa ish vaqtidan tashqaridagi soatlarda va muassasa yopiq kunlari bron qabul qilinmaydi.")}</p>
       <ul className="divide-y divide-line">
         {rows.map((r, i) => (
           <li key={i} className="py-2 text-sm">

@@ -25,14 +25,9 @@ router = APIRouter(prefix="/catalog", tags=["catalog"])
 MAX_RADIUS_M = 50_000
 MAX_BBOX_DEG = 1.0          # xarita oynasi ~100 km dan katta bo'lsa — rad (butun bazani yuklab olishga qarshi)
 
-# Biznes hozir ochiqmi — biznesning o'z vaqt mintaqasida
-_IS_OPEN = """
-    EXISTS (SELECT 1 FROM business_hours h
-             WHERE h.business_id = b.id
-               AND h.weekday = extract(isodow FROM now() AT TIME ZONE b.timezone)
-               AND (now() AT TIME ZONE b.timezone)::time >= h.opens_at
-               AND (now() AT TIME ZONE b.timezone)::time <  h.closes_at)
-"""
+# Biznes hozir ochiqmi — bo'sh vaqtlar bilan bir xil qoida (sql/096): kamida bitta usta hozir ish oynasida
+# (jadval ∩ muassasa ish vaqti, kunlik reja hisobga olinadi); ustasiz muassasa — muassasa ish vaqti
+_IS_OPEN = "app.business_open_now(b.id)"
 
 _CARD_COLUMNS = f"""
     b.id, b.slug, b.name, c.slug AS category, c.name_uz AS category_name, c.name_ru AS category_name_ru, b.city, b.address,
@@ -259,8 +254,9 @@ def _business_detail(db: Session, slug: str) -> BusinessDetail:
         raise HTTPException(404, detail={"code": "not_found", "message": "Biznes topilmadi"})
     bid = b["id"]
 
-    hours = db.execute(text("SELECT weekday, opens_at, closes_at FROM business_hours "
-                            "WHERE business_id = :b ORDER BY weekday"), {"b": bid}).mappings()
+    # Mijozga ko'rinadigan ish vaqti — bron qilsa bo'ladigan vaqt bilan bir xil (sql/096): panel "Ish vaqti" va
+    # ustalar "Ish jadvali" kesishmasi; ilova "bugun 00:00–20:00" deb, bron 12:00 da tugab qolmaydi
+    hours = db.execute(text("SELECT weekday, opens_at, closes_at FROM app.business_week_hours(:b)"), {"b": bid}).mappings()
     photos = db.scalars(text("SELECT url FROM business_photos WHERE business_id = :b ORDER BY sort_order, id"),
                         {"b": bid}).all()
 

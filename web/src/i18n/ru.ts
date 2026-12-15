@@ -299,4 +299,6 @@ export const RU: Record<string, string> = {
   "Aloqa tiklanishi bilan ma'lumotlar o'zi yangilanadi": "Данные обновятся сами, как только связь восстановится",
   "Qayta urinish": "Повторить",
   "Tekshirilmoqda": "Проверяем",
+  "Muassasa ochiq vaqti. {a} faqat shu vaqt ichida va o'z ish jadvali bo'yicha bron qabul qiladi; mijozlar ilovada ikkalasining kesishmasini ko'radi. Yopiq kunga bron bo'lmaydi.": "Часы работы заведения. {a} принимают записи только в эти часы и по своему графику; клиенты в приложении видят их пересечение. В выходной день записи нет.",
+  "Muassasa ish vaqtidan tashqaridagi soatlarda va muassasa yopiq kunlari bron qabul qilinmaydi.": "Вне часов работы заведения и в его выходные дни записи не принимаются.",
 };

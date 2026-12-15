@@ -182,7 +182,8 @@ function HoursCard({ businessId, hours, defaults }: {
   return (
     <Card>
       <h2 className="text-sm font-medium">{t("Ish vaqti")}</h2>
-      <p className="mb-3 text-xs text-muted">{t("Ish jadvali kiritilmagan {a} shu vaqt bo'yicha bron qabul qiladi", { a: v.staffMany })}</p>
+      {/* Qoida sql/096: bron = usta jadvali ∩ shu ish vaqti; mijozlar ilovada aynan shu kesishmani ko'radi */}
+      <p className="mb-3 text-xs text-muted">{t("Muassasa ochiq vaqti. {a} faqat shu vaqt ichida va o'z ish jadvali bo'yicha bron qabul qiladi; mijozlar ilovada ikkalasining kesishmasini ko'radi. Yopiq kunga bron bo'lmaydi.", { a: v.staffMany })}</p>
       <form onSubmit={submit} className="space-y-2">
         {days.map((d, i) => (
           <div key={WEEKDAYS[i + 1]} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
