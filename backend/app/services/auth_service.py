@@ -812,6 +812,9 @@ def _ensure_can_login(user: User) -> None:
 def _issue_tokens(db: Session, user: User, *, user_agent: str | None, ip: str | None,
                   family_id: uuid.UUID | None = None, replaces: RefreshToken | None = None,
                   code_to: str | None = None) -> TokenPair:
+    # Faollik (sql/099): kirish ham, sessiya yangilanishi ham — faolsizlik ogohlantirishi bekor bo'ladi
+    user.last_seen_at = _now()
+    user.inactivity_warned_at = None
     raw = security.new_refresh_token()
     row = RefreshToken(
         user_id=user.id,

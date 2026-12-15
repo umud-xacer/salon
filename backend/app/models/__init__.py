@@ -39,6 +39,9 @@ class User(Base):
     failed_login_attempts: Mapped[int] = mapped_column(SmallInteger, server_default="0")
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Faollik (sql/099): har kirish va sessiya yangilanishi; 60 kun bo'lmasa — ogohlantirish, keyin tozalash
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+    inactivity_warned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 
 

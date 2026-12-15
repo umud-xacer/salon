@@ -107,6 +107,11 @@ class Settings(BaseSettings):
     telegram_login_ttl_seconds: int = 600
     # Super Admin uchun ALOHIDA bot (sql/093, app/api/v1/admin_bot.py). Kirish huquqi: asosiy Super Admin raqami va
     # SUPERADMIN_2FA_PHONES. Webhook: POST /api/v1/telegram/webhook/admin; o'rnatish: python -m app.cli admin-bot-webhook
+    # Faolsizlik (sql/099): shuncha kun hech kim kirmasa — ogohlantirish; undan keyin grace kun kirmasa — o'chirish.
+    # INACTIVITY_PURGE_ENABLED=false — faqat ogohlantirish (o'chirish to'xtaydi)
+    inactivity_days: int = Field(default=60, ge=7, le=3650)
+    inactivity_grace_days: int = Field(default=7, ge=1, le=90)
+    inactivity_purge_enabled: bool = True
     superadmin_bot_token: SecretStr | None = None
     superadmin_bot_webhook_secret: SecretStr | None = None
 

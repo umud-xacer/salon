@@ -522,6 +522,111 @@ def subscription_alerts() -> int:
     return len(due) if delivered else 0
 
 
+# ─── 2 oy faolsizlik: ogohlantirish va tozalash (sql/099) ────────────────────────────────────────────────
+INACTIVITY_EVERY_SECONDS = 1800
+_inactivity_last = 0.0
+
+
+def _admin_bot_broadcast(body: str) -> None:
+    from app.services import telegram_bot
+    from app.services.auth_service import superadmin_extra_phones
+    if get_settings().superadmin_bot_token is None:
+        return
+    with worker_session() as db:
+        chats = [r[0] for r in db.execute(text("SELECT chat_id FROM app.superadmin_bot_chats(:p)"),
+                                          {"p": superadmin_extra_phones()})]
+        db.commit()
+    for chat in chats:
+        try:
+            telegram_bot._call("sendMessage", {"chat_id": chat, "text": body[:4000], "parse_mode": "HTML"}, admin=True)
+        except Exception as e:
+            log.warning("Faolsizlik hisoboti chat %s ga ketmadi: %s", chat, e)
+
+
+def inactivity(force: bool = False) -> dict:
+    """60 kun kirilmagan muassasa (tarmoq) va hisoblar: avval ogohlantirish, 7 kun o'tib hali ham kirilmasa — o'chirish.
+    Har bir o'chirish SQL ichida qayta tekshiriladi (oxirgi lahzada kirgan bo'lsa — tegilmaydi)."""
+    from html import escape
+
+    from app.services import media, telegram_bot
+    global _inactivity_last
+    if not force and time.monotonic() - _inactivity_last < INACTIVITY_EVERY_SECONDS and _inactivity_last:
+        return {}
+    _inactivity_last = time.monotonic()
+    s = get_settings()
+    days, grace = s.inactivity_days, s.inactivity_grace_days
+    with worker_session() as db:
+        bizs = [dict(r) for r in db.execute(text("SELECT * FROM app.inactive_businesses(:d, :g)"),
+                                            {"d": days, "g": grace}).mappings()]
+        users = [dict(r) for r in db.execute(text("SELECT * FROM app.inactive_users(:d, :g)"),
+                                             {"d": days, "g": grace}).mappings()]
+        db.commit()
+    out = {"business_warned": 0, "business_purged": 0, "user_warned": 0, "user_purged": 0}
+    warned_b, purged_b = [], []
+
+    for b in bizs:
+        try:
+            if b["stage"] == "purge":
+                if not s.inactivity_purge_enabled:
+                    continue
+                with worker_session() as db:
+                    ids = db.scalar(text("SELECT app.purge_business(:b, :d, :g)"), {"b": b["business_id"], "d": days, "g": grace})
+                    db.commit()
+                for i in ids or []:
+                    media.delete_business_folder(i)
+                if ids:
+                    out["business_purged"] += 1
+                    purged_b.append(f"• <b>{escape(b['name'])}</b> (#{b['business_id']}"
+                                    f"{', filiallar: ' + str(len(ids) - 1) if len(ids) > 1 else ''})")
+            else:
+                body = (f"⚠️ «{b['name']}» — Chronix'da {days} kundan beri na direktor, na xodimlar kirmagan.\n\n"
+                        f"{grace} kun ichida panel yoki ilovaga kirilmasa, muassasa barcha ma'lumotlari (bronlar, kassa, "
+                        f"xodimlar, rasmlar) bilan butunlay o'chiriladi.\nSaqlab qolish uchun kiring: {s.business_panel_url}")
+                with worker_session() as db:
+                    db.execute(text("SELECT app.inactivity_warn_business(:b, :t)"), {"b": b["business_id"], "t": body})
+                    db.commit()
+                for p in b["people"] or []:
+                    if p.get("chat_id"):
+                        telegram_bot.send_message(p["chat_id"], body)
+                out["business_warned"] += 1
+                warned_b.append(f"• <b>{escape(b['name'])}</b> (#{b['business_id']})")
+        except Exception:
+            log.exception("Faolsizlik: muassasa %s", b["business_id"])
+
+    for u in users:
+        try:
+            if u["stage"] == "purge":
+                if not s.inactivity_purge_enabled:
+                    continue
+                with worker_session() as db:
+                    ok = db.scalar(text("SELECT app.purge_inactive_user(:u, :d, :g)"), {"u": u["user_id"], "d": days, "g": grace})
+                    db.commit()
+                out["user_purged"] += bool(ok)
+            else:
+                body = (f"⚠️ Chronix hisobingizga {days} kundan beri kirilmagan. {grace} kun ichida kirmasangiz, hisobingiz "
+                        f"va shaxsiy ma'lumotlaringiz o'chiriladi.\nSaqlab qolish uchun ilovani oching yoki kiring: "
+                        f"{s.business_panel_url if u['is_staff'] else s.site_url}")
+                with worker_session() as db:
+                    db.execute(text("SELECT app.inactivity_warn_user(:u, :t)"), {"u": u["user_id"], "t": body})
+                    db.commit()
+                if u["chat_id"]:
+                    telegram_bot.send_message(u["chat_id"], body)
+                out["user_warned"] += 1
+        except Exception:
+            log.exception("Faolsizlik: hisob %s", u["user_id"])
+
+    parts = []
+    if purged_b:
+        parts.append(f"🗑 <b>O'chirildi</b> ({days}+{grace} kun hech kim kirmadi):\n" + "\n".join(purged_b))
+    if warned_b:
+        parts.append(f"⚠️ <b>Ogohlantirildi</b> — {grace} kun ichida kirilmasa o'chiriladi:\n" + "\n".join(warned_b))
+    if out["user_warned"] or out["user_purged"]:
+        parts.append(f"👤 Hisoblar: ogohlantirildi {out['user_warned']}, o'chirildi {out['user_purged']}")
+    if parts:
+        _admin_bot_broadcast("<b>Faolsizlik nazorati</b>\n\n" + "\n\n".join(parts))
+    return out
+
+
 def run_once() -> dict:
     expired = expire_subscriptions()
     auto_cancelled = expire_pending()      # eslatmadan oldin: bekor bo'lgan bronga eslatma ketmasin
@@ -539,7 +644,8 @@ def run_once() -> dict:
     telegram = send_staff_telegram()
     logins = send_superadmin_logins()
     subs = subscription_alerts()
-    return {"superadmin_bot": send_superadmin_bot(), "superadmin_logins": logins, "subscription_alerts": subs, "staff_telegram": telegram, "expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
+    inactive = inactivity()
+    return {"inactivity": inactive, "superadmin_bot": send_superadmin_bot(), "superadmin_logins": logins, "subscription_alerts": subs, "staff_telegram": telegram, "expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
             "unconfirmed": unconfirmed,
             "pushes": pushes + send_pushes()}
 
