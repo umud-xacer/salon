@@ -118,8 +118,12 @@ export default function Book() {
   const clinic = b?.kind === 'clinic';
   // Yakka rejim: yagona mutaxassis (direktor) — usta/shifokor tanlash qadami yo'q, bron unga yoziladi
   const soloId = b?.solo && b.staff.length === 1 ? b.staff[0].member_id : null;
+  // Klinikada xizmat yonidagi "Band qilish"dan kelinsa — xizmat tanlangan: faqat uni bajaradigan shifokor, keyin vaqt
+  // (avval hamma shifokor chiqib, shifokor tanlanganda xizmat o'chib, qayta xizmat tanlashga qaytarardi)
+  const clinicPinned = clinic && !!params.serviceId;
   const steps: StepId[] = reschedule ? ['time', 'confirm'] : hot ? ['confirm'] : soloId !== null
-    ? ['service', 'time', 'confirm'] : clinic
+    ? ['service', 'time', 'confirm'] : clinicPinned
+    ? ['doctor', 'time', 'confirm'] : clinic
     ? ['doctor', 'service', 'time', 'confirm'] : ['service', 'master', 'time', 'confirm'];
   useEffect(() => {
     if (soloId !== null && !reschedule && !hot) setMember(soloId);
@@ -300,7 +304,18 @@ export default function Book() {
     return g.filter((x) => x.items.length);
   }, [slots]);
 
-  const specialties = useMemo(() => [...new Set((b?.staff ?? []).map((m) => m.title?.trim() || t("Umumiy amaliyot")))].sort(), [b]);
+  // Shifokor qadami: xizmat tanlangan bo'lsa — faqat uni bajaradiganlar; aks holda xizmati bor hamma shifokor
+  const doctors = useMemo(() => (b?.staff ?? []).filter((m) => (clinicPinned && service ? m.service_ids.includes(service) : m.service_ids.length > 0)),
+    [b, clinicPinned, service]);
+  const specOf = (m: { title?: string | null }) => m.title?.trim() || t("Umumiy amaliyot");
+  const specialties = useMemo(() => [...new Set(doctors.map(specOf))].sort(), [doctors]);
+  useEffect(() => {
+    if (specialty && !specialties.includes(specialty)) setSpecialty(null);
+  }, [specialty, specialties]);
+  // Xizmatni bitta shifokor bajarsa — u oldindan tanlanadi
+  useEffect(() => {
+    if (clinicPinned && member === null && doctors.length === 1) setMember(doctors[0].member_id);
+  }, [clinicPinned, member, doctors]);
 
   const body = !b ? (
     error ? <ErrorText text={error} /> : <ActivityIndicator style={{ marginTop: 40 }} color={c.accent} />
@@ -345,17 +360,26 @@ export default function Book() {
 
       {current === 'doctor' && (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {clinicPinned && svc && (
+            <View style={s.summaryRow}>
+              <Text style={[ty.h3, { flex: 1 }]} numberOfLines={1}>{pick(svc.name, svc.name_ru)} · {t("{a} daq", { a: svc.duration_min })}</Text>
+              <Text style={s.price}>{money(svc.price)}</Text>
+            </View>
+          )}
+          {doctors.length === 0 && <Empty text={t("Bu xizmat uchun mutaxassis yo'q")} />}
+          {specialties.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {specialties.map((x) => (
               <Pressy key={x} onPress={() => setSpecialty(specialty === x ? null : x)} style={[s.chip, specialty === x && s.chipOn]} scaleTo={0.95}>
                 <Text style={[s.chipText, specialty === x && { color: c.ctaText }]}>{t(x)}</Text>
               </Pressy>
             ))}
-          </ScrollView>
-          {b.staff.filter((m) => !specialty || (m.title?.trim() || t("Umumiy amaliyot")) === specialty).map((m) => {
+          </ScrollView>}
+          {doctors.filter((m) => !specialty || specOf(m) === specialty).map((m) => {
             const on = member === m.member_id;
             return (
-              <Pressy key={m.member_id} onPress={() => { setMember(m.member_id); setService(null); setSlot(null); }}
+              <Pressy key={m.member_id}
+                // Tanlangan xizmatni shu shifokor bajarsa — saqlanadi (qayta tanlatilmaydi); bajarmasa — xizmat qadamida tanlanadi
+                onPress={() => { setMember(m.member_id); if (service && !m.service_ids.includes(service)) setService(null); setSlot(null); }}
                 style={[s.option, on && s.optionOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
                 <Avatar name={m.full_name} photo={m.photo_url} size={50} />
                 <View style={{ flex: 1, gap: 3 }}>
