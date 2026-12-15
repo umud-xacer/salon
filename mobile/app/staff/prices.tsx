@@ -9,6 +9,7 @@ import { useAuth } from '../../src/auth';
 import { pick, t } from '../../src/i18n';
 import { canSeePrices, membershipTitle, useStaffBusiness } from '../../src/staffBusiness';
 import { EmptyState, FadeIn, Icon, makeStyles, money, useTabSpace, useTheme, useTopInset, useType } from '../../src/ui';
+import { useOnReconnect } from '../../src/connection';
 
 type GridService = { id: number; name: string; name_ru: string | null; category: string | null; category_ru: string | null; duration_min: number; price: number };
 type GridStaff = { id: number; full_name: string; title: string | null };
@@ -42,6 +43,7 @@ export default function StaffPrices() {
     }
   }, [businessId, allowed]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useOnReconnect(() => { void load(); });
 
   const cell = useMemo(() => {
     const m = new Map<string, GridCell>();

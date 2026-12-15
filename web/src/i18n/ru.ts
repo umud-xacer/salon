@@ -293,4 +293,10 @@ export const RU: Record<string, string> = {
   "Ulash havolasi QR-kodi": "QR-код ссылки для подключения",
   "Hozir ish vaqtingiz emas yoki xizmat ish vaqti ichida tugamaydi": "Сейчас не ваше рабочее время, или услуга не закончится до конца смены",
   "Hozir qabul qilish": "Принять сейчас",
+  "Internet aloqasi yo'q": "Нет подключения к интернету",
+  "Aloqa tiklandi": "Связь восстановлена",
+  "Hali aloqa yo'q. Internetni tekshiring.": "Связи всё ещё нет. Проверьте интернет.",
+  "Aloqa tiklanishi bilan ma'lumotlar o'zi yangilanadi": "Данные обновятся сами, как только связь восстановится",
+  "Qayta urinish": "Повторить",
+  "Tekshirilmoqda": "Проверяем",
 };

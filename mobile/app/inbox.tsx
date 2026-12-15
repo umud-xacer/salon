@@ -7,6 +7,7 @@ import { Chip, dateTimeOf, EmptyState, Icon, IconName, makeStyles, Pressy, useSh
 
 import { notificationText, t } from "../src/i18n";
 import { staffInboxOpened } from '../src/staffNotices';
+import { useOnReconnect } from '../src/connection';
 type Group = 'all' | 'booking' | 'promo' | 'system';
 
 const GROUPS: { id: Group; label: string }[] = [
@@ -56,6 +57,7 @@ export default function Inbox({ staff }: { staff?: boolean } = {}) {
   useFocusEffect(useCallback(() => {
     load();
   }, [load]));
+  useOnReconnect(() => { load(); });
 
   const read = async (n: Notification) => {
     // Xodimga faqat "o'qildi" belgisi: baholash, bron oynasi, salon sahifasi — mijoz ekranlari

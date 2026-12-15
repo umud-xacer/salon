@@ -2,7 +2,8 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { AppState } from 'react-native';
 
 import { track } from './analytics';
-import { api, clearTokens, getRefreshToken, loadTokens, LoginOut, Me, saveTokens, setSessionLostHandler } from './api';
+import { api, ApiError, clearTokens, getRefreshToken, loadTokens, LoginOut, Me, readMeCache, saveMeCache, saveTokens, setSessionLostHandler } from './api';
+import { onReconnect } from './connection';
 import { bioAsked, bioKind } from './biometric';
 import { registerForPush, unregisterPush } from './notifications';
 import { getRole, Role, saveRole } from './role';
@@ -52,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Ism kiritilmagan mijoz (yangi yoki oqim yarim qolgan) — avval profil ekrani
     if (getRole() === 'client' && m.workspace === 'client' && !m.user.full_name?.trim()) setSetup('profile');
     setMe(m);
+    void saveMeCache(m);
     // Ruxsat oynasi va tarmoq — ochilish animatsiyasidan keyin
     afterSplash(() => { registerForPush().catch((e) => console.warn(t("Push ro'yxatdan o'tmadi"), e)); }, 1500);
   }, [chooseRole]);
@@ -61,8 +63,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         if (await loadTokens()) await load();
-      } catch {
-        // Tarmoq yo'q yoki sessiya tugagan: kirish ekrani ochiladi
+      } catch (e) {
+        // Internet yo'q, lekin sessiya bor: oxirgi saqlangan holat bilan ochiladi (kirish ekrani emas), aloqa
+        // tiklanishi bilan serverdan qayta o'qiladi. Sessiya tugagan bo'lsa (401) — kirish ekrani, avvalgidek.
+        const cached = e instanceof ApiError && e.code === 'network' ? await readMeCache() : null;
+        if (cached) {
+          setMe(cached);
+          const off = onReconnect(() => { off(); load().catch(() => {}); });
+        }
       } finally {
         setReady(true);
       }

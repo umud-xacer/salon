@@ -142,7 +142,7 @@ function AlertCard({ alert: a, compact = false }: { alert: Alert; compact?: bool
       setPhone(r.phone);
     } catch (e) {
       // Mijoz shu orada tasdiqlagan yoki bron bekor bo'lgan
-      setError(e instanceof ApiError ? t("Ogohlantirish yopilgan: {a} tasdiqlagan yoki bron o'zgargan", { a: v.clientOne.toLowerCase() }) : t("Xatolik"));
+      setError(e instanceof ApiError && e.code === "network" ? t(e.message) : e instanceof ApiError ? t("Ogohlantirish yopilgan: {a} tasdiqlagan yoki bron o'zgargan", { a: v.clientOne.toLowerCase() }) : t("Xatolik"));
     }
   };
 

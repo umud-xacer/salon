@@ -1,6 +1,7 @@
 // API bilan yagona aloqa nuqtasi. Access token xotirada, refresh token localStorage'da.
 import type { LoginResponse } from "./types";
 import { t } from "../i18n";
+import { reportNetworkError, reportReachable } from "./connection";
 
 const BASE = "/api/v1";
 const REFRESH_KEY = "chronix.refresh";
@@ -12,6 +13,20 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
   }
+}
+
+/** fetch + aloqa holati: tarmoq xatosi "Internet aloqasi yo'q" bo'ladi (brauzerning "Failed to fetch" emas) */
+async function netFetch(input: string, init?: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(input, init);
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    reportNetworkError();
+    throw new ApiError(0, "network", "Internet aloqasi yo'q");
+  }
+  reportReachable();
+  return res;
 }
 
 export function setSessionLostHandler(handler: () => void) {
@@ -65,7 +80,7 @@ async function parseError(res: Response): Promise<ApiError> {
 async function doRefresh(): Promise<boolean> {
   const token = readRefresh();
   if (!token) return false;
-  const res = await fetch(`${BASE}/auth/refresh`, {
+  const res = await netFetch(`${BASE}/auth/refresh`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ refresh_token: token }),
@@ -93,7 +108,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   // FormData chegarasini brauzer o'zi qo'yadi
   if (typeof init.body === "string") headers.set("Content-Type", "application/json");
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-  return fetch(BASE + path, { ...init, headers });
+  return netFetch(BASE + path, { ...init, headers });
 }
 
 async function authed(path: string, init: RequestInit): Promise<Response> {
@@ -141,7 +156,7 @@ export function uploadFile<T>(path: string, file: File): Promise<T> {
 }
 
 export async function publicPost<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(BASE + path, {
+  const res = await netFetch(BASE + path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -174,7 +189,7 @@ export const verifyOtp = (phone: string, code: string, linkToken?: string | null
 export type LoginMethods = { login_methods?: { sms?: boolean; telegram: boolean; google: boolean }; google_web_client_id?: string | null };
 
 export async function loginMethods(): Promise<LoginMethods> {
-  const res = await fetch(BASE + "/catalog/app-info");
+  const res = await netFetch(BASE + "/catalog/app-info");
   if (!res.ok) throw await parseError(res);
   return res.json();
 }
@@ -202,7 +217,7 @@ export async function logout() {
 
 /** Kirmagan foydalanuvchi uchun ochiq GET (ro'yxatdan o'tish: viloyatlar, yo'nalishlar) */
 export async function publicGet<T>(path: string): Promise<T> {
-  const res = await fetch(BASE + path);
+  const res = await netFetch(BASE + path);
   if (!res.ok) throw await parseError(res);
   return res.json();
 }

@@ -9,6 +9,7 @@ import { useAuth } from '../../src/auth';
 import { getLang, t } from '../../src/i18n';
 import { membershipTitle, useStaffBusiness } from '../../src/staffBusiness';
 import { Badge, EmptyState, FadeIn, makeStyles, money, useTabSpace, useTheme, useTopInset, useType } from '../../src/ui';
+import { useOnReconnect } from '../../src/connection';
 
 type Payroll = {
   id: number;
@@ -70,6 +71,7 @@ export default function StaffPayroll() {
   }, [businessId]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useOnReconnect(() => { void load(); });
 
   const refresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
   const paidSum = (items ?? []).filter((p) => p.status === 'paid').reduce((a, p) => a + p.total, 0);

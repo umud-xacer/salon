@@ -8,6 +8,7 @@ import { SalonCard } from '../src/SalonCard';
 import { EmptyState, ErrorText, FadeIn, useBottomSpace, useShared, useTheme } from '../src/ui';
 
 import { t } from "../src/i18n";
+import { useOnReconnect } from '../src/connection';
 export default function Favorites() {
   const router = useRouter();
   const shared = useShared();
@@ -33,6 +34,7 @@ export default function Favorites() {
   useFocusEffect(useCallback(() => {
     load();
   }, [load]));
+  useOnReconnect(() => { load(); });
 
   const shown = items.filter((b) => favorites.has(b.id));
 

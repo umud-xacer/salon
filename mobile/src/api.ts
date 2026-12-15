@@ -1,8 +1,13 @@
 import * as SecureStore from './secure';
 
+import { configureProbe, reportNetworkError, reportReachable } from "./connection";
 import { t } from "./i18n";
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:8001';
 const BASE = `${API_URL}/api/v1`;
+// Aloqa yo'qligida tekshiriladigan ochiq, yengil manzil (src/connection.ts)
+configureProbe(`${BASE}/catalog/app-info`);
+// Tarmoq osilib qolsa, tugma cheksiz aylanmasin
+const REQUEST_TIMEOUT_MS = 30_000;
 
 const ACCESS = 'access_token';
 const REFRESH = 'refresh_token';
@@ -33,6 +38,20 @@ export async function clearTokens() {
   access = null;
   await SecureStore.deleteItemAsync(ACCESS);
   await SecureStore.deleteItemAsync(REFRESH);
+  await SecureStore.deleteItemAsync(ME_CACHE).catch(() => {});
+}
+
+// Oxirgi /auth/me javobi: ilova internetsiz ochilsa, kirish ekrani emas — oxirgi holat ko'rinadi (TZ 2026-12-15).
+// Tokenlar bilan bir joyda saqlanadi va ular bilan birga o'chiriladi (chiqish, sessiya tugashi).
+const ME_CACHE = 'chronix_me';
+export const saveMeCache = (m: Me) => SecureStore.setItemAsync(ME_CACHE, JSON.stringify(m)).catch(() => {});
+export async function readMeCache(): Promise<Me | null> {
+  try {
+    const v = await SecureStore.getItemAsync(ME_CACHE);
+    return v ? (JSON.parse(v) as Me) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function loadTokens(): Promise<boolean> {
@@ -66,9 +85,12 @@ function refreshOnce(): Promise<boolean> {
 type Options = { method?: string; body?: unknown };
 
 export async function api<T = void>(path: string, { method = 'GET', body }: Options = {}): Promise<T> {
+  const ctrl = new AbortController();
+  const stop = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
   const send = () =>
     fetch(`${BASE}${path}`, {
       method,
+      signal: ctrl.signal,
       headers: {
         // Server mobil ilovada vaqtincha yashirilgan turlarni (klinikalar) katalogdan chiqarmaydi — backend client_filter.py
         'X-Chronix-Client': 'mobile',
@@ -90,8 +112,12 @@ export async function api<T = void>(path: string, { method = 'GET', body }: Opti
       }
     }
   } catch {
-    throw new ApiError(0, 'network', t("Server bilan aloqa yo'q"));
+    reportNetworkError();
+    throw new ApiError(0, 'network', t("Internet aloqasi yo'q"));
+  } finally {
+    clearTimeout(stop);
   }
+  reportReachable();
 
   if (r.status === 204) return undefined as T;
   const data = await r.json().catch(() => null);

@@ -953,4 +953,11 @@ export const RU: Record<string, string> = {
   "Bekor qilmaslik": "Не отменять",
   "Telefon qilish": "Позвонить",
   "Bu bronni bekor qilishga ruxsatingiz yo'q": "У вас нет прав отменить эту запись",
+  "Internet aloqasi yo'q": "Нет подключения к интернету",
+  "Aloqa tiklandi": "Связь восстановлена",
+  "Hali aloqa yo'q. Internetni tekshiring.": "Связи всё ещё нет. Проверьте интернет.",
+  "Aloqa tiklanishi bilan ma'lumotlar o'zi yangilanadi": "Данные обновятся сами, как только связь восстановится",
+  "Bronlar yuklanmadi": "Записи не загрузились",
+  "Internet qaytishi bilan bronlaringiz shu yerda ko'rinadi": "Ваши записи появятся здесь, как только вернётся интернет",
+  "Internet qaytishi bilan bu kunning bronlari shu yerda ko'rinadi": "Записи на этот день появятся здесь, как только вернётся интернет",
 };

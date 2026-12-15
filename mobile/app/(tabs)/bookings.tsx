@@ -14,6 +14,7 @@ import { cancelBookingReminder } from '../../src/localReminders';
 import {
   Badge, Button, dateTimeOf, dayOf, EmptyState, FadeIn, Icon, makeStyles, money, Segments, timeOf, useTabSpace, useTheme, useType,
 } from '../../src/ui';
+import { useConnection, useOnReconnect } from '../../src/connection';
 
 type Tab = 'active' | 'history' | 'cancelled';
 type Tone = 'accent' | 'success' | 'warning' | 'danger';
@@ -65,6 +66,7 @@ export default function Bookings() {
   const [items, setItems] = useState<Appointment[]>([]);
   const [tab, setTab] = useState<Tab>('active');
   const [loading, setLoading] = useState(false);
+  const { offline } = useConnection();
   const { me } = useAuth();
   const { requireAuth } = useAuthGate();
 
@@ -74,7 +76,8 @@ export default function Bookings() {
     try {
       setItems(await api<Appointment[]>('/appointments/mine?upcoming=false'));
     } catch (e) {
-      Alert.alert(t("Xatolik"), e instanceof ApiError ? e.message : t("Yuklab bo'lmadi"));
+      // Internet yo'q — oyna chiqarmaymiz: pastdagi panel aytadi, eski ro'yxat qoladi, aloqa qaytsa o'zi yangilanadi
+      if (!(e instanceof ApiError && e.code === 'network')) Alert.alert(t("Xatolik"), e instanceof ApiError ? e.message : t("Yuklab bo'lmadi"));
     } finally {
       setLoading(false);
     }
@@ -83,6 +86,7 @@ export default function Bookings() {
   useFocusEffect(useCallback(() => {
     void load();
   }, [load]));
+  useOnReconnect(() => { void load(); });
 
   const act = async (action: () => Promise<void>) => {
     try {
@@ -141,7 +145,10 @@ export default function Bookings() {
         keyExtractor={(a) => String(a.id)}
         contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: tabSpace }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={c.accent} />}
-        ListEmptyComponent={loading ? undefined : (
+        ListEmptyComponent={loading ? undefined : offline ? (
+          <EmptyState icon="cloud-offline-outline" title={t("Bronlar yuklanmadi")}
+            text={t("Internet qaytishi bilan bronlaringiz shu yerda ko'rinadi")} />
+        ) : (
           <EmptyState icon="calendar-clear-outline" title={EMPTY[tab]}
             text={tab === 'active' ? t("O'zingizga qulay muassasa va vaqtni tanlang") : undefined}
             action={tab === 'active' ? t("Muassasalarni ko'rish") : undefined} onAction={() => router.navigate('/')} />

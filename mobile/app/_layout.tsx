@@ -23,6 +23,7 @@ import {
   PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold, useFonts,
 } from '@expo-google-fonts/plus-jakarta-sans';
+import { ConnectionArea } from '../src/OfflineBanner';
 import { onStaffNotices } from '../src/staffNotices';
 import { getRole } from '../src/role';
 import { prepareStartupSound } from '../src/startupSound';
@@ -277,6 +278,7 @@ function Navigator() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
     <StatusBar style={dark ? 'light' : 'dark'} />
+    <ConnectionArea>
     <Stack screenOptions={{
       headerStyle: { backgroundColor: c.bg },
       headerShadowVisible: false,
@@ -310,6 +312,7 @@ function Navigator() {
       <Stack.Screen name="alarm" options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }} />
     </Stack>
     {me && locked && <LockScreen onUnlock={() => setLocked(false)} />}
+    </ConnectionArea>
     </View>
   );
 }

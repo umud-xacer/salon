@@ -12,6 +12,7 @@ import { getLang, t } from '../../src/i18n';
 import { canSeeInventory, canSeeStaffStock, membershipTitle, needsOwnStock, useStaffBusiness } from '../../src/staffBusiness';
 import { MyStock, StaffStockList, useStaffStock } from '../../src/StaffStock';
 import { Badge, EmptyState, FadeIn, Icon, makeStyles, money, useTabSpace, useTheme, useTopInset, useType } from '../../src/ui';
+import { useOnReconnect } from '../../src/connection';
 
 type Product = {
   id: number; name: string; sku: string | null; category: string | null; barcode: string | null; unit: string;
@@ -90,6 +91,7 @@ export default function StaffInventory() {
     }
   }, [businessId, allowed, show, term]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useOnReconnect(() => { void load(); });
   useFocusEffect(useCallback(() => { if (allowed || stockOnly) void loadStaff(); }, [allowed, stockOnly, loadStaff]));
 
   const toggle = async (p: Product) => {

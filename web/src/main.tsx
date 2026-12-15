@@ -9,16 +9,22 @@ import { AuthProvider } from "./auth/AuthProvider";
 import { VersionWatch } from "./components/VersionWatch";
 import { LangProvider } from "./i18n";
 import "./index.css";
+import { onReconnect } from "./api/connection";
+import { OfflineBanner } from "./components/OfflineBanner";
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 15_000,
       // 4xx javobni takrorlash foydasiz: huquq yoki ma'lumot xatosi o'z-o'zidan tuzalmaydi
-      retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
+      // Internet yo'q (status 0) — takrorlanadi; aloqa tiklanganda baribir qayta olinadi (OfflineBanner)
+      retry: (count, error) => !(error instanceof ApiError && error.status > 0 && error.status < 500) && count < 2,
     },
   },
 });
+
+// Aloqa tiklandi — ochiq sahifadagi ma'lumotlar darhol qayta olinadi (TZ 2026-12-15)
+onReconnect(() => { void queryClient.refetchQueries({ type: "active" }); });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -28,6 +34,7 @@ createRoot(document.getElementById("root")!).render(
           <LangProvider>
             <App />
             <VersionWatch />
+            <OfflineBanner />
           </LangProvider>
         </AuthProvider>
       </BrowserRouter>

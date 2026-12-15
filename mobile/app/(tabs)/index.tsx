@@ -16,6 +16,7 @@ import { useMyLocation } from '../../src/location';
 import { useCategories } from '../../src/useCategories';
 import { SalonCard, SalonCardBig } from '../../src/SalonCard';
 import { EmptyState, ErrorText, Icon, IconName, makeStyles, Pressy, useTabSpace, useTheme } from '../../src/ui';
+import { useOnReconnect } from '../../src/connection';
 
 const NEARBY_ON_HOME = 3;
 
@@ -80,7 +81,8 @@ export default function Home() {
       setNear(n.items);
       setTop(b.items.filter((x) => x.rating_count > 0));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("Xatolik yuz berdi"));
+      // Internet yo'q — pastdagi panel aytadi, avval yuklangan muassasalar o'z joyida qoladi
+      setError(e instanceof ApiError && e.code === 'network' ? null : e instanceof ApiError ? e.message : t("Xatolik yuz berdi"));
     } finally {
       setLoading(false);
     }
@@ -89,6 +91,7 @@ export default function Home() {
   useEffect(() => {
     void load();
   }, [load]);
+  useOnReconnect(() => { void load(); });          // internet qaytdi — ro'yxat yangilanadi
 
   // "Yangi": hali baholanmagan (yangi qo'shilgan) muassasalar, yaqinidan
   const fresh = useMemo(() => near.filter((b) => b.rating_count === 0).slice(0, 8), [near]);

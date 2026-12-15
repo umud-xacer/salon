@@ -12,6 +12,7 @@ import { trustedDistance, useMyLocation } from '../src/location';
 import { HotSlots } from '../src/promos';
 import { distanceText } from '../src/SalonCard';
 import { EmptyState, ErrorText, Icon, makeStyles, Pressy, useBottomSpace, useTheme, useType } from '../src/ui';
+import { useOnReconnect } from '../src/connection';
 
 export default function Bonuses() {
   const router = useRouter();
@@ -46,6 +47,7 @@ export default function Bonuses() {
   }, [coords, me]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useOnReconnect(() => { void load(); });
 
   const open = (slug: string) => router.push({ pathname: '/business/[slug]', params: { slug } });
   const ready = loyalty.filter((l) => l.ready).length;

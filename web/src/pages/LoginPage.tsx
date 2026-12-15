@@ -186,7 +186,7 @@ export function LoginPage() {
         await signIn(r.login);
       } catch (e) {
         // Internet uzildi yoki server vaqtincha javob bermadi — kutish davom etadi; aniq rad (4xx) — sababi ko'rsatiladi
-        if (!(e instanceof ApiError) || e.status >= 500) return;
+        if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) return;
         window.clearInterval(timer);
         if (alive) { setTg(null); setError(e); }
       } finally {

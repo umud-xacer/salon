@@ -15,6 +15,7 @@ import { canBookAnyone, canBookSelf, membershipTitle, ROLE_NAMES, seesAll, useSt
 import {
   Badge, Button, dayOf, EmptyState, FadeIn, Icon, makeStyles, money, timeOf, useTabSpace, useTheme, useTopInset, useType,
 } from '../../src/ui';
+import { useConnection, useOnReconnect } from '../../src/connection';
 
 type Tone = 'accent' | 'success' | 'warning' | 'danger';
 type Next = 'confirmed' | 'in_progress' | 'completed' | 'no_show';
@@ -55,6 +56,7 @@ export default function StaffToday() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const { offline } = useConnection();
   const [marks, setMarks] = useState<Record<string, number>>({});   // sana -> faol bronlar soni (nuqta uchun)
   const strip = useRef<ScrollViewInstance>(null);
 
@@ -84,13 +86,15 @@ export default function StaffToday() {
       setItems(await api<StaffAppointment[]>(`/businesses/${businessId}/appointments?date=${day}`));
       setError(null);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("Yuklab bo'lmadi"));
+      // Internet yo'q — pastdagi panel aytadi, eski ro'yxat ko'rinib turadi (qizil matn shart emas)
+      setError(e instanceof ApiError && e.code === 'network' ? null : e instanceof ApiError ? e.message : t("Yuklab bo'lmadi"));
     } finally {
       setLoading(false);
     }
   }, [businessId, day, loadMarks]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useOnReconnect(() => { void load(true); });      // internet qaytdi — bronlar darhol yangilanadi
 
   // Yangi bronlar va mijoz javoblari — ilova ochiq turganda har daqiqada
   useEffect(() => {
@@ -259,7 +263,10 @@ export default function StaffToday() {
             <Text style={[ty.h2, { marginTop: 22, marginBottom: 10 }]}>{isToday ? t("Bugungi bronlar") : t("Bronlar")}</Text>
           </View>
         )}
-        ListEmptyComponent={loading ? undefined : (
+        ListEmptyComponent={loading ? undefined : offline ? (
+          <EmptyState icon="cloud-offline-outline" title={t("Bronlar yuklanmadi")}
+            text={t("Internet qaytishi bilan bu kunning bronlari shu yerda ko'rinadi")} />
+        ) : (
           <EmptyState icon="calendar-clear-outline" title={t("Bu kunga bron yo'q")}
             text={t("Hozircha mijozlar yo'q. Yangi bron tushsa, shu yerda ko'rinadi va bildirishnoma keladi")} />
         )}
