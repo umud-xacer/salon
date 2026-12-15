@@ -562,22 +562,34 @@ def inactivity(force: bool = False) -> dict:
                                              {"d": days, "g": grace}).mappings()]
         db.commit()
     out = {"business_warned": 0, "business_purged": 0, "user_warned": 0, "user_purged": 0}
-    warned_b, purged_b = [], []
+    sa_lines: list[str] = []                   # Super Admin botiga bitta umumiy hisobot
+    # Muassasa qoidasi ostidagi (ogohlantirilayotgan/o'chirilayotgan) tarmoq xodimlari alohida xabar olmaydi
+    chain_ids = {i for b in bizs for i in [b["business_id"], *(b["branch_ids"] or [])]}
+
+    def tg(chat, body):
+        if chat:
+            telegram_bot.send_message(chat, body)
 
     for b in bizs:
         try:
+            people = b["people"] or []
             if b["stage"] == "purge":
                 if not s.inactivity_purge_enabled:
                     continue
                 with worker_session() as db:
                     ids = db.scalar(text("SELECT app.purge_business(:b, :d, :g)"), {"b": b["business_id"], "d": days, "g": grace})
                     db.commit()
-                for i in ids or []:
+                if not ids:
+                    continue                    # oxirgi lahzada kimdir kirdi — tegilmadi
+                for i in ids:
                     media.delete_business_folder(i)
-                if ids:
-                    out["business_purged"] += 1
-                    purged_b.append(f"• <b>{escape(b['name'])}</b> (#{b['business_id']}"
-                                    f"{', filiallar: ' + str(len(ids) - 1) if len(ids) > 1 else ''})")
+                out["business_purged"] += 1
+                body = (f"🗑 «{b['name']}» — {days} kundan beri hech kim kirmagani va ogohlantirishdan keyin ham "
+                        f"{grace} kun ichida kirilmagani uchun muassasa barcha ma'lumotlari bilan Chronix'dan o'chirildi.")
+                for p_ in people:              # direktor va xodimlar (o'z Telegramiga)
+                    tg(p_.get("chat_id"), body)
+                sa_lines.append(f"🗑 Muassasa o'chirildi: <b>{escape(b['name'])}</b> (#{b['business_id']}"
+                                f"{', filiallar: ' + str(len(ids) - 1) if len(ids) > 1 else ''}), odamlar: {len(people)}")
             else:
                 body = (f"⚠️ «{b['name']}» — Chronix'da {days} kundan beri na direktor, na xodimlar kirmagan.\n\n"
                         f"{grace} kun ichida panel yoki ilovaga kirilmasa, muassasa barcha ma'lumotlari (bronlar, kassa, "
@@ -585,45 +597,57 @@ def inactivity(force: bool = False) -> dict:
                 with worker_session() as db:
                     db.execute(text("SELECT app.inactivity_warn_business(:b, :t)"), {"b": b["business_id"], "t": body})
                     db.commit()
-                for p in b["people"] or []:
-                    if p.get("chat_id"):
-                        telegram_bot.send_message(p["chat_id"], body)
+                for p_ in people:
+                    tg(p_.get("chat_id"), body)
                 out["business_warned"] += 1
-                warned_b.append(f"• <b>{escape(b['name'])}</b> (#{b['business_id']})")
+                sa_lines.append(f"⚠️ Muassasa ogohlantirildi: <b>{escape(b['name'])}</b> (#{b['business_id']}) — "
+                                f"{grace} kun ichida kirilmasa o'chiriladi")
         except Exception:
             log.exception("Faolsizlik: muassasa %s", b["business_id"])
 
     for u in users:
         try:
+            name = u["full_name"] or "Ismsiz"
+            who = f"{name} ({u['phone']})"
+            jobs = u["directors"] or []        # xodim bo'lsa: ishlaydigan muassasalari va ularning direktorlari
+            if jobs and all(j["business_id"] in chain_ids for j in jobs):
+                continue
+            where = ", ".join(f"«{j['business']}»" for j in jobs)
+            kind = f"xodim, {where}" if jobs else "mijoz"
             if u["stage"] == "purge":
                 if not s.inactivity_purge_enabled:
                     continue
                 with worker_session() as db:
                     ok = db.scalar(text("SELECT app.purge_inactive_user(:u, :d, :g)"), {"u": u["user_id"], "d": days, "g": grace})
                     db.commit()
-                out["user_purged"] += bool(ok)
+                if not ok:
+                    continue
+                out["user_purged"] += 1
+                tg(u["chat_id"], f"🗑 Chronix hisobingizga {days + grace} kundan beri kirilmagani uchun hisobingiz va "
+                                 f"shaxsiy ma'lumotlaringiz o'chirildi. Xohlasangiz, qaytadan ro'yxatdan o'tishingiz mumkin: {s.site_url}")
+                for j in jobs:
+                    tg(j.get("chat_id"), f"🗑 «{j['business']}» xodimi {who} {days + grace} kun kirmagani uchun Chronix "
+                                         f"hisobi o'chirildi. Kerak bo'lsa, panelda qayta qo'shishingiz mumkin.")
+                sa_lines.append(f"🗑 Hisob o'chirildi: {escape(who)} — {escape(kind)}")
             else:
                 body = (f"⚠️ Chronix hisobingizga {days} kundan beri kirilmagan. {grace} kun ichida kirmasangiz, hisobingiz "
                         f"va shaxsiy ma'lumotlaringiz o'chiriladi.\nSaqlab qolish uchun ilovani oching yoki kiring: "
-                        f"{s.business_panel_url if u['is_staff'] else s.site_url}")
+                        f"{s.business_panel_url if jobs else s.site_url}")
                 with worker_session() as db:
                     db.execute(text("SELECT app.inactivity_warn_user(:u, :t)"), {"u": u["user_id"], "t": body})
                     db.commit()
-                if u["chat_id"]:
-                    telegram_bot.send_message(u["chat_id"], body)
+                tg(u["chat_id"], body)
+                for j in jobs:
+                    tg(j.get("chat_id"), f"⚠️ «{j['business']}» xodimi {who} {days} kundan beri Chronix'ga kirmagan. "
+                                         f"{grace} kun ichida kirmasa, hisobi o'chiriladi.")
                 out["user_warned"] += 1
+                sa_lines.append(f"⚠️ Hisob ogohlantirildi: {escape(who)} — {escape(kind)}")
         except Exception:
             log.exception("Faolsizlik: hisob %s", u["user_id"])
 
-    parts = []
-    if purged_b:
-        parts.append(f"🗑 <b>O'chirildi</b> ({days}+{grace} kun hech kim kirmadi):\n" + "\n".join(purged_b))
-    if warned_b:
-        parts.append(f"⚠️ <b>Ogohlantirildi</b> — {grace} kun ichida kirilmasa o'chiriladi:\n" + "\n".join(warned_b))
-    if out["user_warned"] or out["user_purged"]:
-        parts.append(f"👤 Hisoblar: ogohlantirildi {out['user_warned']}, o'chirildi {out['user_purged']}")
-    if parts:
-        _admin_bot_broadcast("<b>Faolsizlik nazorati</b>\n\n" + "\n\n".join(parts))
+    if sa_lines:
+        for i in range(0, len(sa_lines), 40):  # Telegram 4096 belgi — bo'laklab
+            _admin_bot_broadcast("<b>Faolsizlik nazorati</b>\n\n" + "\n".join(sa_lines[i:i + 40]))
     return out
 
 

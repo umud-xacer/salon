@@ -85,7 +85,7 @@ def test_business_warned_then_purged_with_its_people(client, superadmin, owner_d
     assert out["business_warned"] >= 1 and exists(owner_db, head) and exists(owner_db, branch)
     note = q(owner_db, "SELECT count(DISTINCT user_id) AS n FROM notifications WHERE type = 'inactivity_warning' AND business_id = :b", b=head)
     assert note[0]["n"] == len(dead_chain["people"])
-    assert any(f"#{head})" in t and "Ogohlantirildi" in t for t in tgm.texts(chat))
+    assert any(f"#{head})" in t and "Muassasa ogohlantirildi" in t for t in tgm.texts(chat))
     assert branch not in [r["business_id"] for r in q(owner_db, "SELECT * FROM app.inactive_businesses(60, 7)")]  # filial alohida emas
 
     worker.inactivity(force=True)                                        # 7 kun o'tmagan — tegilmaydi, qayta ogohlantirmaydi
@@ -102,7 +102,7 @@ def test_business_warned_then_purged_with_its_people(client, superadmin, owner_d
         assert st["status"] == "deleted" and st["phone"].startswith("+9980") and st["full_name"] == ""
     assert status(owner_db, shared)["status"] == "active"                # boshqa muassasada ishlaydi
     assert exists(owner_db, other["id"])
-    assert any(f"#{head}" in t and "O'chirildi" in t for t in tgm.texts(chat))
+    assert any(f"#{head}" in t and "Muassasa o'chirildi" in t for t in tgm.texts(chat))
 
 
 def test_any_member_login_saves_business(client, owner_db, dead_chain):  # noqa: F811
@@ -162,3 +162,64 @@ def test_functions_closed_to_api(client):
         with api_session(t["user"]["id"]) as db:
             with pytest.raises(Exception, match="permission denied"):
                 db.execute(text(sql))
+
+
+@pytest.fixture()
+def sent(monkeypatch):
+    """Asosiy bot (@ChronixUzBot) xabarlari: chat -> matnlar."""
+    from app.services import telegram_bot
+    box: dict[int, list[str]] = {}
+
+    def fake(chat_id, text_, reply_markup=None, *, raise_blocked=False):
+        box.setdefault(chat_id, []).append(text_)
+        return True
+    monkeypatch.setattr(telegram_bot, "send_message", fake)
+    return box
+
+
+_chat = iter(range(880_000_001, 880_999_999))
+
+
+def tg_link(owner_db, uid):
+    chat = next(_chat)
+    q(owner_db, "INSERT INTO user_identities (user_id, provider, subject, chat_id) VALUES (:u, 'telegram', :s, :c)",
+      u=uid, s=str(chat), c=chat)
+    return chat
+
+
+def test_staff_warning_and_purge_reach_all_three(client, superadmin, owner_db, tgm, sent):  # noqa: F811
+    admin_chat = link(client, MAIN)
+    biz = create_business(client, superadmin)
+    owner = biz["owner"]["user"]["id"]
+    staff = add_member(client, biz, "staff")["tokens"]["user"]["id"]
+    owner_chat, staff_chat = tg_link(owner_db, owner), tg_link(owner_db, staff)
+    name = q(owner_db, "SELECT full_name FROM users WHERE id = :u", u=staff)[0]["full_name"]
+    age_people(owner_db, [staff])
+
+    worker.inactivity(force=True)
+    assert any("60 kundan beri kirilmagan" in t for t in sent[staff_chat])                 # o'zi
+    assert any("xodimi" in t and name in t and "o'chiriladi" in t for t in sent[owner_chat])  # direktori
+    assert any("Hisob ogohlantirildi" in t and name in t for t in tgm.texts(admin_chat))     # Super Admin
+
+    shift_warning(owner_db, user=staff)
+    worker.inactivity(force=True)
+    assert status(owner_db, staff)["status"] == "deleted"
+    assert any("hisobingiz va shaxsiy ma'lumotlaringiz o'chirildi" in t for t in sent[staff_chat])
+    assert any("xodimi" in t and name in t and "o'chirildi" in t for t in sent[owner_chat])
+    assert any("Hisob o'chirildi" in t and name in t for t in tgm.texts(admin_chat))
+
+
+def test_business_purge_reaches_director_and_superadmin(client, owner_db, dead_chain, tgm, sent):  # noqa: F811
+    admin_chat = link(client, MAIN)
+    head = dead_chain["head"]
+    director_chat = tg_link(owner_db, head["owner"]["user"]["id"])
+    staff_chat = tg_link(owner_db, dead_chain["staff"]["tokens"]["user"]["id"])
+    worker.inactivity(force=True)
+    assert any("na direktor, na xodimlar kirmagan" in t for t in sent[director_chat])
+    assert len(sent[staff_chat]) == 1                                  # muassasa xabari; alohida "xodim" xabari takrorlanmaydi
+    assert any("Muassasa ogohlantirildi" in t and f"#{head['id']})" in t for t in tgm.texts(admin_chat))
+    shift_warning(owner_db, biz=head["id"])
+    worker.inactivity(force=True)
+    assert not exists(owner_db, head["id"])
+    assert any("o'chirildi" in t for t in sent[director_chat]) and any("o'chirildi" in t for t in sent[staff_chat])
+    assert any("Muassasa o'chirildi" in t and f"#{head['id']}" in t for t in tgm.texts(admin_chat))
