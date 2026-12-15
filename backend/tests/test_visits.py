@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.db.session import api_session
-from tests.conftest import add_member, auth_header, create_business, new_phone
+from tests.conftest import add_member, auth_header, create_business, new_phone, without_business_hours
 from tests.test_appointments import at
 from tests.test_schedule import day_from_today, new_master
 
@@ -46,7 +46,7 @@ def service(client, biz, name, price, category=None):
 
 @pytest.fixture()
 def biz(client, superadmin):
-    return create_business(client, superadmin, modules=("booking", "finance", "payroll"))
+    return without_business_hours(create_business(client, superadmin, modules=("booking", "finance", "payroll")))
 
 
 @pytest.fixture()

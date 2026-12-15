@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.db.session import api_session
-from tests.conftest import add_member, auth_header, create_business, new_phone
+from tests.conftest import add_member, auth_header, create_business, new_phone, without_business_hours
 
 TZ = "+05:00"                 # Asia/Tashkent
 ALL_WEEK = [{"weekday": d, "start_time": "09:00", "end_time": "18:00",
@@ -65,7 +65,7 @@ def slots(client, member, service, day, **params):
 
 @pytest.fixture(scope="module")
 def biz(client, superadmin):
-    return create_business(client, superadmin)
+    return without_business_hours(create_business(client, superadmin))
 
 
 def test_schedule_round_trip_with_breaks(client, biz):

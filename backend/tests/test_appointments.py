@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.db.session import api_session
-from tests.conftest import add_member, auth_header, create_business, new_phone, otp_login
+from tests.conftest import add_member, auth_header, create_business, new_phone, otp_login, without_business_hours
 from tests.test_schedule import TZ, day_from_today, new_master, new_service, slots, url
 
 API = "/api/v1/appointments"
@@ -31,7 +31,7 @@ def book(client, tokens, master, service, day, clock, **extra):
 
 @pytest.fixture(scope="module")
 def biz(client, superadmin):
-    return create_business(client, superadmin)
+    return without_business_hours(create_business(client, superadmin))
 
 
 @pytest.fixture()

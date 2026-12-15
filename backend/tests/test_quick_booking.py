@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 
 from app.db.session import api_session, worker_session
-from tests.conftest import add_member, auth_header, create_business, new_phone
+from tests.conftest import add_member, auth_header, create_business, new_phone, without_business_hours
 from tests.test_appointments import at
 from tests.test_reception_mode import pay, url
 from tests.test_schedule import day_from_today, new_master, new_service
@@ -17,7 +17,7 @@ ALWAYS = [{"weekday": d, "start_time": "00:00", "end_time": "23:59"} for d in ra
 
 @pytest.fixture()
 def biz(client, superadmin):
-    return create_business(client, superadmin, modules=("booking", "finance", "payroll"))
+    return without_business_hours(create_business(client, superadmin, modules=("booking", "finance", "payroll")))
 
 
 @pytest.fixture()

@@ -140,3 +140,15 @@ def approve_location(client, superadmin, business_id):
     q = next(b["location_request"]["id"] for b in rows if b["id"] == business_id)
     r = client.post(f"/api/v1/superadmin/location-requests/{q}/approve", headers=h)
     assert r.status_code == 204, r.text
+
+
+def without_business_hours(business: dict) -> dict:
+    """Muassasa ish vaqtisiz: bron faqat usta jadvali bo'yicha (sql/096 dagi qoida). Usta jadvalini tekshiradigan
+    eski testlar kun/soatga bog'liq bo'lmasin — aks holda tunda yoki yakshanbada yiqilardi (2026-12-16)."""
+    from sqlalchemy import text as _text
+    from app.core.config import get_settings
+    eng = create_engine(get_settings().migration_database_url)
+    with eng.begin() as c:
+        c.execute(_text("DELETE FROM business_hours WHERE business_id = :b"), {"b": business["id"]})
+    eng.dispose()
+    return business

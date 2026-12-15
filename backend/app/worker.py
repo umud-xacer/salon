@@ -469,6 +469,59 @@ def send_superadmin_bot() -> int:
     return len(due) + len(closed)
 
 
+def purge_auth() -> int:
+    """Eskirgan kirish tokenlari va SMS kodlari (sql/098)."""
+    with worker_session() as db:
+        count = db.scalar(text("SELECT app.purge_auth_leftovers()"))
+        db.commit()
+    return count
+
+def subscription_alerts() -> int:
+    """Obuna 3 kun ichida tugaydi / tugadi va muassasa yashirildi — Super Admin botiga bitta xabar (sql/098).
+    Hech bir chatga ketmasa belgilanmaydi: keyingi aylanishda qayta urinadi."""
+    from html import escape
+
+    from app.services import telegram_bot
+    from app.services.auth_service import superadmin_extra_phones
+    if get_settings().superadmin_bot_token is None:
+        return 0
+    with worker_session() as db:
+        due = db.execute(text("SELECT * FROM app.subscription_alerts_due()")).mappings().all()
+        chats = [r[0] for r in db.execute(text("SELECT chat_id FROM app.superadmin_bot_chats(:p)"),
+                                          {"p": superadmin_extra_phones()})]
+        db.commit()
+    if not due or not chats:
+        return 0
+    tz = ZoneInfo("Asia/Tashkent")
+
+    def line(r) -> str:
+        when = r["ends_at"].astimezone(tz).strftime("%d.%m %H:%M")
+        phone = f" · {r['owner_phone']}" if r["owner_phone"] else ""
+        return f"• <b>{escape(r['name'])}</b> (#{r['business_id']}) — {when}{escape(phone)}"
+    expired = [line(r) for r in due if r["stage"] == "expired"]
+    soon = [line(r) for r in due if r["stage"] == "soon"]
+    parts = []
+    if expired:
+        parts.append("⛔️ <b>Obunasi tugadi</b> — ilova, sayt va xaritadan yashirildi, bron qabul qilinmaydi:\n" + "\n".join(expired))
+    if soon:
+        parts.append("⏳ <b>Obuna 3 kun ichida tugaydi</b>:\n" + "\n".join(soon))
+    body = "\n\n".join(parts) + "\n\nUzaytirish: panel → Muassasalar → Obuna."
+    delivered = 0
+    for chat in chats:
+        try:
+            telegram_bot._call("sendMessage", {"chat_id": chat, "text": body[:4000], "parse_mode": "HTML"}, admin=True)
+            delivered += 1
+        except Exception as e:                                    # bloklangan yoki tarmoq — boshqa chatlarga baribir
+            log.warning("Obuna ogohlantirishi chat %s ga ketmadi: %s", chat, e)
+    if delivered:
+        with worker_session() as db:
+            db.execute(text("SELECT app.subscription_alerts_sent(:b, :e, :s)"),
+                       {"b": [r["business_id"] for r in due], "e": [r["ends_at"] for r in due],
+                        "s": [r["stage"] for r in due]})
+            db.commit()
+    return len(due) if delivered else 0
+
+
 def run_once() -> dict:
     expired = expire_subscriptions()
     auto_cancelled = expire_pending()      # eslatmadan oldin: bekor bo'lgan bronga eslatma ketmasin
@@ -478,13 +531,15 @@ def run_once() -> dict:
     auto = auto_messages()
     trials = trial_watch()
     purge_events()
+    purge_auth()
     resolve_locations()
     broadcast_telegram()
     pushes = send_pushes()                 # yetkazilmagan eslatma shu aylanishda ogohlantirishga aylansin
     alerts = raise_alerts()
     telegram = send_staff_telegram()
     logins = send_superadmin_logins()
-    return {"superadmin_bot": send_superadmin_bot(), "superadmin_logins": logins, "staff_telegram": telegram, "expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
+    subs = subscription_alerts()
+    return {"superadmin_bot": send_superadmin_bot(), "superadmin_logins": logins, "subscription_alerts": subs, "staff_telegram": telegram, "expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
             "unconfirmed": unconfirmed,
             "pushes": pushes + send_pushes()}
 
