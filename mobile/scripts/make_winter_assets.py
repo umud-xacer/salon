@@ -202,3 +202,77 @@ prev.alpha_composite(out)
 import os
 prev.convert("RGB").save(os.environ.get("WINTER_PREVIEW", "/dev/null.jpg"), quality=90) if os.environ.get("WINTER_PREVIEW") else None
 print("ok", (x0, x1, start))
+
+
+# ── Qishki ilova ikonkasi (TZ 2026-12-15): python scripts/make_winter_assets.py icons ─────────
+# Oddiy ikonkalar avval assets/brand/classic/ ga saqlanadi; Yangi yildan keyin qaytarish:
+#   python scripts/make_winter_assets.py classic
+# Ikonka APK ichida — o'zgarishi uchun yangi EAS build kerak (OTA bilan kelmaydi).
+import shutil
+import sys
+
+ICONS = ["icon.png", "android-icon-foreground.png", "android-icon-background.png",
+         "android-icon-monochrome.png", "favicon.png"]
+BGC = (1, 13, 73)
+
+
+def winter_background(size):
+    """To'q ko'k fon, markazda yumshoq ko'k nur va mayda qor zarralari."""
+    bg = Image.new("RGBA", (size, size), BGC + (255,))
+    glow = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(glow).ellipse((size * 0.18, size * 0.16, size * 0.82, size * 0.8), fill=150)
+    glow = glow.filter(ImageFilter.GaussianBlur(size * 0.12))
+    bg.paste((24, 72, 190, 255), (0, 0), glow)
+    rnd = random.Random(11)
+    dots = ImageDraw.Draw(bg)
+    for _ in range(46):
+        x, y = rnd.uniform(0, size), rnd.uniform(0, size)
+        if math.hypot(x - size / 2, y - size / 2) < size * 0.2:      # soat ichida zarra yo'q — millar toza ko'rinsin
+            continue
+        r = rnd.choice([1.6, 2.2, 3, 4]) * size / 1024
+        dots.ellipse((x - r, y - r, x + r, y + r), fill=(235, 243, 255, rnd.randint(90, 210)))
+    return bg
+
+
+def winter_mark(px):
+    """C + soat (splash-icon.png) va qor qatlami (winter-mark.png) — bitta kadrda."""
+    m = Image.open("assets/splash-icon.png").convert("RGBA")
+    m.alpha_composite(Image.open("assets/brand/winter-mark.png").convert("RGBA"))
+    return m.resize((px, px), Image.LANCZOS)
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "classic":
+    for f in ICONS:
+        shutil.copy(f"assets/brand/classic/{f}", f"assets/{f}")
+    print("oddiy ikonkalar qaytarildi")
+elif len(sys.argv) > 1 and sys.argv[1] == "icons":
+    import os
+    os.makedirs("assets/brand/classic", exist_ok=True)
+    for f in ICONS:
+        if not os.path.exists(f"assets/brand/classic/{f}"):
+            shutil.copy(f"assets/{f}", f"assets/brand/classic/{f}")
+    # iOS / umumiy: 1024, belgi 700 (oddiy ikonkadagi bilan bir xil o'lcham va joy)
+    icon = winter_background(1024)
+    icon.alpha_composite(winter_mark(720), (152, 156))
+    icon.convert("RGB").save("assets/icon.png")
+    icon.convert("RGB").resize((48, 48), Image.LANCZOS).save("assets/favicon.png")
+    # Android adaptive: belgi markaziy 66% xavfsiz zonada (600 — oddiy ikonkadagidek)
+    # Qor qalpoqchasi belgini yuqoriga cho'zadi — dumaloq niqobda chetga tegmasligi uchun 560 va biroz pastda
+    FG, FX, FY = 560, 232, 246
+    fg = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+    fg.alpha_composite(winter_mark(FG), (FX, FY))
+    fg.save("assets/android-icon-foreground.png")
+    winter_background(1024).convert("RGB").save("assets/android-icon-background.png")
+    # Monoxrom (Android 13+ mavzuli ikonkalar): C + qor qalpoqchasi siluyeti
+    # oddiy monoxrom siluet (soat teshigi bilan) + qor qalpoqchasi va shoxcha siluyeti
+    classic = Image.open("assets/brand/classic/android-icon-monochrome.png").convert("RGBA").crop((212, 212, 812, 812))
+    cap_a = Image.open("assets/brand/winter-mark.png").convert("RGBA").getchannel("A").resize((FG, FG), Image.LANCZOS)
+    cap_a = ImageChops.subtract(cap_a, ring_a.resize((FG, FG), Image.LANCZOS))   # faqat C dan tashqaridagi qor
+    cap_a = cap_a.point(lambda v: 255 if v > 140 else 0).filter(ImageFilter.GaussianBlur(2)).point(lambda v: 255 if v > 128 else 0).filter(ImageFilter.GaussianBlur(0.8))
+    sil = ImageChops.lighter(classic.resize((FG, FG), Image.LANCZOS).getchannel("A"), cap_a)
+    mono = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+    white = Image.new("RGBA", (FG, FG), (255, 255, 255, 255))
+    white.putalpha(sil)
+    mono.alpha_composite(white, (FX, FY))
+    mono.save("assets/android-icon-monochrome.png")
+    print("qishki ikonkalar yozildi")
