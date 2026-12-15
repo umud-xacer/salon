@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_public_db
 from app.core.cache import grid, public_cache, ttl
 from app.core.config import get_settings
-from app.schemas.catalog import (BranchOut, BusinessCard, BusinessDetail, CategoryOut, HoursOut, NearbyOut, ProductCategory,
+from app.schemas.catalog import (BranchOut, BusinessCard, BusinessDetail, CategoryOut, CityOut, HoursOut, NearbyOut, ProductCategory,
                                  PublicProduct, PublicProducts,
                                  ServiceGroupOut, ServiceOut, StaffOut)
 from app.schemas.schedule import SlotsOut
@@ -117,6 +117,49 @@ def categories(db: Session = Depends(get_public_db)):
                                "ORDER BY sort_order, id"))
         return [CategoryOut(**r) for r in rows.mappings()]
     return public_cache.get_or_set(("categories",), ttl(10), load)
+
+
+# Viloyat markazlari va yirik shaharlar. Bazadagi "city" matni aralash ("Sergeli tumani", bo'sh) — shuning uchun shahar
+# joyidan aniqlanadi: markazdan MAX_RADIUS_M ichidagi ko'rinadigan muassasalar (qidiruvning "Butun shahar" radiusi).
+CITIES = (
+    ("toshkent", "Toshkent", "Ташкент", 41.3111, 69.2797),
+    ("samarqand", "Samarqand", "Самарканд", 39.6542, 66.9597),
+    ("buxoro", "Buxoro", "Бухара", 39.7681, 64.4556),
+    ("qarshi", "Qarshi", "Карши", 38.8606, 65.7891),
+    ("shahrisabz", "Shahrisabz", "Шахрисабз", 39.0578, 66.8342),
+    ("termiz", "Termiz", "Термез", 37.2242, 67.2783),
+    ("navoiy", "Navoiy", "Навои", 40.0844, 65.3792),
+    ("jizzax", "Jizzax", "Джизак", 40.1158, 67.8422),
+    ("guliston", "Guliston", "Гулистан", 40.4897, 68.7842),
+    ("andijon", "Andijon", "Андижан", 40.7821, 72.3442),
+    ("namangan", "Namangan", "Наманган", 40.9983, 71.6726),
+    ("fargona", "Farg'ona", "Фергана", 40.3864, 71.7864),
+    ("qoqon", "Qo'qon", "Коканд", 40.5286, 70.9425),
+    ("urganch", "Urganch", "Ургенч", 41.5500, 60.6333),
+    ("nukus", "Nukus", "Нукус", 42.4600, 59.6100),
+)
+
+
+@router.get("/cities", response_model=list[CityOut])
+def cities(db: Session = Depends(get_public_db)):
+    """Muassasasi bor shaharlar (ko'pi birinchi). Joylashuv tanlovi uchun — yangi shaharda muassasa ochilsa o'zi chiqadi."""
+    def load():
+        values = ", ".join(f"(:s{i}, :u{i}, :r{i}, :a{i}, :o{i})" for i in range(len(CITIES)))
+        params = {"r_m": MAX_RADIUS_M}
+        for i, (slug, uz, ru, lat, lng) in enumerate(CITIES):
+            params.update({f"s{i}": slug, f"u{i}": uz, f"r{i}": ru, f"a{i}": lat, f"o{i}": lng})
+        rows = db.execute(text(f"""
+            SELECT t.slug, t.name_uz, t.name_ru, t.lat, t.lng, n.count
+              FROM (VALUES {values}) AS t(slug, name_uz, name_ru, lat, lng)
+             CROSS JOIN LATERAL (
+                   SELECT count(*)::int AS count FROM businesses b
+                    WHERE {_PUBLIC_WHERE}
+                      AND ST_DWithin(b.location, ST_SetSRID(ST_MakePoint(t.lng, t.lat), 4326)::geography, :r_m)) n
+             WHERE n.count > 0
+             ORDER BY n.count DESC, t.name_uz
+        """), params).mappings()
+        return [CityOut(**r) for r in rows]
+    return public_cache.get_or_set(("cities",), ttl(5), load)
 
 
 @router.get("/businesses/nearby", response_model=NearbyOut)

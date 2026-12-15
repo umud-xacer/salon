@@ -180,3 +180,19 @@ def test_mobile_client_hides_clinic_kind(client, city, superadmin, monkeypatch):
     assert client.get(f"{API}/businesses/{tooth['slug']}", headers={"X-Chronix-Client": "web"}).status_code == 200
     monkeypatch.setattr(get_settings(), "mobile_hidden_kinds", "")
     assert client.get(f"{API}/businesses/{tooth['slug']}", headers=MOBILE).status_code == 200
+
+
+def test_cities_counts_match_whole_city_search(client, city):
+    """Joylashuv tanlovi: muassasasi bor shaharlar; soni "Butun shahar bo'yicha" qidiruvi bilan bir xil."""
+    from app.core.cache import public_cache
+    public_cache.clear()
+    r = client.get(f"{API}/cities")
+    assert r.status_code == 200, r.text
+    rows = {c["slug"]: c for c in r.json()}
+    sam = rows["samarqand"]
+    assert (sam["name_uz"], sam["name_ru"], sam["lat"], sam["lng"]) == ("Samarqand", "Самарканд", LAT, LNG)
+    assert sam["count"] == nearby(client, radius_m=50000, limit=100)["total"] >= 3      # yashirin/bloklangan sanalmaydi
+    assert all(c["count"] > 0 for c in r.json())                                         # bo'sh shahar ro'yxatda yo'q
+    assert "nukus" not in rows
+    counts = [c["count"] for c in r.json()]
+    assert counts == sorted(counts, reverse=True)

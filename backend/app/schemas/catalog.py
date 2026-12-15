@@ -18,6 +18,16 @@ def _https(v: HttpUrl | None) -> str | None:
 
 
 # ─── Ochiq katalog ──────────────────────────────────────────────────────────
+class CityOut(BaseModel):
+    """Qidiruvdagi joylashuv tanlovi: muassasasi bor shahar (markazidan 50 km — "Butun shahar bo'yicha" bilan bir xil)."""
+    slug: str
+    name_uz: str
+    name_ru: str
+    lat: float
+    lng: float
+    count: int
+
+
 class CategoryOut(BaseModel):
     id: int
     slug: str
