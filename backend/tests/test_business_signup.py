@@ -299,10 +299,12 @@ def test_weak_password_is_clear_422_not_500(client, bot):
     body = {"signup_token": v["signup_token"], "full_name": "Dilnoza Karimova", "category_id": 1, "team_size": "2-5",
             "business_name": "Dilnoza Beauty", "region": "Qashqadaryo viloyati", "city": "Qarshi",
             "address": "Mustaqillik ko'chasi, 5", "contact_phone": "+998 20 010 46 66", "lat": 38.86, "lng": 65.79}
-    for pw in ("faqatharflar", "1234567890"):
+    from app.core.security import PW_LETTER_DIGIT, PW_ONLY_ENGLISH
+    for pw, msg in (("faqatharflar", PW_LETTER_DIGIT), ("1234567890", PW_LETTER_DIGIT),
+                    ("пароль12345", PW_ONLY_ENGLISH), ("parolЖ12345", PW_ONLY_ENGLISH), ("ўзбек12345", PW_ONLY_ENGLISH)):
         r = client.post(f"{API}/onboarding/signup", json=body | {"password": pw})
         assert r.status_code == 422, r.text
-        assert r.json()["detail"] == {"code": "weak_password", "message": "Parolda harf va raqam bo'lishi shart"}
+        assert r.json()["detail"] == {"code": "weak_password", "message": msg}
     # Hisob ochilmagan — to'g'ri parol bilan shu token ishlaydi; telefon bo'shliq bilan yozilgan bo'lsa ham
     r = client.post(f"{API}/onboarding/signup", json=body | {"password": PW})
     assert r.status_code == 201, r.text
@@ -328,3 +330,12 @@ def test_change_password_weak_is_422(client):
     tokens = otp_login(client, new_phone())
     r = client.post(f"{API}/auth/password", headers=auth_header(tokens), json={"new_password": "faqatharflar"})
     assert r.status_code == 422
+
+
+def test_password_rule_english_letters_and_digit():
+    from app.core.security import validate_password_strength as v
+    for ok in ("Salom2026", "abc12345", "A1b2c3d4", "o'g'il2026!", "Pass-word_9 x"):
+        v(ok)
+    for bad in ("12345678", "abcdefgh", "!!!!!!!1", "салом2026", "Salom٢٠٢٦ab", "ҳҳҳҳ1234", "short1"):
+        with pytest.raises(ValueError):
+            v(bad)

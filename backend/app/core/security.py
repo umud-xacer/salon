@@ -46,13 +46,21 @@ def is_uz_phone(phone: str) -> bool:
 
 
 # ─── Parol ──────────────────────────────────────────────────────────────────
+PW_ONLY_ENGLISH = "Parolda faqat ingliz harflari (A-Z, a-z) bo'lsin — kirill yoki boshqa harflar ishlatilmaydi"
+PW_LETTER_DIGIT = "Parolda kamida bitta ingliz harfi (A-Z) va bitta raqam (0-9) bo'lsin"
+
+
 def validate_password_strength(password: str) -> None:
+    """YANGI parol qoidasi (kirishda emas — mavjud parollar faqat hash bilan tekshiriladi).
+    Harflar faqat ingliz alifbosidan; kamida bitta harf va bitta raqam; belgilar (!@#-_ ...) mumkin."""
     if len(password) < 8:
         raise ValueError("Parol kamida 8 belgidan iborat bo'lsin")
     if len(password) > 128:
         raise ValueError("Parol juda uzun")
-    if not (re.search(r"[A-Za-z]", password) and re.search(r"\d", password)):
-        raise ValueError("Parolda harf va raqam bo'lishi shart")
+    if any((ch.isalpha() or ch.isdigit()) and not ch.isascii() for ch in password):
+        raise ValueError(PW_ONLY_ENGLISH)
+    if not (re.search(r"[A-Za-z]", password) and re.search(r"[0-9]", password)):
+        raise ValueError(PW_LETTER_DIGIT)
 
 
 def hash_password(password: str) -> str:

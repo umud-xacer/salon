@@ -5,7 +5,7 @@ import { api, json, loginWithPassword } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { Modal } from "./Modal";
 import { Button, ErrorNote, inputClass } from "./ui";
-import { PasswordField } from "./PasswordField";
+import { checkNewPassword, PasswordField, PasswordHint } from "./PasswordField";
 
 import { t } from "../i18n";
 export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
@@ -68,9 +68,10 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
           required
           minLength={8}
           value={newPassword}
+          onInput={checkNewPassword}
           onChange={(e) => setNewPassword(e.target.value)}
         />
-        <span className="mt-1 block text-xs text-muted">{t("Kamida 8 belgi, harf va raqam bilan.")}</span>
+        <PasswordHint value={newPassword} />
       </label>
       <label className="block text-sm">
         {t("Yangi parolni takrorlang")}

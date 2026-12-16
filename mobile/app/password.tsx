@@ -7,6 +7,7 @@ import { useAuth } from '../src/auth';
 import { Button, ErrorText, Field, ScreenScroll, useShared } from '../src/ui';
 
 import { t } from "../src/i18n";
+import { passwordProblem, passwordRuleText } from "../src/password";
 type Mode = 'login' | 'forgot' | 'reset';
 
 export default function Password() {
@@ -29,7 +30,7 @@ export default function Password() {
     try {
       await action();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("Xatolik yuz berdi"));
+      setError(e instanceof ApiError ? t(e.message) : e instanceof Error && e.message ? e.message : t("Xatolik yuz berdi"));
     } finally {
       setBusy(false);
     }
@@ -48,6 +49,8 @@ export default function Password() {
   });
 
   const reset = () => run(async () => {
+    const bad = password ? passwordProblem(password) : t("Parol kamida 8 belgidan iborat bo'lsin");
+    if (bad) throw new Error(bad);
     await api('/auth/password/reset', { method: 'POST', body: { phone, code, new_password: password } });
     setMode('login');
     setPassword('');
@@ -59,7 +62,8 @@ export default function Password() {
       <Field label={t("Telefon raqam")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
       {mode === 'reset' && <Field label={t("Tasdiqlash kodi")} value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} />}
       {mode !== 'forgot' && (
-        <Field label={mode === 'reset' ? t("Yangi parol") : t("Parol")} value={password} onChangeText={setPassword} secureTextEntry />
+        <Field label={mode === 'reset' ? t("Yangi parol") : t("Parol")} value={password} onChangeText={setPassword} secureTextEntry
+          autoCapitalize="none" hint={mode === 'reset' ? passwordProblem(password) ?? passwordRuleText() : undefined} />
       )}
       <ErrorText text={error} />
       {info && <Text style={[shared.muted, { marginBottom: 10 }]}>{info}</Text>}

@@ -9,6 +9,7 @@ import { useAuth } from '../src/auth';
 import { Button, Card, ErrorText, Field, ScreenScroll, useShared, useType } from '../src/ui';
 
 import { t } from "../src/i18n";
+import { passwordProblem, passwordRuleText } from "../src/password";
 export default function ChangePassword() {
   const { me, signIn, signOut } = useAuth();
   const shared = useShared();
@@ -25,8 +26,9 @@ export default function ChangePassword() {
       setError(t("Yangi parollar bir xil emas"));
       return;
     }
-    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {   // server ham shuni tekshiradi
-      setError(t("Parol kamida 8 belgi, harf va raqamdan iborat bo'lsin"));
+    const bad = newPassword ? passwordProblem(newPassword) : t("Parol kamida 8 belgidan iborat bo'lsin");   // server ham shuni tekshiradi
+    if (bad) {
+      setError(bad);
       return;
     }
     setBusy(true);
@@ -59,12 +61,12 @@ export default function ChangePassword() {
     <ScreenScroll>
       <Card>
         <Text style={[type.small, { marginBottom: 12 }]}>
-          {t("Kamida 8 belgi, harf va raqam bo'lsin. Avval parol qo'ymagan bo'lsangiz, joriy parolni bo'sh qoldiring.")}
+          {t("Avval parol qo'ymagan bo'lsangiz, joriy parolni bo'sh qoldiring.")}
         </Text>
         <Field label={t("Joriy parol")} value={oldPassword} onChangeText={setOldPassword} secureTextEntry
           autoComplete="current-password" />
         <Field label={t("Yangi parol")} value={newPassword} onChangeText={setNewPassword} secureTextEntry
-          autoComplete="new-password" />
+          autoComplete="new-password" autoCapitalize="none" hint={passwordProblem(newPassword) ?? passwordRuleText()} />
         <Field label={t("Yangi parolni takrorlang")} value={repeat} onChangeText={setRepeat} secureTextEntry
           autoComplete="new-password" />
         <ErrorText text={error} />

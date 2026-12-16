@@ -12,7 +12,7 @@ import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { FaceCare } from "../components/icons/FaceCare";
 import { LocateAddress, type Point } from "../components/LocateAddress";
-import { PasswordField } from "../components/PasswordField";
+import { checkNewPassword, PasswordField, PasswordHint, passwordProblem } from "../components/PasswordField";
 import { ErrorNote, Logo } from "../components/ui";
 import { getLang, LangSwitch, t } from "../i18n";
 
@@ -115,9 +115,7 @@ export function SignupPage() {
   }
 
   // Yangi parol qoidasi (backend validate_password_strength bilan bir xil); mavjud hisob paroli faqat tekshiriladi
-  const pwRule = verified?.has_password ? null
-    : password.length < 8 ? t("Parol kamida 8 belgidan iborat bo'lsin")
-    : !(/[A-Za-z]/.test(password) && /\d/.test(password)) ? t("Parolda harf va raqam bo'lishi shart") : null;
+  const pwRule = verified?.has_password ? null : passwordProblem(password);
   const canNext = [
     !!verified,
     fullName.trim().length >= 2 && password.length >= 8 && !pwRule,
@@ -233,14 +231,10 @@ export function SignupPage() {
               <label className="block text-sm font-medium text-slate-700">
                 {verified?.has_password ? t("Joriy parolingiz") : t("Parol (kamida 8 belgi)")}
                 <PasswordField className={field} value={password} onChange={(e) => setPassword(e.target.value)}
-                  autoComplete={verified?.has_password ? "current-password" : "new-password"} minLength={8} required />
+                  autoComplete={verified?.has_password ? "current-password" : "new-password"} minLength={8} required
+                  onInput={verified?.has_password ? undefined : checkNewPassword} />
               </label>
-              {!verified?.has_password && password.length > 0 && pwRule && (
-                <p className="text-[13px] text-amber-700">{pwRule}</p>
-              )}
-              {!verified?.has_password && password.length === 0 && (
-                <p className="text-[13px] text-slate-500">{t("Kamida 8 belgi: harf va raqam aralash")}</p>
-              )}
+              {!verified?.has_password && <PasswordHint value={password} />}
               {verified?.has_password && (
                 <p className="text-[13px] text-slate-500">{t("Bu raqam bilan hisob bor — o'sha parolni kiriting.")}</p>
               )}

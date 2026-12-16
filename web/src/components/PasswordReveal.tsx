@@ -7,6 +7,7 @@ import { api } from "../api/client";
 import type { PasswordStatus } from "../api/types";
 
 import { t } from "../i18n";
+import { checkNewPassword, PasswordHint } from "./PasswordField";
 // Tasodifiy vaqtinchalik parol: crypto, chalkashtiradigan belgilarsiz (l/1, O/0)
 export function generatePassword() {
   const letters = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -79,15 +80,15 @@ export function PasswordInput({ value, onChange, required = false, label }: {
       <span className="mt-1 flex gap-2">
         <input className="w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2 font-mono text-sm outline-none focus:border-primary"
           required={required} minLength={8} maxLength={128} autoComplete="off" spellCheck={false}
-          placeholder={required ? "" : t("Bo'sh qolsa — keyin beriladi")} value={value} onChange={(e) => onChange(e.target.value)} />
+          placeholder={required ? "" : t("Bo'sh qolsa — keyin beriladi")} value={value} onInput={checkNewPassword}
+          onChange={(e) => onChange(e.target.value)} />
         <button type="button" onClick={() => onChange(generatePassword())}
           className="shrink-0 rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium hover:bg-page">
           {t("Yaratish")}
         </button>
       </span>
-      <span className="mt-1 block text-xs text-muted">
-        {t("Kamida 8 belgi, harf va raqam. Siz bergan parol ko'z tugmasi bilan ko'rinadi.")}
-      </span>
+      <PasswordHint value={value} />
+      <span className="mt-0.5 block text-xs text-muted">{t("Siz bergan parol ko'z tugmasi bilan ko'rinadi.")}</span>
     </label>
   );
 }

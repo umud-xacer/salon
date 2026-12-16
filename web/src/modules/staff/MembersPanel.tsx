@@ -12,6 +12,7 @@ import { Modal } from "../../components/Modal";
 import { Badge, Button, Empty, ErrorNote, inputClass, PasswordBadge, Spinner, Tabs } from "../../components/ui";
 import { generatePassword, PasswordInput, PasswordReveal } from "../../components/PasswordReveal";
 import { CredentialsBox } from "../../components/CredentialsBox";
+import { checkNewPassword, PasswordHint } from "../../components/PasswordField";
 import { ScheduleEditor } from "./ScheduleEditor";
 
 import { dyn, t } from "../../i18n";
@@ -422,12 +423,13 @@ function PasswordTab({ businessId, member: m }: { businessId: number; member: Me
       <label className="block text-sm">{t("Yangi parol")}
         <span className="mt-1 flex gap-2">
           <input className={`${inputClass} mt-0 min-w-0 font-mono`} required minLength={8} maxLength={128} autoComplete="off"
-            value={password}
+            value={password} onInput={checkNewPassword}
             onChange={(e) => { setPassword(e.target.value); save.reset(); }} />
           <Button type="button" variant="secondary" onClick={() => { setPassword(generatePassword()); save.reset(); }}>
             {t("Yaratish")}
           </Button>
         </span>
+        <PasswordHint value={password} />
       </label>
       {save.error && <ErrorNote error={save.error} />}
       <div className="flex items-center gap-3">

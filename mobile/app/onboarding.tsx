@@ -8,6 +8,7 @@ import { useAuth } from '../src/auth';
 import { bioAsked, bioKind } from '../src/biometric';
 import { categoryIcon } from '../src/categories';
 import { pick, t } from '../src/i18n';
+import { passwordProblem, passwordRuleText } from '../src/password';
 import { setInterests } from '../src/interests';
 import {
   Avatar, backupPhone, Button, Chip, ErrorText, Field, Icon, makeStyles, maskBirthDate, parseBirthDate, Pressy, Steps, useTheme, useType,
@@ -26,7 +27,7 @@ export default function Onboarding() {
   const [backup, setBackup] = useState('');
   // Keyingi safar raqam + parol bilan tez kirish uchun (ixtiyoriy: Telegram/Google bilan kirganlar bo'sh qoldirishi mumkin)
   const [password, setPassword] = useState('');
-  const passwordOk = !password || (password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password));
+  const passwordBad = passwordProblem(password);
   const [categories, setCategories] = useState<Category[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -42,7 +43,7 @@ export default function Onboarding() {
     const birthDate = birth ? parseBirthDate(birth) : null;
     if (name.trim().length < 2) return setError(t("Ismingizni kiriting"));
     if (birth && !birthDate) return setError(t("Tug'ilgan sanani 03.02.1995 ko'rinishida kiriting"));
-    if (!passwordOk) return setError(t("Parol kamida 8 belgi bo'lsin va unda harf hamda raqam bo'lsin"));
+    if (passwordBad) return setError(passwordBad);
     if (backup && !backupPhone.valid(backup)) return setError(t("Zaxira raqamni to'liq kiriting (9 ta raqam yoki + bilan xorijiy raqam)"));
     setBusy(true);
     setError(null);
@@ -97,7 +98,7 @@ export default function Onboarding() {
           {t("Asosiy raqamingiz javob bermasa, salon shu raqamga qo'ng'iroq qiladi. Kirish uchun ishlatilmaydi.")} {t("Xorijiy raqam bo'lsa, + bilan yozing: +79161234567")}
         </Text>
         <Field label={t("Parol (ixtiyoriy)")} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none"
-          maxLength={128} hint={t("Keyingi safar raqam va parol bilan tez kirasiz. Kamida 8 belgi: harf va raqam.")} />
+          maxLength={128} hint={passwordBad ?? `${t("Keyingi safar raqam va parol bilan tez kirasiz.")} ${passwordRuleText()}`} />
         <View style={{ flexDirection: 'row', marginBottom: 6 }}>
           <Chip label={t("Erkak")} icon="man-outline" active={gender === 'male'} onPress={() => setGender(gender === 'male' ? null : 'male')} />
           <Chip label={t("Ayol")} icon="woman-outline" active={gender === 'female'} onPress={() => setGender(gender === 'female' ? null : 'female')} />
