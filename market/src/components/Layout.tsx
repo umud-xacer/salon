@@ -116,7 +116,8 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <Header />
-      <main className="flex-1">{children}</main>
+      {/* kamida bir ekran: ma'lumot yuklanguncha footer ekranda ko'rinib, keyin pastga "sakramasin" (CLS) */}
+      <main className="min-h-[100svh] flex-1">{children}</main>
       <Footer />
       <AuthModal />
     </div>

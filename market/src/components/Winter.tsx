@@ -94,7 +94,7 @@ export function HeroSnow() {
     };
     const resize = () => {
       const rect = cv.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = Math.min(1.5, window.devicePixelRatio || 1);   // qor uchun 1.5 yetarli — GPU yuki kam
       w = rect.width; h = rect.height;
       cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -127,7 +127,9 @@ export function HeroSnow() {
       draw(now / 1000);
       raf = requestAnimationFrame(tick);
     };
-    const start = () => { if (!raf && visible && !document.hidden && !reduced) { last = 0; raf = requestAnimationFrame(tick); } };
+    let ready = false;    // sahifa yuklangach true bo'ladi (pastda)
+    let disposed = false;
+    const start = () => { if (ready && !disposed && !raf && visible && !document.hidden && !reduced) { last = 0; raf = requestAnimationFrame(tick); } };
     const stop = () => { cancelAnimationFrame(raf); raf = 0; };
 
     resize();
@@ -138,8 +140,12 @@ export function HeroSnow() {
     io.observe(cv);
     const vis = () => (document.hidden ? stop() : start());
     document.addEventListener("visibilitychange", vis);
-    start();
-    return () => { stop(); ro.disconnect(); io.disconnect(); document.removeEventListener("visibilitychange", vis); };
+    // Ochilishda asosiy oqim band — qor sahifa to'liq yuklangach va bo'sh paytda boshlanadi (avval bitta harakatsiz kadr)
+    const go = () => { if (ready) return; ready = true; start(); };
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const later = () => (idle ? idle(go, { timeout: 1500 }) : window.setTimeout(go, 600));
+    if (document.readyState === "complete") later(); else window.addEventListener("load", later, { once: true });
+    return () => { disposed = true; stop(); ro.disconnect(); io.disconnect(); document.removeEventListener("visibilitychange", vis); window.removeEventListener("load", later); };
   }, [winter, reduced]);
 
   if (!winter) return null;

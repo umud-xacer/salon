@@ -74,6 +74,14 @@ export default function Home() {
       </section>
 
       {/* ── Yo'nalishlar ───────────────────────────────────────────────── */}
+      {/* yuklanayotganda — o'sha o'lchamdagi skelet (pastdagi bloklar sakramasin) */}
+      {cats.isPending && (
+        <Section title={t("Yo'nalishlar")} sub={t("Sizga kerakli xizmatni tanlang")}>
+          <div className="no-scrollbar -mx-4 flex gap-4 overflow-hidden px-4 sm:mx-0 sm:grid sm:grid-cols-3 sm:px-0 lg:grid-cols-5" aria-hidden>
+            {Array.from({ length: 5 }, (_, i) => <div key={i} className="aspect-[4/3] w-[44vw] shrink-0 animate-pulse rounded-2xl bg-soft sm:w-auto" />)}
+          </div>
+        </Section>
+      )}
       {!!cats.data?.length && (
         <Section title={t("Yo'nalishlar")} sub={t("Sizga kerakli xizmatni tanlang")}>
           <div className="no-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-3 sm:px-0 lg:grid-cols-5">
