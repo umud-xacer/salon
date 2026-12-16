@@ -137,11 +137,19 @@ def list_signups(status: str = Query("pending", pattern="^(pending|trial|convert
         SELECT s.business_id, b.name AS business_name, b.slug, c.name_uz AS category_name, b.region, b.city,
                b.address, s.contact_phone, s.team_size, u.full_name AS owner_name, u.phone AS owner_phone,
                s.status, s.created_at, s.reviewed_at, s.trial_started_at, s.trial_ends_at, s.sms_day3_at,
-               s.tg_day4_at, s.owner_user_id, app.trial_readiness(s.business_id) AS readiness
+               s.tg_day4_at, s.owner_user_id, app.trial_readiness(s.business_id) AS readiness,
+               -- Ro'yxatdan o'tishda kiritilgan hamma narsa Super Admin'ga: parol (ko'z tugmasi, sql/097) va xaritadagi joy
+               o.id AS owner_member_id, app.password_state(u.id) AS owner_password_status,
+               ST_Y(coalesce(lr.location, b.location)::geometry) AS lat,
+               ST_X(coalesce(lr.location, b.location)::geometry) AS lng,
+               (lr.location IS NOT NULL) AS location_pending
           FROM business_signups s
           JOIN businesses b ON b.id = s.business_id
           JOIN business_categories c ON c.id = b.category_id
           JOIN users u ON u.id = s.owner_user_id
+          LEFT JOIN business_members o ON o.business_id = s.business_id AND o.user_id = s.owner_user_id
+                                      AND o.role = 'owner' AND o.is_active
+          LEFT JOIN business_location_requests lr ON lr.business_id = s.business_id AND lr.status = 'pending'
          WHERE :st = 'all' OR s.status = :st
          ORDER BY s.created_at DESC
          LIMIT 300

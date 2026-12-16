@@ -89,6 +89,11 @@ class SignupAdminOut(BaseModel):
     sms_day3_at: datetime | None
     tg_day4_at: datetime | None
     readiness: Readiness | None
+    owner_member_id: int | None = None
+    owner_password_status: Literal["none", "issued", "temporary", "own"] | None = None
+    lat: float | None = None
+    lng: float | None = None
+    location_pending: bool = False                  # joy hali tasdiqlanmagan ("Lokatsiyalar" tabi)
 
 
 class SignupApproveIn(BaseModel):

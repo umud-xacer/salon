@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { adminApprove, adminLocationRequests, adminReject, adminSignupCount, adminSignups, adminTrialEvents, type Readiness, type SignupAdmin } from "../../api/onboarding";
 import { Modal } from "../../components/Modal";
+import { PasswordReveal } from "../../components/PasswordReveal";
 import { formatDate, formatTime } from "../../components/format";
 import { Badge, Button, Card, Empty, ErrorNote, inputClass, PageTitle, Spinner, Tabs } from "../../components/ui";
 import type { BusinessAdmin } from "../../api/types";
@@ -50,6 +51,26 @@ function Row({ s, onApprove, onReject }: { s: SignupAdmin; onApprove: () => void
             <div><dt className="inline text-muted">{t("Aloqa")}: </dt><dd className="inline">{s.contact_phone ?? "—"}</dd></div>
             <div><dt className="inline text-muted">{t("Manzil")}: </dt><dd className="inline">{s.address ?? "—"}</dd></div>
             <div><dt className="inline text-muted">{t("Ariza")}: </dt><dd className="inline">{when(s.created_at)}</dd></div>
+            <div className="flex flex-wrap items-center gap-1">
+              <dt className="inline text-muted">{t("Parol")}: </dt>
+              <dd className="inline">
+                {s.owner_member_id && s.owner_password_status && s.owner_password_status !== "none"
+                  ? <PasswordReveal businessId={s.business_id} memberId={s.owner_member_id} status={s.owner_password_status} ownVisible />
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="inline text-muted">{t("Xaritada")}: </dt>
+              <dd className="inline">
+                {s.lat != null && s.lng != null ? (
+                  <a className="text-brand hover:underline" target="_blank" rel="noopener noreferrer"
+                    href={`https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lng}#map=17/${s.lat}/${s.lng}`}>
+                    {s.lat.toFixed(5)}, {s.lng.toFixed(5)}
+                  </a>
+                ) : "—"}
+                {s.location_pending && <span className="ml-1 text-xs text-amber-700">({t("tasdiq kutmoqda")})</span>}
+              </dd>
+            </div>
             <div>
               <dt className="inline text-muted">Telegram: </dt>
               <dd className="inline">{s.owner_telegram ? t("bog'langan") : t("bog'lanmagan")}</dd>

@@ -101,3 +101,19 @@ def test_sealed_owner_value_bound_to_user():
     assert secretbox.open_owner(token, 7) == "Parol2026x"
     assert secretbox.open_owner(token, 8) is None
     assert secretbox.open_sealed(token, 7) is None                                # xodim kaliti bilan ochilmaydi
+
+
+def test_signups_list_shows_everything_entered(client, bot, superadmin):
+    """Arizalar: ro'yxatdan o'tishda kiritilgan hamma narsa (parol va xaritadagi joy ham) Super Admin'ga ko'rinadi."""
+    phone = new_phone()
+    s = signup(client, phone, lat=38.8612, lng=65.7893)
+    rows = client.get(f"{API}/superadmin/signups", headers=auth_header(superadmin), params={"status": "all"}).json()
+    row = next(r for r in rows if r["business_id"] == s["business_id"])
+    assert row | {"owner_name": "Dilnoza Karimova", "owner_phone": phone, "team_size": "2-5", "city": "Qarshi",
+                  "region": "Qashqadaryo viloyati", "address": "Mustaqillik ko'chasi, 5",
+                  "contact_phone": "+998901112233", "owner_password_status": "own"} == row
+    assert abs(row["lat"] - 38.8612) < 1e-4 and abs(row["lng"] - 65.7893) < 1e-4 and row["location_pending"]
+    r = reveal(client, superadmin, s["business_id"], row["owner_member_id"])
+    assert r.status_code == 200 and r.json()["password"] == PW
+    # Direktorning o'zi bu ro'yxatni ko'ra olmaydi
+    assert client.get(f"{API}/superadmin/signups", headers=auth_header(s)).status_code == 403

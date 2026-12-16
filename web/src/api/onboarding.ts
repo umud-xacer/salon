@@ -1,6 +1,6 @@
 // Direktorning o'zi ro'yxatdan o'tishi va 5 kunlik sinov (backend: app/api/v1/onboarding.py, sql/070).
 import { api, json, publicGet, publicPost } from "./client";
-import type { BusinessAdmin, LoginResponse, Region, ReverseAddress } from "./types";
+import type { BusinessAdmin, LoginResponse, PasswordStatus, Region, ReverseAddress } from "./types";
 
 export type TeamSize = "1" | "2-5" | "6-10" | "11-20" | "21+";
 
@@ -51,6 +51,9 @@ export interface SignupAdmin {
   status: "pending" | "trial" | "converted"; created_at: string; reviewed_at: string | null;
   trial_started_at: string | null; trial_ends_at: string | null; sms_day3_at: string | null; tg_day4_at: string | null;
   readiness: Readiness | null;
+  owner_member_id: number | null;
+  owner_password_status: PasswordStatus | null;
+  lat: number | null; lng: number | null; location_pending: boolean;
 }
 
 export interface TrialEvent {

@@ -1545,6 +1545,7 @@ export const RU_PAGES: Record<string, string> = {
   "Sinov muddati (kun)": "Пробный период (дней)",
   "Sinov tugaguncha quyidagilarni bajaring, aks holda muassasa avtomatik o'chiriladi.": "Выполните эти шаги до конца пробного периода, иначе заведение будет удалено автоматически.",
   "Sinov tugashi": "Конец пробного периода",
+  "tasdiq kutmoqda": "ждёт подтверждения",
   "Sinov: {a} kun qoldi": "Пробный: осталось {a} дн.",
   "Sinovda": "На пробном",
   "Tafsilot": "Подробности",
