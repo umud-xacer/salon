@@ -760,7 +760,8 @@ def remember_owner_password(db: Session, user_id: int, password: str) -> None:
     current = db.scalar(text("SELECT password_hash FROM users WHERE id = :u"), {"u": user_id})
     if not current or not security.verify_password(password, current):
         return
-    db.execute(text("UPDATE users SET owner_password_enc = :e WHERE id = :u"),
+    # Parolni endi direktor o'zi tasdiqladi: eski "berilgan parol" izi (boshqa a'zolikka bog'langan bo'lishi mumkin) kerak emas
+    db.execute(text("UPDATE users SET owner_password_enc = :e, issued_password_enc = NULL WHERE id = :u"),
                {"e": secretbox.seal_owner(password, user_id), "u": user_id})
 
 

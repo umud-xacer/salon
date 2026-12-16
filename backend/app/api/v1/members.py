@@ -99,8 +99,11 @@ def issued_password(business_id: int = Path(ge=1), member_id: int = Path(ge=1), 
     enc = db.scalar(text("SELECT app.issued_password(:b, :m)"), {"b": business_id, "m": member_id})
     m = _member_out(db, member_id)
     password = secretbox.open_sealed(enc, member_id) if enc else None
-    # Direktorning o'zi qo'ygan paroli — faqat Super Admin'ga (sql/097); baza ham shuni tekshiradi
-    if password is None and m.password_status == "own" and db.scalar(text("SELECT app.is_superadmin()")):
+    # Direktorning o'zi qo'ygan paroli — faqat Super Admin'ga (sql/097); baza ham shuni tekshiradi.
+    # Berilgan parol izi boshqa (o'chgan) a'zolikka bog'langan bo'lsa ochilmaydi — unda ham direktor nusxasi
+    # ko'rsatiladi (masalan: muassasasi o'chgan direktor yangi ariza bilan qayta ro'yxatdan o'tdi, 2026-12-16)
+    if password is None and m.role == "owner" and m.password_status in ("own", "issued") \
+            and db.scalar(text("SELECT app.is_superadmin()")):
         row = db.execute(text("SELECT o_enc, o_user FROM app.owner_password(:b, :m)"),
                          {"b": business_id, "m": member_id}).first()
         if row and row.o_enc:

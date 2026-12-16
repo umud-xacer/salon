@@ -117,3 +117,68 @@ def test_signups_list_shows_everything_entered(client, bot, superadmin):
     assert r.status_code == 200 and r.json()["password"] == PW
     # Direktorning o'zi bu ro'yxatni ko'ra olmaydi
     assert client.get(f"{API}/superadmin/signups", headers=auth_header(s)).status_code == 403
+
+
+def test_resignup_after_deleted_business_password_visible_everywhere(client, bot, superadmin):
+    """2026-12-16 prod holati ("Lady"): direktorga Super Admin parol bergan, muassasasi o'chirildi, odam o'sha parol
+    bilan yangi ariza berdi. Eski "berilgan parol" izi o'chgan a'zolikka bog'langan — endi bu parol ariza kutilayotganda
+    ham, tasdiqdan keyin ham Arizalar / Muassasalar / Direktorlar'da ko'rinadi, har ko'rish jurnalga yoziladi."""
+    sa = auth_header(superadmin)
+    phone = new_phone()
+    old = create_business(client, superadmin)
+    given = "Berilgan2026q"
+    # Eski muassasa direktori: Super Admin bergan parol (iz eski a'zolikka bog'langan)
+    old_owner = client.put(f"{API}/superadmin/businesses/{old['id']}/owner", headers=sa,
+                           json={"phone": phone, "full_name": "Lola Karimova", "previous": "remove"})
+    assert old_owner.status_code == 200, old_owner.text
+    mid_old = old_owner.json()["owner_member_id"]
+    assert client.post(f"{API}/businesses/{old['id']}/members/{mid_old}/password", headers=sa,
+                       json={"new_password": given}).status_code == 204
+    # Odam boshqa joyda mijoz — muassasa o'chganda hisobi qoladi (sql/101)
+    eng = create_engine(get_settings().migration_database_url)
+    other = create_business(client, superadmin)
+    with eng.begin() as c:
+        uid = c.scalar(text("SELECT id FROM users WHERE phone = :p"), {"p": phone})
+        c.execute(text("INSERT INTO business_clients (business_id, user_id, full_name, phone) VALUES (:b, :u, 'Lola', :p)"),
+                  {"b": other["id"], "u": uid, "p": phone})
+    name = next(b["name"] for b in client.get(f"{API}/superadmin/businesses", headers=sa).json() if b["id"] == old["id"])
+    assert client.request("DELETE", f"{API}/superadmin/businesses/{old['id']}", headers=sa,
+                          json={"confirm_name": name}).status_code == 204
+    with eng.connect() as c:
+        assert c.scalar(text("SELECT issued_password_enc IS NOT NULL FROM users WHERE id = :u"), {"u": uid})
+
+    s = signup(client, phone, password=given, business_name="Lady")
+    bid = s["business_id"]
+
+    def check(where: str):
+        before = views(client, superadmin, bid)
+        row = next(r for r in client.get(f"{API}/superadmin/signups", headers=sa, params={"status": "all"}).json()
+                   if r["business_id"] == bid)
+        biz = next(b for b in client.get(f"{API}/superadmin/businesses", headers=sa).json() if b["id"] == bid)
+        assert row["owner_member_id"] == biz["owner_member_id"], where
+        assert row["owner_password_status"] == biz["owner_password_status"] == "own", where
+        r = reveal(client, superadmin, bid, biz["owner_member_id"])
+        assert r.status_code == 200 and r.json()["password"] == given, (where, r.text)
+        assert views(client, superadmin, bid) == before + 1, where
+
+    check("kutilmoqda")
+    assert client.post(f"{API}/superadmin/signups/{bid}/approve", headers=sa, json={}).status_code == 204
+    check("tasdiqlangan")
+    # Direktor o'sha parol bilan kira oladi
+    assert client.post(f"{API}/auth/login", json={"phone": phone, "password": given}).status_code == 200
+    eng.dispose()
+
+
+def test_unreadable_issued_trace_falls_back_to_owner_copy(client, superadmin, biz):
+    """Iz ochilmasa (boshqa a'zolikka bog'langan) — Super Admin direktor nusxasini ko'radi."""
+    uid, bid, mid = biz["owner"]["user"]["id"], biz["id"], biz["owner_member_id"]
+    from app.core import security
+    eng = create_engine(get_settings().migration_database_url)
+    with eng.begin() as c:
+        c.execute(text("UPDATE users SET password_hash = :h, owner_password_enc = NULL WHERE id = :u"),
+                  {"h": security.hash_password(NEW), "u": uid})
+        c.execute(text("UPDATE users SET owner_password_enc = :o, issued_password_enc = :i WHERE id = :u"),
+                  {"o": secretbox.seal_owner(NEW, uid), "i": secretbox.seal(NEW, 999999), "u": uid})
+    eng.dispose()
+    r = reveal(client, superadmin, bid, mid)
+    assert r.status_code == 200 and r.json()["password"] == NEW
