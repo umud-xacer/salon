@@ -11,12 +11,13 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.deps import client_meta, get_db, get_public_db, require_superadmin
 from app.core.config import get_settings
+from app.core.security import normalize_phone
 
 router = APIRouter(prefix="/support", tags=["support"])
 admin_router = APIRouter(prefix="/superadmin/support", tags=["support"], dependencies=[Depends(require_superadmin)])
@@ -54,17 +55,46 @@ class TicketIn(BaseModel):
     device: str | None = Field(default=None, max_length=120)
     message: str = Field(min_length=5, max_length=2000)
 
+    contact: str | None = Field(default=None, max_length=40)       # bog'lanish raqami (akkauntnikidan boshqa bo'lsa)
+    about_phone: str | None = Field(default=None, max_length=40)   # murojaat boshqa akkaunt haqida bo'lsa — o'sha raqam
+
     @field_validator("message")
     @classmethod
     def _clean(cls, v: str) -> str:
-        v = mask_pii(v.strip())
-        if len(v) < 5:
+        v = v.strip()                                          # yashirish endpoint'da: avval boshqa akkaunt raqami olinadi
+        if len(mask_pii(v)) < 5:
             raise ValueError("Muammoni qisqacha yozing (kamida 5 belgi)")
         return v
 
+    @field_validator("contact", "about_phone")
+    @classmethod
+    def _phone(cls, v: str | None) -> str | None:
+        if not v or not v.strip() or v.strip() in ("+", "+998"):
+            return None
+        try:
+            return normalize_phone(v)
+        except ValueError:
+            raise ValueError("Telefon raqami noto'g'ri. Namuna: +998901234567")
+
 
 class GuestTicketIn(TicketIn):
-    contact: str | None = Field(default=None, max_length=40)   # javob uchun telefon (ixtiyoriy, matndan alohida)
+    @model_validator(mode="after")
+    def _required(self) -> "GuestTicketIn":
+        if not self.contact:                                   # kirmagan mehmonga javob faqat shu raqam orqali
+            raise ValueError("Javob berishimiz uchun telefon raqamingizni yozing")
+        return self
+
+
+def detect_other_account(message: str, own: set[str]) -> str | None:
+    """Matnda yozilgan (o'ziniki bo'lmagan) birinchi to'g'ri telefon raqami — murojaat o'sha akkaunt haqida."""
+    for m in _PHONE.finditer(message):
+        try:
+            p = normalize_phone(m.group(0))
+        except ValueError:
+            continue
+        if p not in own:
+            return p
+    return None
 
 
 class TicketOut(BaseModel):
@@ -82,10 +112,12 @@ class CreatedOut(BaseModel):
     key: str | None = None                                  # faqat mehmonga: o'z murojaatini ko'rish uchun
 
 
-def _create(db: Session, body: TicketIn, key_hash: str | None, ip_hash: str | None, contact: str | None) -> int:
-    tid = db.scalar(text("""SELECT app.support_create(:p, :c, :s, :v, :d, :m, :ct, :k, :ip)"""),
+def _create(db: Session, body: TicketIn, key_hash: str | None, ip_hash: str | None, own_phone: str | None) -> int:
+    own = {p for p in (own_phone, body.contact) if p}
+    about = body.about_phone if body.about_phone and body.about_phone not in own else detect_other_account(body.message, own)
+    tid = db.scalar(text("""SELECT app.support_create(:p, :c, :s, :v, :d, :m, :ct, :k, :ip, :ab)"""),
                     {"p": body.platform, "c": body.category, "s": body.screen, "v": body.app_version, "d": body.device,
-                     "m": body.message, "ct": contact, "k": key_hash, "ip": ip_hash})
+                     "m": mask_pii(body.message), "ct": body.contact, "k": key_hash, "ip": ip_hash, "ab": about})
     db.commit()
     return tid
 
@@ -93,15 +125,14 @@ def _create(db: Session, body: TicketIn, key_hash: str | None, ip_hash: str | No
 @router.post("/tickets", response_model=CreatedOut, status_code=201)
 def create_ticket(body: TicketIn, request: Request, db: Session = Depends(get_db)):
     _, ip = client_meta(request)
-    return CreatedOut(id=_create(db, body, None, _ip_hash(ip), None))
+    return CreatedOut(id=_create(db, body, None, _ip_hash(ip), db.info["user"].phone))
 
 
 @router.post("/guest-tickets", response_model=CreatedOut, status_code=201)
 def create_guest_ticket(body: GuestTicketIn, request: Request, db: Session = Depends(get_public_db)):
     _, ip = client_meta(request)
     key = secrets.token_urlsafe(32)
-    contact = re.sub(r"[^\d+ ()-]", "", body.contact or "")[:40] or None
-    return CreatedOut(id=_create(db, body, _hash(key), _ip_hash(ip), contact), key=key)
+    return CreatedOut(id=_create(db, body, _hash(key), _ip_hash(ip), None), key=key)
 
 
 @router.get("/tickets", response_model=list[TicketOut])
@@ -129,6 +160,9 @@ class AdminTicketOut(TicketOut):
     contact: str | None = None
     who: str | None = None
     user_id: int | None = None
+    account: str | None = None          # akkaunt rollari: "Direktor · Salon X", "Mijoz"
+    about_phone: str | None = None      # murojaat boshqa akkaunt haqida bo'lsa
+    about_who: str | None = None
     updated_at: datetime
 
 
@@ -162,9 +196,19 @@ def admin_tickets(status: Status | None = None, category: Category | None = None
     rows = db.execute(text("""
         SELECT t.id, t.category, t.message, t.status, t.admin_note, t.created_at, t.resolved_at, t.platform, t.screen,
                t.app_version, t.device, t.contact, t.user_id, t.updated_at,
-               CASE WHEN u.id IS NOT NULL THEN coalesce(nullif(u.full_name, ''), 'Foydalanuvchi') || ' · ' || u.phone
-                    ELSE 'Mehmon' END AS who
+               CASE WHEN u.id IS NOT NULL THEN 'Akkaunt #' || u.id || ' · ' || coalesce(nullif(u.full_name, ''), 'Ismsiz')
+                                               || ' · ' || u.phone
+                    ELSE 'Mehmon (kirmagan)' END AS who,
+               (SELECT string_agg(CASE m.role WHEN 'owner' THEN 'Direktor' WHEN 'manager' THEN 'Menejer'
+                                              WHEN 'receptionist' THEN 'Administrator' ELSE 'Xodim' END || ' · ' || b.name, '; ' ORDER BY m.id)
+                  FROM business_members m JOIN businesses b ON b.id = m.business_id
+                 WHERE m.user_id = t.user_id AND m.is_active) AS account,
+               t.about_phone,
+               CASE WHEN t.about_phone IS NULL THEN NULL
+                    WHEN a.id IS NULL THEN 'Akkaunt topilmadi'
+                    ELSE 'Akkaunt #' || a.id || ' · ' || coalesce(nullif(a.full_name, ''), 'Ismsiz') END AS about_who
           FROM support_tickets t LEFT JOIN users u ON u.id = t.user_id
+          LEFT JOIN users a ON a.phone = t.about_phone AND a.status <> 'deleted'
          WHERE (CAST(:s AS text) IS NULL OR t.status = :s) AND (CAST(:c AS text) IS NULL OR t.category = :c)
          ORDER BY (t.status IN ('new', 'investigating')) DESC, t.created_at DESC
          LIMIT :l"""), {"s": status, "c": category, "l": limit}).mappings()

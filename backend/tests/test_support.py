@@ -102,7 +102,10 @@ def test_guest_ticket_with_key_and_rate_limit(client, superadmin, clean):
     got = client.get(f"{API}/support/guest-tickets", headers={"X-Support-Keys": key}).json()
     assert got[0]["status"] == "invalid" and "+998" in got[0]["admin_note"]
     # Mehmon IP'si soatiga 3 ta
-    codes = [client.post(f"{API}/support/guest-tickets", json=ticket(platform="web")).status_code for _ in range(3)]
+    assert client.post(f"{API}/support/guest-tickets", json=ticket(platform="web")).status_code == 422   # raqamsiz
+    assert client.post(f"{API}/support/guest-tickets", json=ticket(platform="web", contact="12")).status_code == 422
+    codes = [client.post(f"{API}/support/guest-tickets", json=ticket(platform="web", contact="901112233")).status_code
+             for _ in range(3)]
     assert codes == [201, 201, 429]
 
 
@@ -154,3 +157,34 @@ def test_new_ticket_goes_to_superadmin_telegram(client, clean, tgm, owner_db):  
     assert worker.send_support_telegram() == 0
     tgm.fail = None
     assert worker.send_support_telegram() == 1
+
+
+def test_account_detected_and_contact(client, superadmin, clean, tgm, owner_db):  # noqa: F811
+    """Kirgan foydalanuvchi: akkaunt avtomatik; matnda boshqa raqam — o'sha akkaunt aniqlanadi; bog'lanish raqami saqlanadi."""
+    with owner_db.begin() as c:
+        c.execute(text("INSERT INTO superadmin_bot_admins (tg_user_id, chat_id, phone) VALUES (:t, :c, :p)"),
+                  {"t": 990_002, "c": CHAT, "p": MAIN})
+    other_phone = new_phone()
+    otp_login(client, other_phone)                                  # matnda tilga olinadigan boshqa akkaunt
+    me_phone = new_phone()
+    me = otp_login(client, me_phone)
+    r = client.post(f"{API}/support/tickets", headers=auth_header(me), json=ticket(
+        message=f"Onamning akkaunti {other_phone} ga kira olmayapmiz, mening raqamim {me_phone}", contact="+998 90 777 66 55"))
+    assert r.status_code == 201, r.text
+    row = next(x for x in client.get(f"{API}/superadmin/support/tickets", headers=auth_header(superadmin)).json()
+               if x["id"] == r.json()["id"])
+    assert row["who"].startswith(f"Akkaunt #{_uid(me)}") and me_phone in row["who"]
+    assert row["about_phone"] == other_phone and row["about_who"].startswith("Akkaunt #")
+    assert row["contact"] == "+998907776655"
+    assert other_phone not in row["message"]                        # matnda raqam baribir yashirilgan
+    assert worker.send_support_telegram() == 1
+    msg = tgm.texts(CHAT)[-1]
+    assert "Bog'lanish: +998907776655" in msg and f"shu akkaunt haqida: {other_phone}" in msg
+    # O'z raqamini yozsa — "boshqa akkaunt" deb olinmaydi; noto'g'ri bog'lanish raqami — 422
+    r2 = client.post(f"{API}/support/tickets", headers=auth_header(me), json=ticket(message=f"Raqamim {me_phone} ishlamayapti"))
+    row2 = next(x for x in client.get(f"{API}/superadmin/support/tickets", headers=auth_header(superadmin)).json()
+                if x["id"] == r2.json()["id"])
+    assert row2["about_phone"] is None
+    assert client.post(f"{API}/support/tickets", headers=auth_header(me), json=ticket(contact="abc")).status_code == 422
+    # Foydalanuvchiga about_phone/contact qaytmaydi
+    assert "about_phone" not in client.get(f"{API}/support/tickets", headers=auth_header(me)).json()[0]

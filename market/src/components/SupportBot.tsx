@@ -3,7 +3,7 @@
 // Murojaat Super Admin paneli va Telegram botiga tushadi; javob ("tuzatildi"/"qaytadan tekshiring") shu yerda ko'rinadi.
 // Kirmagan mehmon: murojaat kaliti brauzerda (localStorage) — faqat o'z murojaatlarini ko'radi.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, ChevronRight, LifeBuoy, MessageSquarePlus, Send, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { ArrowLeft, Bot, CheckCircle2, ChevronRight, MessageSquarePlus, Send, ThumbsDown, ThumbsUp, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 
@@ -19,6 +19,19 @@ type View = { k: "home" } | { k: "topic"; i: number } | { k: "form"; cat: Cat } 
 
 const KEYS = "chronix.support.keys";
 const SEEN = "chronix.support.seen";
+const INTRO = "chronix.support.intro";                         // bir marta ko'rsatildi / foydalanuvchi o'zi ochdi-yopdi
+const INTRO_SHOW_MS = 2800;
+
+/** Aylana robot ikonka (tugma, sarlavha va xabarlar yonida bir xil) */
+export function RobotBadge({ size = 56, ring = true }: { size?: number; ring?: boolean }) {
+  return (
+    <span aria-hidden style={{ width: size, height: size }}
+      className={`relative inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand to-navy text-white ${ring ? "ring-4 ring-white/80" : ""}`}>
+      <Bot size={Math.round(size * 0.5)} strokeWidth={2.1} />
+      <span className="absolute -right-0.5 bottom-0.5 h-[22%] w-[22%] rounded-full border-2 border-white bg-emerald-400" />
+    </span>
+  );
+}
 const readList = (k: string): string[] => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch { return []; } };
 
 // Keng tarqalgan muammolar: aniq, amaliy qadamlar (sayt + ilova uchun bir xil mazmun)
@@ -78,6 +91,10 @@ export function SupportBot() {
   const { pathname } = useLocation();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  // Birinchi tashrifda: oyna 2-3 soniya ko'rinadi va silliq yopiladi (telefonda — kichik salomlashuv kartasi).
+  // Foydalanuvchi o'zi ochsa/yopsa yoki murojaat qilsa — qaytib majburan ochilmaydi (INTRO belgisi).
+  const [intro, setIntro] = useState<"off" | "in" | "out">("off");
+  const introHold = useRef(false);
   const [view, setView] = useState<View>({ k: "home" });
   const [helped, setHelped] = useState<number | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -93,9 +110,19 @@ export function SupportBot() {
   const seen = readList(SEEN);
   const answered = (tickets.data ?? []).filter((x) => (x.status === "fixed" || x.status === "invalid") && !seen.includes(`${x.id}:${x.status}`));
 
+  const markIntro = () => { try { localStorage.setItem(INTRO, "1"); } catch { /* jim */ } };
+  useEffect(() => {
+    if (localStorage.getItem(INTRO) || pathname.endsWith("/bron")) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t1 = setTimeout(() => { markIntro(); setIntro("in"); }, 1200);
+    const t2 = setTimeout(() => { if (!introHold.current) setIntro("out"); }, 1200 + INTRO_SHOW_MS);
+    const t3 = setTimeout(() => { if (!introHold.current) setIntro("off"); }, 1200 + INTRO_SHOW_MS + (reduced ? 0 : 450));
+    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!open) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
     document.addEventListener("keydown", esc);
     panel.current?.focus();
     return () => document.removeEventListener("keydown", esc);
@@ -109,32 +136,58 @@ export function SupportBot() {
   if (pathname.endsWith("/bron")) return null;
 
   const go = (v: View) => { setView(v); setHelped(null); };
+  const openFull = (v: View = answered.length ? { k: "list" } : { k: "home" }) => {
+    markIntro(); introHold.current = true; setIntro("off"); setOpen(true); go(v);
+  };
+  const close = () => { markIntro(); setOpen(false); };
 
   return (
     <>
       {!open && (
-        <button onClick={() => { setOpen(true); go(answered.length ? { k: "list" } : { k: "home" }); }}
-          aria-label={t("Yordam")} title={t("Yordam")}
-          className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-[800] flex h-14 w-14 items-center justify-center rounded-full bg-navy text-white shadow-[0_12px_30px_-10px_rgba(10,22,80,.65)] ring-4 ring-white/70 transition hover:bg-navy-2 active:scale-95 max-lg:bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] sm:right-6">
-          <LifeBuoy size={24} aria-hidden />
-          {answered.length > 0 && <span className="absolute right-0.5 top-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-hot" />}
-        </button>
+        <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-[800] max-lg:bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] sm:right-6">
+          {intro !== "off" && (
+            <div role="status" onMouseEnter={() => { introHold.current = true; }} onMouseLeave={() => { introHold.current = false; setIntro("out"); setTimeout(() => setIntro("off"), 450); }}
+              className={`absolute bottom-[calc(100%+12px)] right-0 origin-bottom-right transition-all duration-[450ms] ease-out motion-reduce:transition-none ${intro === "in" ? "chx-intro-in" : "pointer-events-none translate-y-3 scale-90 opacity-0"}`}>
+              {/* Kompyuter: oyna ko'rinishi; telefon: ixcham salomlashuv — ekranni to'smaydi */}
+              <div className="w-[min(320px,calc(100vw-2rem))] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-line sm:w-[360px]">
+                <div className="flex items-center gap-3 bg-navy px-4 py-3 text-white">
+                  <RobotBadge size={36} ring={false} />
+                  <span className="min-w-0 flex-1"><b className="block text-[15px]">{t("Chronix yordam")}</b>
+                    <span className="block text-xs text-white/70">{t("Onlayn · javob beraman")}</span></span>
+                  <button onClick={() => { markIntro(); introHold.current = true; setIntro("off"); }} aria-label={t("Yopish")}
+                    className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"><X size={16} /></button>
+                </div>
+                <button onClick={() => openFull({ k: "home" })} className="block w-full p-4 text-left">
+                  <Bubble>{t("Salom! 👋 Savol yoki muammo bo'lsa — men shu yerdaman. Bosing, yechimini birga topamiz.")}</Bubble>
+                  <span className="mt-1 hidden flex-wrap gap-1.5 sm:flex">
+                    {TOPICS.slice(0, 3).map((x) => <span key={x.cat} className="rounded-full border border-line px-3 py-1 text-xs font-semibold">{t(x.title)}</span>)}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+          <button onClick={() => openFull()} aria-label={t("Yordam")} title={t("Yordam")}
+            className="relative block rounded-full shadow-[0_12px_30px_-10px_rgba(10,22,80,.65)] transition hover:scale-105 active:scale-95">
+            <RobotBadge />
+            {answered.length > 0 && <span className="absolute right-0.5 top-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-hot" />}
+          </button>
+        </div>
       )}
       {open && (
         <div className="fixed inset-0 z-[950] sm:inset-auto sm:bottom-6 sm:right-6" role="dialog" aria-modal="true" aria-label={t("Chronix yordam")}>
-          <button aria-hidden tabIndex={-1} onClick={() => setOpen(false)} className="absolute inset-0 bg-ink/30 sm:hidden" />
+          <button aria-hidden tabIndex={-1} onClick={close} className="absolute inset-0 bg-ink/30 sm:hidden" />
           <div ref={panel} tabIndex={-1}
             className="sheet absolute inset-x-0 bottom-0 flex max-h-[85svh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none sm:static sm:h-[min(620px,calc(100svh-3rem))] sm:max-h-none sm:w-[380px] sm:rounded-3xl sm:ring-1 sm:ring-line">
             <header className="relative flex items-center gap-3 bg-navy px-4 py-3.5 text-white">
               {view.k !== "home" && (
                 <button onClick={() => go({ k: "home" })} aria-label={t("Orqaga")} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"><ArrowLeft size={18} /></button>
               )}
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><LifeBuoy size={18} /></span>
+              <RobotBadge size={38} ring={false} />
               <span className="min-w-0 flex-1">
                 <b className="block text-[15px] leading-tight">{t("Chronix yordam")}</b>
                 <span className="block text-xs text-white/70">{t("Muammoni tanlang yoki o'zingiz yozing")}</span>
               </span>
-              <button onClick={() => setOpen(false)} aria-label={t("Yopish")} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"><X size={18} /></button>
+              <button onClick={close} aria-label={t("Yopish")} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"><X size={18} /></button>
               <span aria-hidden className="pointer-events-none absolute inset-x-0 -bottom-px h-2 bg-[radial-gradient(circle_at_8px_0,#fff_5px,transparent_6px)] bg-[length:16px_8px] opacity-90" />
             </header>
 
@@ -182,7 +235,7 @@ export function SupportBot() {
                 );
               })()}
 
-              {view.k === "form" && <TicketForm cat={view.cat} guest={!me} screen={pathname}
+              {view.k === "form" && <TicketForm cat={view.cat} me={me ? { name: me.user.full_name, phone: me.user.phone } : null} screen={pathname}
                 onSent={(key) => {
                   if (key) localStorage.setItem(KEYS, JSON.stringify([key, ...readList(KEYS)].slice(0, 20)));
                   void qc.invalidateQueries({ queryKey: ["support"] });
@@ -232,20 +285,31 @@ function Bubble({ children, mine }: { children: React.ReactNode; mine?: boolean 
   );
 }
 
-function TicketForm({ cat, guest, screen, onSent }: { cat: Cat; guest: boolean; screen: string; onSent: (key: string | null) => void }) {
+type Whose = "mine" | "other" | "me_person";
+
+function TicketForm({ cat, me, screen, onSent }: { cat: Cat; me: { name: string; phone: string } | null; screen: string; onSent: (key: string | null) => void }) {
+  const guest = !me;
   const [category, setCategory] = useState<Cat>(cat);
   const [message, setMessage] = useState("");
-  const [contact, setContact] = useState("");
+  const [whose, setWhose] = useState<Whose>("mine");
+  const [about, setAbout] = useState("+998");
+  const [contact, setContact] = useState(me?.phone ?? "+998");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const field = "mt-1 w-full rounded-2xl border border-line bg-white px-3.5 py-2.5 text-[16px] outline-none focus:border-brand sm:text-[14px]";
+  // Telefon so'raladi: kirmagan bo'lsa yoki muammo akkauntda emas — foydalanuvchining o'zida (bog'lanib aniqlashtiramiz)
+  const askPhone = guest || whose === "me_person";
+  const digits = (v: string) => v.replace(/\D/g, "").length;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (message.trim().length < 5) return setErr(t("Muammoni qisqacha yozing (kamida 5 belgi)"));
+    if (askPhone && digits(contact) < 9) return setErr(t("Javob berishimiz uchun telefon raqamingizni yozing"));
+    if (!guest && whose === "other" && digits(about) < 9) return setErr(t("Muammo bo'lgan akkaunt telefon raqamini yozing"));
     setBusy(true); setErr(null);
     const body = { platform: "web", category, screen: screen.slice(0, 80), device: navigator.userAgent.slice(0, 120),
-      message: message.trim(), ...(guest ? { contact: contact.trim() || null } : {}) };
+      message: message.trim(), contact: askPhone ? contact.trim() : null,
+      about_phone: !guest && whose === "other" ? about.trim() : null };
     try {
       const r = await api<{ id: number; key: string | null }>(guest ? "/support/guest-tickets" : "/support/tickets", { method: "POST", body });
       onSent(r.key);
@@ -255,21 +319,46 @@ function TicketForm({ cat, guest, screen, onSent }: { cat: Cat; guest: boolean; 
     } finally { setBusy(false); }
   };
 
+  const WHOSE: [Whose, string][] = [["mine", "Mening akkauntimda"], ["other", "Boshqa akkauntda"], ["me_person", "Akkauntda emas — savol yoki qurilmamda"]];
   return (
     <form onSubmit={submit} className="space-y-3">
       <Bubble>{t("Muammoni qisqa va aniq yozing: qaysi bo'limda, nima qildingiz va nima bo'ldi (xato matni bo'lsa — shuni ham).")}</Bubble>
+      {me ? (
+        <div className="flex items-center gap-3 rounded-2xl bg-brand-soft/60 px-3.5 py-2.5 text-sm">
+          <UserRound size={18} className="shrink-0 text-brand" />
+          <span className="min-w-0"><span className="block text-xs text-muted">{t("Murojaat shu akkauntga biriktiriladi")}</span>
+            <b className="block truncate">{me.name || t("Ismsiz")} · {me.phone}</b></span>
+        </div>
+      ) : (
+        <Bubble>{t("Siz tizimga kirmagansiz. Javob berishimiz uchun telefon raqamingizni qoldiring.")}</Bubble>
+      )}
+      {me && (
+        <fieldset className="space-y-1.5">
+          <legend className="mb-1 text-sm font-semibold">{t("Muammo qayerda?")}</legend>
+          {WHOSE.map(([v, l]) => (
+            <label key={v} className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-sm ${whose === v ? "border-brand bg-brand-soft/40" : "border-line"}`}>
+              <input type="radio" name="whose" className="accent-brand" checked={whose === v} onChange={() => setWhose(v)} /> {t(l)}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {me && whose === "other" && (
+        <label className="block text-sm font-semibold">{t("Muammo bo'lgan akkaunt telefoni")}
+          <input className={field} inputMode="tel" maxLength={20} value={about} onChange={(e) => setAbout(e.target.value)} placeholder="+998" />
+        </label>
+      )}
       <label className="block text-sm font-semibold">{t("Bo'lim")}
         <select className={field} value={category} onChange={(e) => setCategory(e.target.value as Cat)}>
           {CATS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
         </select>
       </label>
       <label className="block text-sm font-semibold">{t("Muammo")}
-        <textarea className={`${field} min-h-[120px] resize-y`} maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)}
+        <textarea className={`${field} min-h-[110px] resize-y`} maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)}
           placeholder={t("Masalan: Qidiruvda xaritani ochsam, joyim ko'rinmayapti. «Mening joyim»ni bossam ham hech narsa bo'lmadi.")} />
       </label>
-      {guest && (
-        <label className="block text-sm font-semibold">{t("Telefon (ixtiyoriy, javob uchun)")}
-          <input className={field} inputMode="tel" maxLength={20} value={contact} onChange={(e) => setContact(e.target.value)} placeholder="+998" />
+      {askPhone && (
+        <label className="block text-sm font-semibold">{t("Bog'lanish uchun telefon raqamingiz")}
+          <input className={field} inputMode="tel" maxLength={20} required value={contact} onChange={(e) => setContact(e.target.value)} placeholder="+998" />
         </label>
       )}
       <p className="text-xs text-muted">{t("Parol yoki karta raqamini yozmang — ular avtomatik yashiriladi.")}</p>

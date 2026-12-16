@@ -1,4 +1,5 @@
 // Pastki menyu (Figma "Bottom nav"): Bosh sahifa, Qidiruv (xarita + ro'yxat), Bronlar, Profil
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, Tabs } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
 import { Pressable, Text, View } from 'react-native';
@@ -28,10 +29,10 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
       {helpOn && (
         <Pressable onPress={() => router.push('/support')} accessibilityRole="button" accessibilityLabel={t("Yordam")}
           style={({ pressed }) => ({ position: 'absolute', right: 16, bottom: '100%', marginBottom: 14, width: 52, height: 52,
-            borderRadius: 26, backgroundColor: '#0a1650', alignItems: 'center', justifyContent: 'center',
+            borderRadius: 26, backgroundColor: '#1f5bff', alignItems: 'center', justifyContent: 'center',
             borderWidth: 3, borderColor: 'rgba(255,255,255,0.85)', transform: [{ scale: pressed ? 0.94 : 1 }],
             shadowColor: '#0a1650', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 })}>
-          <Icon name="help-buoy-outline" size={24} color="#FFFFFF" />
+          <MaterialCommunityIcons name="robot-happy-outline" size={26} color="#FFFFFF" />
         </Pressable>
       )}
       {state.routes.map((route, i) => {

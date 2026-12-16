@@ -560,6 +560,8 @@ def support_notice_text(row) -> str:
     parts = [f"🆘 <b>Yangi murojaat #{row['id']}</b>", "Mana shunday muammo:",
              f"<blockquote>{escape(row['message'][:1500])}</blockquote>",
              f"👤 {escape(row['who'] or '-')}",
+             *([f"📞 Bog'lanish: {escape(row['contact'])}"] if row.get("contact") else []),
+             *([f"🔎 Muammo shu akkaunt haqida: {escape(row['about'])}"] if row.get("about") else []),
              f"📱 {SUPPORT_PLATFORMS.get(row['platform'], row['platform'])}"
              + (f" · v{escape(row['app_version'])}" if row["app_version"] else "")
              + (f" · {escape(row['device'])}" if row["device"] else ""),

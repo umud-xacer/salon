@@ -1,6 +1,7 @@
 // Yordam boti (TZ 2026-12-16): keng tarqalgan muammolar va yechimlar; ro'yxatda yo'q bo'lsa — foydalanuvchi o'zi yozadi.
 // Murojaat Super Admin paneli va Telegram botiga tushadi; javob ("tuzatildi" / "qaytadan tekshiring") "Murojaatlarim"da
 // va bildirishnoma (push) bilan keladi. Kirmagan foydalanuvchi: murojaat kaliti qurilmada (SecureStore).
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { useCallback, useEffect, useState } from 'react';
@@ -99,6 +100,7 @@ export default function Support() {
 
         {view.k === 'home' && (
           <>
+            <View style={{ alignItems: 'center', marginBottom: 12 }}><RobotBadge size={56} /></View>
             {bubble(t("Salom! Men Chronix yordamchisiman. Quyidagi keng tarqalgan muammolardan birini tanlang — yechimini darhol ko'rsataman."))}
             <View style={{ gap: 8, marginTop: 4 }}>
               {TOPICS.map((x, i) => (
@@ -135,7 +137,7 @@ export default function Support() {
           </>
         )}
 
-        {view.k === 'form' && <Form cat={view.cat} guest={!me} onSent={async (key) => {
+        {view.k === 'form' && <Form cat={view.cat} me={me ? { name: me.user.full_name ?? '', phone: me.user.phone } : null} onSent={async (key) => {
           if (key) await SecureStore.setItemAsync(KEYS, JSON.stringify([key, ...(await readKeys())].slice(0, 20)));
           await load();
           go({ k: 'sent' });
@@ -177,24 +179,44 @@ export default function Support() {
   );
 }
 
-function Form({ cat, guest, onSent }: { cat: Cat; guest: boolean; onSent: (key: string | null) => Promise<void> }) {
+/** Aylana robot ikonka — saytdagi bilan bir xil */
+export function RobotBadge({ size = 40 }: { size?: number }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#1f5bff', alignItems: 'center', justifyContent: 'center' }}>
+      <MaterialCommunityIcons name="robot-happy-outline" size={Math.round(size * 0.55)} color="#FFFFFF" />
+      <View style={{ position: 'absolute', right: 0, bottom: 1, width: size * 0.24, height: size * 0.24, borderRadius: size, backgroundColor: '#34d399', borderWidth: 2, borderColor: '#FFFFFF' }} />
+    </View>
+  );
+}
+
+type Whose = 'mine' | 'other' | 'me_person';
+const WHOSE: [Whose, string][] = [['mine', "Mening akkauntimda"], ['other', "Boshqa akkauntda"], ['me_person', "Akkauntda emas — savol yoki qurilmamda"]];
+
+function Form({ cat, me, onSent }: { cat: Cat; me: { name: string; phone: string } | null; onSent: (key: string | null) => Promise<void> }) {
+  const guest = !me;
+  const [whose, setWhose] = useState<Whose>('mine');
+  const [about, setAbout] = useState('+998');
   const { c } = useTheme();
   const ty = useType();
   const [category, setCategory] = useState<Cat>(cat);
   const [message, setMessage] = useState('');
-  const [contact, setContact] = useState('');
+  const [contact, setContact] = useState(me?.phone ?? '+998');
+  const askPhone = guest || whose === 'me_person';   // kirmagan yoki muammo foydalanuvchining o'zida — raqam so'raladi
+  const digits = (v: string) => v.replace(/\D/g, '').length;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = { borderWidth: 1, borderColor: c.line, borderRadius: radius.md, padding: 12, color: c.text, backgroundColor: c.bg, fontSize: 16 } as const;
 
   const submit = async () => {
     if (message.trim().length < 5) return setError(t("Muammoni qisqacha yozing (kamida 5 belgi)"));
+    if (askPhone && digits(contact) < 9) return setError(t("Javob berishimiz uchun telefon raqamingizni yozing"));
+    if (!guest && whose === 'other' && digits(about) < 9) return setError(t("Muammo bo'lgan akkaunt telefon raqamini yozing"));
     setBusy(true); setError(null);
     const body = {
       platform: Platform.OS === 'ios' ? 'ios' : 'android', category, screen: 'Ilova', message: message.trim(),
       app_version: Constants.expoConfig?.version ?? null,
       device: [Device.manufacturer, Device.modelName, Device.osName && `${Device.osName} ${Device.osVersion ?? ''}`].filter(Boolean).join(' · ').slice(0, 120) || null,
-      ...(guest ? { contact: contact.trim() || null } : {}),
+      contact: askPhone ? contact.trim() : null, about_phone: !guest && whose === 'other' ? about.trim() : null,
     };
     try {
       const r = await api<{ id: number; key: string | null }>(guest ? '/support/guest-tickets' : '/support/tickets', { method: 'POST', body });
@@ -208,6 +230,34 @@ function Form({ cat, guest, onSent }: { cat: Cat; guest: boolean; onSent: (key: 
   return (
     <View style={{ gap: 12 }}>
       <Text style={ty.body}>{t("Muammoni qisqa va aniq yozing: qaysi bo'limda, nima qildingiz va nima bo'ldi (xato matni bo'lsa — shuni ham).")}</Text>
+      {me ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderRadius: radius.md, padding: 12 }}>
+          <Icon name="person-circle-outline" size={22} color={c.accent} />
+          <View style={{ flex: 1 }}>
+            <Text style={ty.small}>{t("Murojaat shu akkauntga biriktiriladi")}</Text>
+            <Text style={[ty.body, { fontWeight: '600' }]} numberOfLines={1}>{me.name || t("Ismsiz")} · {me.phone}</Text>
+          </View>
+        </View>
+      ) : <Text style={ty.body}>{t("Siz tizimga kirmagansiz. Javob berishimiz uchun telefon raqamingizni qoldiring.")}</Text>}
+      {me && (
+        <>
+          <Text style={[ty.small, { fontWeight: '600' }]}>{t("Muammo qayerda?")}</Text>
+          {WHOSE.map(([v, l]) => (
+            <Pressable key={v} onPress={() => setWhose(v)} accessibilityRole="radio" accessibilityState={{ checked: whose === v }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: whose === v ? c.accent : c.line,
+                borderRadius: radius.md, padding: 12 }}>
+              <Icon name={whose === v ? 'radio-button-on' : 'radio-button-off'} size={20} color={whose === v ? c.accent : c.muted} />
+              <Text style={[ty.body, { flex: 1 }]}>{t(l)}</Text>
+            </Pressable>
+          ))}
+          {whose === 'other' && (
+            <>
+              <Text style={[ty.small, { fontWeight: '600' }]}>{t("Muammo bo'lgan akkaunt telefoni")}</Text>
+              <TextInput style={input} keyboardType="phone-pad" maxLength={20} value={about} onChangeText={setAbout} placeholder="+998" placeholderTextColor={c.muted} />
+            </>
+          )}
+        </>
+      )}
       <Text style={[ty.small, { fontWeight: '600' }]}>{t("Bo'lim")}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {CATS.map(([v, l]) => <Chip key={v} label={t(l)} active={category === v} onPress={() => setCategory(v)} />)}
@@ -215,9 +265,9 @@ function Form({ cat, guest, onSent }: { cat: Cat; guest: boolean; onSent: (key: 
       <Text style={[ty.small, { fontWeight: '600' }]}>{t("Muammo")}</Text>
       <TextInput style={[input, { minHeight: 120, textAlignVertical: 'top' }]} multiline maxLength={2000} value={message} onChangeText={setMessage}
         placeholder={t("Masalan: Bildirishnomalar kelmayapti, sozlamalarda yoqilgan.")} placeholderTextColor={c.muted} />
-      {guest && (
+      {askPhone && (
         <>
-          <Text style={[ty.small, { fontWeight: '600' }]}>{t("Telefon (ixtiyoriy, javob uchun)")}</Text>
+          <Text style={[ty.small, { fontWeight: '600' }]}>{t("Bog'lanish uchun telefon raqamingiz")}</Text>
           <TextInput style={input} keyboardType="phone-pad" maxLength={20} value={contact} onChangeText={setContact} placeholder="+998" placeholderTextColor={c.muted} />
         </>
       )}

@@ -16,6 +16,7 @@ type Ticket = {
   id: number; category: string; message: string; status: Status; admin_note: string | null; created_at: string;
   resolved_at: string | null; platform: string; screen: string | null; app_version: string | null; device: string | null;
   contact: string | null; who: string | null; user_id: number | null; updated_at: string;
+  account: string | null; about_phone: string | null; about_who: string | null;
 };
 type Summary = {
   total: number; open: number; fixed: number; invalid: number; last_7d: number;
@@ -134,8 +135,14 @@ function TicketDetail({ x, onDone }: { x: Ticket; onDone: () => void }) {
   return (
     <div className="mt-3 space-y-3 border-t border-line pt-3 text-sm">
       <div className="grid gap-1 sm:grid-cols-2">
-        {row(t("Kim"), x.who)}{row(t("Telefon (mehmon)"), x.contact)}{row(t("Versiya"), x.app_version)}{row(t("Qurilma"), x.device)}
+        {row(t("Akkaunt"), x.who)}{row(t("Biznesdagi roli"), x.account)}
+        {row(t("Bog'lanish telefoni"), x.contact)}{row(t("Versiya"), x.app_version)}{row(t("Qurilma"), x.device)}
       </div>
+      {x.about_phone && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
+          🔎 {t("Muammo boshqa akkaunt haqida")}: <b>{x.about_phone}</b> — {x.about_who}
+        </p>
+      )}
       <label className="block">{t("Foydalanuvchiga izoh (ixtiyoriy)")}
         <textarea className="mt-1 w-full rounded-lg border border-line px-3 py-2" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)}
           placeholder={t("Masalan: Ilovani yangilang — 1.0.4 versiyada tuzatildi")} />

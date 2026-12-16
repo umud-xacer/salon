@@ -1823,4 +1823,8 @@ export const RU_PAGES: Record<string, string> = {
   "Hisob / kirish": "Аккаунт / вход",
   "Yangi funksiya taklifi": "Предложение новой функции",
   "Veb-panel": "Веб-панель",
+  "Akkaunt": "Аккаунт",
+  "Biznesdagi roli": "Роль в бизнесе",
+  "Bog'lanish telefoni": "Телефон для связи",
+  "Muammo boshqa akkaunt haqida": "Проблема касается другого аккаунта",
 };
