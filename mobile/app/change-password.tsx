@@ -19,8 +19,6 @@ export default function ChangePassword() {
   const [repeat, setRepeat] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Direktor qo'ygan parol Super Admin'ga ko'rinadi (sql/097, egasi qarori)
-  const isOwner = (me?.memberships ?? []).some((m) => m.role === 'owner');
 
   const submit = async () => {
     if (newPassword !== repeat) {
@@ -63,11 +61,6 @@ export default function ChangePassword() {
         <Text style={[type.small, { marginBottom: 12 }]}>
           {t("Kamida 8 belgi, harf va raqam bo'lsin. Avval parol qo'ymagan bo'lsangiz, joriy parolni bo'sh qoldiring.")}
         </Text>
-        {isOwner && (
-          <Text style={[type.small, { marginBottom: 12, color: '#B45309' }]}>
-            {t("Diqqat: parolingiz platforma administratoriga (Super Admin) ko'rinadi. Boshqa joylarda ishlatadigan parolingizni qo'ymang.")}
-          </Text>
-        )}
         <Field label={t("Joriy parol")} value={oldPassword} onChangeText={setOldPassword} secureTextEntry
           autoComplete="current-password" />
         <Field label={t("Yangi parol")} value={newPassword} onChangeText={setNewPassword} secureTextEntry

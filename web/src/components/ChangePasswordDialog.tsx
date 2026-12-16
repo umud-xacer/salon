@@ -15,8 +15,6 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
   const [repeat, setRepeat] = useState("");
   const [done, setDone] = useState(false);
   const mismatch = repeat !== "" && repeat !== newPassword;
-  // Direktor qo'ygan parol Super Admin'ga ko'rinadi (sql/097, egasi qarori)
-  const isOwner = !me?.user.is_superadmin && (me?.memberships ?? []).some((m) => m.role === "owner");
 
   const change = useMutation({
     mutationFn: async () => {
@@ -79,7 +77,6 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
         <PasswordField className={inputClass} autoComplete="new-password" required value={repeat}
           onChange={(e) => setRepeat(e.target.value)} />
         {mismatch && <span className="mt-1 block text-xs text-danger">{t("Yangi parollar bir xil emas")}</span>}
-        {isOwner && <span className="mt-1 block text-xs text-warning">{t("Diqqat: parolingiz platforma administratoriga (Super Admin) ko'rinadi. Boshqa joylarda ishlatadigan parolingizni qo'ymang.")}</span>}
       </label>
       {change.error && <ErrorNote error={change.error} />}
       <Button type="submit" disabled={change.isPending || newPassword !== repeat || !newPassword} className="w-full">
