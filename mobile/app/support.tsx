@@ -4,6 +4,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
 
@@ -16,17 +17,12 @@ import { Badge, Button, Card, Chip, ErrorText, Icon, radius, ScreenScroll, useTh
 type Cat = 'map' | 'password' | 'signup' | 'push' | 'booking' | 'account' | 'payment' | 'feature' | 'other';
 type Ticket = { id: number; category: Cat; message: string; status: 'new' | 'investigating' | 'fixed' | 'invalid' | 'closed';
   admin_note: string | null; created_at: string };
-type View_ = { k: 'home' } | { k: 'topic'; i: number } | { k: 'form'; cat: Cat } | { k: 'sent' } | { k: 'list' };
+type View_ = { k: 'home' } | { k: 'topics' } | { k: 'bye' } | { k: 'topic'; i: number } | { k: 'form'; cat: Cat } | { k: 'sent' } | { k: 'list' };
 
 const KEYS = 'chronix.support.keys';
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.chronix.uz';
 
 const TOPICS: { cat: Cat; title: string; steps: string[] }[] = [
-  { cat: 'push', title: "Bildirishnomalar kelmayapti", steps: [
-    "Ilovani eng so'nggi versiyaga yangilang va bir marta qayta oching.",
-    "Telefon sozlamalari → Ilovalar → Chronix → Bildirishnomalar — yoqilgan bo'lsin.",
-    "Batareyani tejash rejimida Chronix'ni istisnolarga qo'shing (aks holda Android fonda xabarni ushlab qoladi).",
-    "Ilovada hisobingizga kirgan bo'lishingiz kerak — xabarlar hisobga bog'lanadi." ] },
   { cat: 'map', title: "Xaritada joyim ko'rinmayapti", steps: [
     "Telefon sozlamalari → Ilovalar → Chronix → Joylashuv — «Ilovadan foydalanganda» ruxsatini bering.",
     "Telefonda joylashuv (GPS) yoqilganini tekshiring.",
@@ -36,6 +32,16 @@ const TOPICS: { cat: Cat; title: string; steps: string[] }[] = [
     "Unda ingliz harflari (A-Z, a-z) va raqamlar (0-9) aralash bo'lsin — faqat harf yoki faqat raqam bo'lmaydi.",
     "Kirill yoki o'zbek kirill harflari (ж, ў, ғ...) ishlatilmaydi. Klaviatura tilini tekshiring.",
     "Parolni unutgan bo'lsangiz — ilovadagi «Parolni unutdim» orqali Telegram kodi bilan tiklang." ] },
+  { cat: 'signup', title: "Muassasani ro'yxatdan o'tkazishda xato", steps: [
+    "Telefon raqamni Telegram orqali tasdiqlang — tasdiq tugagach keyingi qadam ochiladi.",
+    "Parol qoidasi: 8+ belgi, ingliz harflari va raqam aralash.",
+    "Manzilni «Joriy manzilni aniqlash» bilan yoki qo'lda to'ldiring, viloyatni ro'yxatdan tanlang.",
+    "Ariza yuborilgach Super Admin tasdiqlaydi — shundan so'ng 5 kunlik sinov boshlanadi." ] },
+  { cat: 'push', title: "Bildirishnomalar kelmayapti", steps: [
+    "Ilovani eng so'nggi versiyaga yangilang va bir marta qayta oching.",
+    "Telefon sozlamalari → Ilovalar → Chronix → Bildirishnomalar — yoqilgan bo'lsin.",
+    "Batareyani tejash rejimida Chronix'ni istisnolarga qo'shing (aks holda Android fonda xabarni ushlab qoladi).",
+    "Ilovada hisobingizga kirgan bo'lishingiz kerak — xabarlar hisobga bog'lanadi." ] },
   { cat: 'booking', title: "Bron qilish yoki bekor qilish", steps: [
     "Salon sahifasida xizmat, usta va bo'sh vaqtni tanlang, so'ng «Bron qilish»ni bosing.",
     "Bronlaringiz «Bronlarim» bo'limida. Bekor qilish yoki vaqtni ko'chirish ham shu yerda.",
@@ -93,7 +99,7 @@ export default function Support() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScreenScroll keyboardShouldPersistTaps="handled">
         {view.k !== 'home' && (
-          <Pressable onPress={() => go({ k: 'home' })} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 }}>
+          <Pressable onPress={() => go(view.k === 'topic' ? { k: 'topics' } : { k: 'home' })} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 }}>
             <Icon name="chevron-back" size={18} color={c.accent} /><Text style={[ty.body, { color: c.accent }]}>{t("Orqaga")}</Text>
           </Pressable>
         )}
@@ -101,7 +107,34 @@ export default function Support() {
         {view.k === 'home' && (
           <>
             <View style={{ alignItems: 'center', marginBottom: 12 }}><RobotBadge size={56} /></View>
-            {bubble(t("Salom! Men Chronix yordamchisiman. Quyidagi keng tarqalgan muammolardan birini tanlang — yechimini darhol ko'rsataman."))}
+            {bubble(t("Salom! Men Chronix yordamchisiman. Loyihamizda biror muammoga duch keldingizmi?"))}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+              <View style={{ flex: 1 }}><Button title={t("Ha")} onPress={() => go({ k: 'topics' })} /></View>
+              <View style={{ flex: 1 }}><Button kind="soft" title={t("Yo'q")} onPress={() => go({ k: 'bye' })} /></View>
+            </View>
+            {(tickets?.length ?? 0) > 0 && (
+              <View style={{ marginTop: 16 }}>
+                <Button kind="soft" title={`${t("Murojaatlarim")} (${tickets!.length})`} onPress={() => go({ k: 'list' })} />
+              </View>
+            )}
+          </>
+        )}
+
+        {view.k === 'bye' && (
+          <>
+            {bubble(t("Yo'q"), true)}
+            {bubble(t("Juda yaxshi! 😊 Chronix bilan vaqtingiz xush o'tsin. Agar keyinroq biror savol yoki muammo chiqsa — pastki burchakdagi robotni bosing, men doim shu yerdaman."))}
+            <View style={{ marginTop: 8, gap: 10 }}>
+              <Button kind="soft" title={t("Baribir murojaat qilmoqchiman")} icon="create-outline" onPress={() => go({ k: 'topics' })} />
+              <Button title={t("Oynani yopish")} onPress={() => router.back()} />
+            </View>
+          </>
+        )}
+
+        {view.k === 'topics' && (
+          <>
+            {bubble(t("Ha"), true)}
+            {bubble(t("Tushunarli. Quyidagi keng tarqalgan muammolardan birini tanlang — yechimini darhol ko'rsataman."))}
             <View style={{ gap: 8, marginTop: 4 }}>
               {TOPICS.map((x, i) => (
                 <Card key={x.cat} onPress={() => go({ k: 'topic', i })}
@@ -113,9 +146,6 @@ export default function Support() {
             </View>
             <View style={{ marginTop: 16, gap: 10 }}>
               <Button title={t("Boshqa muammo — o'zim yozaman")} icon="create-outline" onPress={() => go({ k: 'form', cat: 'other' })} />
-              {(tickets?.length ?? 0) > 0 && (
-                <Button kind="soft" title={`${t("Murojaatlarim")} (${tickets!.length})`} onPress={() => go({ k: 'list' })} />
-              )}
             </View>
           </>
         )}

@@ -455,4 +455,11 @@ export const RU: Record<string, string> = {
   "Muammo bo'lgan akkaunt telefoni": "Телефон аккаунта с проблемой",
   "Bog'lanish uchun telefon raqamingiz": "Ваш телефон для связи",
   "Telefon raqami noto'g'ri. Namuna: +998901234567": "Неверный номер телефона. Пример: +998901234567",
+  "Salom! Men Chronix yordamchisiman. Loyihamizda biror muammoga duch keldingizmi?": "Здравствуйте! Я помощник Chronix. Вы столкнулись с какой-либо проблемой в нашем сервисе?",
+  "Ha": "Да",
+  "Yo'q": "Нет",
+  "Juda yaxshi! 😊 Chronix bilan vaqtingiz xush o'tsin. Agar keyinroq biror savol yoki muammo chiqsa — pastki burchakdagi robotni bosing, men doim shu yerdaman.": "Отлично! 😊 Приятного времени с Chronix. Если позже появится вопрос или проблема — нажмите на робота в нижнем углу, я всегда здесь.",
+  "Baribir murojaat qilmoqchiman": "Всё же хочу обратиться",
+  "Oynani yopish": "Закрыть окно",
+  "Tushunarli. Quyidagi keng tarqalgan muammolardan birini tanlang — yechimini darhol ko'rsataman.": "Понятно. Выберите одну из частых проблем ниже — сразу покажу решение.",
 };

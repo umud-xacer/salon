@@ -15,7 +15,7 @@ import { btn, Spinner } from "./ui";
 type Cat = "map" | "password" | "signup" | "push" | "booking" | "account" | "payment" | "feature" | "other";
 type Ticket = { id: number; category: Cat; message: string; status: "new" | "investigating" | "fixed" | "invalid" | "closed";
   admin_note: string | null; created_at: string; resolved_at: string | null };
-type View = { k: "home" } | { k: "topic"; i: number } | { k: "form"; cat: Cat } | { k: "sent" } | { k: "list" };
+type View = { k: "home" } | { k: "topics" } | { k: "bye" } | { k: "topic"; i: number } | { k: "form"; cat: Cat } | { k: "sent" } | { k: "list" };
 
 const KEYS = "chronix.support.keys";
 const SEEN = "chronix.support.seen";
@@ -157,12 +157,10 @@ export function SupportBot() {
                   <button onClick={() => { markIntro(); introHold.current = true; setIntro("off"); }} aria-label={t("Yopish")}
                     className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"><X size={16} /></button>
                 </div>
-                <button onClick={() => openFull({ k: "home" })} className="block w-full p-4 text-left">
-                  <Bubble>{t("Salom! 👋 Savol yoki muammo bo'lsa — men shu yerdaman. Bosing, yechimini birga topamiz.")}</Bubble>
-                  <span className="mt-1 hidden flex-wrap gap-1.5 sm:flex">
-                    {TOPICS.slice(0, 3).map((x) => <span key={x.cat} className="rounded-full border border-line px-3 py-1 text-xs font-semibold">{t(x.title)}</span>)}
-                  </span>
-                </button>
+                <div className="space-y-3 p-4">
+                  <Bubble>{t("Salom! Men Chronix yordamchisiman. Loyihamizda biror muammoga duch keldingizmi?")}</Bubble>
+                  <YesNo onYes={() => openFull({ k: "topics" })} onNo={() => openFull({ k: "bye" })} />
+                </div>
               </div>
             </div>
           )}
@@ -180,7 +178,7 @@ export function SupportBot() {
             className="sheet absolute inset-x-0 bottom-0 flex max-h-[85svh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none sm:static sm:h-[min(620px,calc(100svh-3rem))] sm:max-h-none sm:w-[380px] sm:rounded-3xl sm:ring-1 sm:ring-line">
             <header className="relative flex items-center gap-3 bg-navy px-4 py-3.5 text-white">
               {view.k !== "home" && (
-                <button onClick={() => go({ k: "home" })} aria-label={t("Orqaga")} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"><ArrowLeft size={18} /></button>
+                <button onClick={() => go(view.k === "topic" ? { k: "topics" } : { k: "home" })} aria-label={t("Orqaga")} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"><ArrowLeft size={18} /></button>
               )}
               <RobotBadge size={38} ring={false} />
               <span className="min-w-0 flex-1">
@@ -194,7 +192,29 @@ export function SupportBot() {
             <div className="flex-1 overflow-y-auto overscroll-contain p-4">
               {view.k === "home" && (
                 <div className="space-y-4">
-                  <Bubble>{t("Salom! Men Chronix yordamchisiman. Quyidagi keng tarqalgan muammolardan birini tanlang — yechimini darhol ko'rsataman.")}</Bubble>
+                  <Bubble>{t("Salom! Men Chronix yordamchisiman. Loyihamizda biror muammoga duch keldingizmi?")}</Bubble>
+                  <YesNo onYes={() => go({ k: "topics" })} onNo={() => go({ k: "bye" })} />
+                  {(tickets.data?.length ?? 0) > 0 && (
+                    <button onClick={() => go({ k: "list" })} className={`${btn.soft} w-full`}>
+                      {t("Murojaatlarim")} ({tickets.data!.length}){answered.length > 0 && <span className="h-2 w-2 rounded-full bg-hot" />}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {view.k === "bye" && (
+                <div className="space-y-4">
+                  <Bubble mine>{t("Yo'q")}</Bubble>
+                  <Bubble>{t("Juda yaxshi! 😊 Chronix bilan vaqtingiz xush o'tsin. Agar keyinroq biror savol yoki muammo chiqsa — pastki burchakdagi robotni bosing, men doim shu yerdaman.")}</Bubble>
+                  <button onClick={() => go({ k: "topics" })} className={`${btn.soft} w-full`}><MessageSquarePlus size={18} /> {t("Baribir murojaat qilmoqchiman")}</button>
+                  <button onClick={close} className={`${btn.primary} w-full`}>{t("Oynani yopish")}</button>
+                </div>
+              )}
+
+              {view.k === "topics" && (
+                <div className="space-y-4">
+                  <Bubble mine>{t("Ha")}</Bubble>
+                  <Bubble>{t("Tushunarli. Quyidagi keng tarqalgan muammolardan birini tanlang — yechimini darhol ko'rsataman.")}</Bubble>
                   <ul className="space-y-2">
                     {TOPICS.map((x, i) => (
                       <li key={x.cat}>
@@ -205,11 +225,6 @@ export function SupportBot() {
                     ))}
                   </ul>
                   <button onClick={() => go({ k: "form", cat: "other" })} className={`${btn.primary} w-full`}><MessageSquarePlus size={18} /> {t("Boshqa muammo — o'zim yozaman")}</button>
-                  {(tickets.data?.length ?? 0) > 0 && (
-                    <button onClick={() => go({ k: "list" })} className={`${btn.soft} w-full`}>
-                      {t("Murojaatlarim")} ({tickets.data!.length}){answered.length > 0 && <span className="h-2 w-2 rounded-full bg-hot" />}
-                    </button>
-                  )}
                 </div>
               )}
 
@@ -277,9 +292,18 @@ export function SupportBot() {
   );
 }
 
+function YesNo({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <button onClick={onYes} className={`${btn.primary} w-full`}>{t("Ha")}</button>
+      <button onClick={onNo} className={`${btn.soft} w-full`}>{t("Yo'q")}</button>
+    </div>
+  );
+}
+
 function Bubble({ children, mine }: { children: React.ReactNode; mine?: boolean }) {
   return (
-    <div className={`max-w-[92%] rounded-2xl px-4 py-3 text-[14px] leading-relaxed ${mine ? "ml-auto rounded-br-md bg-brand text-white" : "rounded-bl-md bg-soft text-ink"}`}>
+    <div className={`max-w-[92%] rounded-2xl px-4 py-3 text-[14px] leading-relaxed ${mine ? "ml-auto w-fit rounded-br-md bg-brand text-white" : "rounded-bl-md bg-soft text-ink"}`}>
       {children}
     </div>
   );
