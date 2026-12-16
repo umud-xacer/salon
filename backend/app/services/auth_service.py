@@ -38,6 +38,14 @@ class Invalid(AuthError):
     status_code = 422
 
 
+def _check_password(password: str) -> None:
+    """Parol qoidasi buzilsa — 500 emas, sababi aytilgan 422 (forma uni ko'rsatadi)."""
+    try:
+        security.validate_password_strength(password)
+    except ValueError as e:
+        raise Invalid("weak_password", str(e)) from None
+
+
 class SmsUnavailable(AuthError):
     status_code = 503
 
@@ -713,7 +721,7 @@ def _managed(db: Session, user_id: int) -> bool:
 def set_password(db: Session, user_id: int, old_password: str | None, new_password: str,
                  user_agent: str | None = None, ip: str | None = None) -> None:
     """O'z parolini almashtirish: mijoz, Super Admin va direktor (sql/091). Xodimniki — rahbarida."""
-    security.validate_password_strength(new_password)
+    _check_password(new_password)
     if not db.scalar(text("SELECT app.password_self_allowed(:u)"), {"u": user_id}):
         raise Forbidden("password_managed", _MANAGED)
     s = get_settings()
@@ -913,14 +921,15 @@ def signup_account(db: Session, token: str, full_name: str, password: str, user_
                    ip: str | None) -> tuple[User, TokenPair, bool]:
     """Telefoni tasdiqlangan direktor: yangi hisob (parol bilan) yoki mavjud hisob (o'z paroli tekshiriladi)."""
     c = _decode_signup_token(token)
-    security.validate_password_strength(password)
     existing = db.scalars(select(User).where(User.phone == c["phone"])).first()
+    own = bool(existing is not None and existing.password_hash and not existing.must_change_password)
+    if not own:                                                # yangi parol — qoida; mavjud parol — faqat tekshiriladi
+        _check_password(password)
     if existing is not None:
         if existing.is_superadmin:
             raise Forbidden("superadmin_signup", "Super Admin raqami bilan muassasa ro'yxatdan o'tkazib bo'lmaydi")
         if db.scalar(text("SELECT app.user_has_business(:u)"), {"u": existing.id}):
             raise Forbidden("already_member", "Bu raqam allaqachon muassasaga bog'langan. Kirish sahifasidan kiring")
-        own = existing.password_hash and not existing.must_change_password
         if own and not security.verify_password(password, existing.password_hash):
             raise AuthError("invalid_credentials", "Bu raqamning paroli bor — o'sha parolni kiriting")
     tg = (c.get("tgu"), c.get("tgc")) if c.get("tgu") else None

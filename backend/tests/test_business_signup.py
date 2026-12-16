@@ -291,3 +291,40 @@ def test_signup_address_from_location(client, bot, monkeypatch):
         "team_size": "1", "business_name": "Manzilli Salon", "region": found["region"], "city": found["district"],
         "address": found["address"]})
     assert r.status_code == 201, r.text
+
+
+def test_weak_password_is_clear_422_not_500(client, bot):
+    """Parolda raqam (yoki harf) yo'q — 500 "So'rov bajarilmadi" emas, sababi aytilgan 422."""
+    v = verify_phone(client, new_phone())
+    body = {"signup_token": v["signup_token"], "full_name": "Dilnoza Karimova", "category_id": 1, "team_size": "2-5",
+            "business_name": "Dilnoza Beauty", "region": "Qashqadaryo viloyati", "city": "Qarshi",
+            "address": "Mustaqillik ko'chasi, 5", "contact_phone": "+998 20 010 46 66", "lat": 38.86, "lng": 65.79}
+    for pw in ("faqatharflar", "1234567890"):
+        r = client.post(f"{API}/onboarding/signup", json=body | {"password": pw})
+        assert r.status_code == 422, r.text
+        assert r.json()["detail"] == {"code": "weak_password", "message": "Parolda harf va raqam bo'lishi shart"}
+    # Hisob ochilmagan — to'g'ri parol bilan shu token ishlaydi; telefon bo'shliq bilan yozilgan bo'lsa ham
+    r = client.post(f"{API}/onboarding/signup", json=body | {"password": PW})
+    assert r.status_code == 201, r.text
+
+
+def test_existing_own_password_not_blocked_by_new_rule(client, bot, owner_db):
+    """Mavjud hisob o'z paroli bilan keladi: u faqat tekshiriladi, yangi parol qoidasi unga qo'llanmaydi."""
+    from app.core.security import hash_password
+    phone = new_phone()
+    tokens = otp_login(client, phone)
+    client.post(f"{API}/auth/password", headers=auth_header(tokens), json={"new_password": "OwnPass9876"})
+    with owner_db.begin() as c:                                # qoida kiritilishidan oldingi parol
+        c.execute(text("UPDATE users SET password_hash = :h WHERE phone = :p"), {"h": hash_password("eskiparol"), "p": phone})
+    v = verify_phone(client, phone)
+    body = {"signup_token": v["signup_token"], "full_name": "X Y", "category_id": 2, "team_size": "1",
+            "business_name": "Eski parol"}
+    assert client.post(f"{API}/onboarding/signup", json=body | {"password": "boshqaparol"}).json()["detail"]["code"] \
+        == "invalid_credentials"
+    assert client.post(f"{API}/onboarding/signup", json=body | {"password": "eskiparol"}).status_code == 201
+
+
+def test_change_password_weak_is_422(client):
+    tokens = otp_login(client, new_phone())
+    r = client.post(f"{API}/auth/password", headers=auth_header(tokens), json={"new_password": "faqatharflar"})
+    assert r.status_code == 422

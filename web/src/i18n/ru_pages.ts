@@ -1727,6 +1727,7 @@ export const RU_PAGES: Record<string, string> = {
   "Joriy parol noto'g'ri": "Текущий пароль неверный",
   "Yangi parol joriy paroldan farq qilsin": "Новый пароль должен отличаться от текущего",
   "Parol kamida 8 belgidan iborat bo'lsin": "Пароль должен быть не короче 8 символов",
+  "Kamida 8 belgi: harf va raqam aralash": "Не менее 8 символов: буквы и цифры",
   "Parolda harf va raqam bo'lishi shart": "В пароле должны быть буквы и цифры",
   "Parol juda uzun": "Пароль слишком длинный",
   "Ko'p noto'g'ri urinish. Birozdan keyin qayta urinib ko'ring": "Слишком много неверных попыток. Попробуйте немного позже",

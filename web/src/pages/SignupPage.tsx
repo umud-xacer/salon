@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 
 import { signupCategories, signupRegions, signupSubmit, signupTelegramPoll, signupTelegramStart,
          type SignupPoll, type TeamSize } from "../api/onboarding";
+import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { FaceCare } from "../components/icons/FaceCare";
 import { LocateAddress, type Point } from "../components/LocateAddress";
@@ -113,9 +114,13 @@ export function SignupPage() {
     }
   }
 
+  // Yangi parol qoidasi (backend validate_password_strength bilan bir xil); mavjud hisob paroli faqat tekshiriladi
+  const pwRule = verified?.has_password ? null
+    : password.length < 8 ? t("Parol kamida 8 belgidan iborat bo'lsin")
+    : !(/[A-Za-z]/.test(password) && /\d/.test(password)) ? t("Parolda harf va raqam bo'lishi shart") : null;
   const canNext = [
     !!verified,
-    fullName.trim().length >= 2 && password.length >= 8,
+    fullName.trim().length >= 2 && password.length >= 8 && !pwRule,
     categoryId !== null,
     team !== null,
     name.trim().length >= 2 && region !== "",
@@ -141,6 +146,8 @@ export function SignupPage() {
       navigate(`/${r.business_slug}`, { replace: true });
     } catch (err) {
       setError(err);
+      // Parol bilan bog'liq xato — o'sha qadamga qaytamiz, foydalanuvchi qayerni tuzatishni ko'radi
+      if (err instanceof ApiError && ["weak_password", "invalid_credentials"].includes(err.code)) setStep(1);
     } finally {
       setBusy(false);
     }
@@ -228,6 +235,12 @@ export function SignupPage() {
                 <PasswordField className={field} value={password} onChange={(e) => setPassword(e.target.value)}
                   autoComplete={verified?.has_password ? "current-password" : "new-password"} minLength={8} required />
               </label>
+              {!verified?.has_password && password.length > 0 && pwRule && (
+                <p className="text-[13px] text-amber-700">{pwRule}</p>
+              )}
+              {!verified?.has_password && password.length === 0 && (
+                <p className="text-[13px] text-slate-500">{t("Kamida 8 belgi: harf va raqam aralash")}</p>
+              )}
               {verified?.has_password && (
                 <p className="text-[13px] text-slate-500">{t("Bu raqam bilan hisob bor — o'sha parolni kiriting.")}</p>
               )}
@@ -251,7 +264,7 @@ export function SignupPage() {
                   placeholder={t("Masalan: Malika Beauty")} required />
               </label>
               <LocateAddress token={verified?.signup_token ?? ""} value={{ region, city, address }} point={point} onPoint={setPoint}
-                onFill={(v) => { setRegion(v.region); setCity(v.city); setAddress(v.address); }} />
+                onFill={(v) => { setRegion(v.region); setCity(v.city); setAddress(v.address.slice(0, 300)); }} />
               <label className="block text-sm font-medium text-slate-700">{t("Viloyat")}
                 <select className={field} value={region} onChange={(e) => { setRegion(e.target.value); setCity(""); }} required>
                   <option value="">{t("Tanlang")}</option>
