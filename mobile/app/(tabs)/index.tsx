@@ -17,6 +17,7 @@ import { useCategories } from '../../src/useCategories';
 import { SalonCard, SalonCardBig } from '../../src/SalonCard';
 import { EmptyState, ErrorText, Icon, IconName, makeStyles, Pressy, useTabSpace, useTheme } from '../../src/ui';
 import { useOnReconnect } from '../../src/connection';
+import { HeaderSnow } from '../../src/winter';
 
 const NEARBY_ON_HOME = 3;
 
@@ -106,6 +107,9 @@ export default function Home() {
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }} showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: tabSpace }}
       refreshControl={<RefreshControl refreshing={loading} tintColor={c.accent} onRefresh={() => { void load(); void reloadCategories(); }} />}>
+      {/* Yangi yil (10.12–14.01): qor faqat shu sarlavha zonasida, pastga qarab so'nadi; bosishga ta'sir qilmaydi */}
+      <View>
+      <HeaderSnow style={{ top: -(insets.top + 6), bottom: -18 }} />
       <Pressy onPress={() => router.navigate('/map')} style={s.loc} accessibilityRole="button"
         accessibilityLabel={t("Joylashuv: {a}", { a: place })}>
         <Icon name="location" size={20} color={c.accent} />
@@ -121,6 +125,7 @@ export default function Home() {
           <Text style={s.searchText} numberOfLines={2}>{t("Barcha xizmatlarni ko'rish")}</Text>
           <View style={s.searchBtn}><Text style={s.searchBtnText}>{t("Qidirish")}</Text></View>
         </Pressy>
+      </View>
       </View>
 
       <View style={s.grid}>

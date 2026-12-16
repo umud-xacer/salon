@@ -5,10 +5,16 @@
 // ishlamaydi — ilova ochilayotganda JS band bo'lsa ham qor qotmaydi. Faqat transform (opacity — o'zgarmas).
 // Rejim (src/motion.ts): full — 34 parcha; lite (kuchsiz qurilma) — 14; off ("Animatsiyani kamaytirish") —
 // parchalar joyida turadi, harakatsiz.
-import { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
+//
+// Bosh sahifa sarlavhasi (TZ 2026-12-16): HeaderSnow — o'sha qor faqat joylashuv + qidiruv zonasida, pastga qarab
+// so'nadi (opacity ham native interpolatsiya), pointerEvents="none" — tugmalar bosilishiga ta'sir yo'q. Kam parcha
+// (full 16 / lite 7), off rejimda umuman chizilmaydi; ekran ko'rinmasa (boshqa tab) animatsiya to'xtaydi.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useIsFocused } from 'expo-router';
 
-import type { MotionMode } from './motion';
+import { useMotion, type MotionMode } from './motion';
+import { useTheme } from './theme';
 
 /** Yangi yil ko'rinishi: 10-dekabrdan 14-yanvargacha (eski Yangi yil) — keyin oddiy splash o'z-o'zidan qaytadi */
 export function isWinter(now = new Date()): boolean {
@@ -61,19 +67,38 @@ function track(f: Flake) {
   return { input, u };
 }
 
-export function Snowfall({ mode }: { mode: MotionMode }) {
-  const { width, height } = useWindowDimensions();
-  const flakes = useMemo(() => makeFlakes(mode === 'full' || mode === 'off' ? 34 : 14), [mode]);
+type SnowProps = {
+  mode: MotionMode;
+  /** Qor maydoni (standart — butun oyna) */
+  area?: { width: number; height: number };
+  /** Parchalar soni: [full/off, lite] */
+  counts?: [number, number];
+  /** Pastki qismda (maydonning 40% dan) asta so'nish */
+  fade?: boolean;
+  /** Parcha kattaligi koeffitsiyenti */
+  scale?: number;
+  color?: string;
+  /** Rasmli parcha rangi (yorug' fonda oq ko'rinmaydi) */
+  tint?: string;
+  paused?: boolean;
+};
+
+export function Snowfall({ mode, area, counts = [34, 14], fade = false, scale = 1, color = '#EAF2FF', tint,
+  paused = false }: SnowProps) {
+  const win = useWindowDimensions();
+  const { width, height } = area ?? win;
+  const flakes = useMemo(() => makeFlakes(mode === 'full' || mode === 'off' ? counts[0] : counts[1]).map((f) => (
+    scale === 1 ? f : { ...f, size: f.size * scale, sway: f.sway * scale })), [mode, counts[0], counts[1], scale]);
   const clock = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (mode === 'off') return;
+    if (mode === 'off' || paused) return;
     const anim = Animated.loop(Animated.timing(clock, {
       toValue: 1, duration: PERIOD, easing: Easing.linear, useNativeDriver: true, isInteraction: false,
     }));
     anim.start();
     return () => anim.stop();
-  }, [clock, mode]);
+  }, [clock, mode, paused]);
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -88,12 +113,42 @@ export function Snowfall({ mode }: { mode: MotionMode }) {
         if (f.sprite) {
           transform.push({ rotate: clock.interpolate({ inputRange: input, outputRange: u.map((v) => `${v * f.spin}deg`) }) });
         }
+        // so'nish: v (0 tepada → 1 pastda) 0.4 gacha to'liq, keyin 0 gacha kamayadi
+        const opacity = fade
+          ? clock.interpolate({ inputRange: input, outputRange: u.map((v) => f.alpha * (v < 0.4 ? 1 : Math.max(0, 1 - (v - 0.4) / 0.6) ** 1.5)) })
+          : f.alpha;
         const style = { position: 'absolute' as const, left: f.x * width - f.size / 2, top: 0, width: f.size, height: f.size,
-          opacity: f.alpha, transform };
+          opacity, transform };
         return f.sprite
-          ? <Animated.Image key={i} source={require('../assets/brand/snowflake.png')} style={style} />
-          : <Animated.View key={i} style={[style, { borderRadius: f.size, backgroundColor: '#EAF2FF' }]} />;
+          ? <Animated.Image key={i} source={require('../assets/brand/snowflake.png')} style={[style, tint ? { tintColor: tint } : null]} />
+          : <Animated.View key={i} style={[style, { borderRadius: f.size, backgroundColor: color }]} />;
       })}
+    </View>
+  );
+}
+
+/**
+ * Bosh sahifa yuqori qismi (joylashuv + qidiruv) uchun qor. Ota View ichida absolute joylashadi; o'lchamini o'zi
+ * o'lchaydi. Qishdan tashqari, "Animatsiyani kamaytirish" yoqilganda yoki o'lcham hali noma'lum bo'lsa — hech narsa.
+ */
+export function HeaderSnow({ style }: { style?: object }) {
+  const winter = useMemo(() => isWinter(), []);
+  const mode = useMotion();
+  const focused = useIsFocused();
+  const { dark } = useTheme();
+  const [area, setArea] = useState<{ width: number; height: number } | null>(null);
+  if (!winter || mode === 'off') return null;
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (!area || Math.abs(area.width - width) > 1 || Math.abs(area.height - height) > 1) setArea({ width, height });
+  };
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }, style]} onLayout={onLayout}
+      accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {area && (
+        <Snowfall mode={mode} area={area} counts={[16, 7]} fade scale={0.8} paused={!focused}
+          color={dark ? '#EAF2FF' : '#B7C4E6'} tint={dark ? undefined : '#A8B6E2'} />
+      )}
     </View>
   );
 }
