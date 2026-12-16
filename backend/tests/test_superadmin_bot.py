@@ -196,6 +196,13 @@ def test_site_review_updates_bot_message(client, tgm, superadmin):
     n = len(edits)
     worker.send_superadmin_bot()
     assert len(tgm.texts(a, "editMessageText")) == n
+    # Rad etilgan (o'chgan) muassasaning bot xabari yopilgach bazada qolmaydi (sql/101)
+    from sqlalchemy import create_engine
+    eng = create_engine(get_settings().migration_database_url)
+    with eng.connect() as c:
+        assert c.scalar(text("SELECT count(*) FROM superadmin_bot_notices WHERE business_id = :b"),
+                        {"b": s2["business_id"]}) == 0
+    eng.dispose()
 
 
 def test_reject_with_preset_and_typed_reason(client, tgm, superadmin, bot):  # noqa: F811
@@ -214,8 +221,9 @@ def test_reject_with_preset_and_typed_reason(client, tgm, superadmin, bot):  # n
     say(client, a, "Telefon noto'g'ri")
     assert "rad etildi" in tgm.texts(a)[-1]
     assert "Telefon noto'g'ri" in bot[-1][1] and bot[-1][0] == s["tg"]       # direktorga asosiy bot orqali
-    ev = client.get(f"{API}/superadmin/signups/events", headers=auth_header(superadmin), params={"business_id": bid}).json()
-    assert ev[0]["event"] == "rejected" and ev[0]["details"]["reason"] == "Telefon noto'g'ri"
+    audit = [r for r in client.get(f"{API}/superadmin/audit", headers=auth_header(superadmin)).json()
+             if r["action"] == "delete" and r["entity_type"] == "business" and r["entity_id"] == bid]
+    assert len(audit) == 1 and audit[0]["changes"]["note"] == "Telefon noto'g'ri"
 
     s = signup(client, new_phone(), business_name="Rad Salon 2")
     press(client, a, f"sg:r:{s['business_id']}:1")

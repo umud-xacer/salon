@@ -61,9 +61,8 @@ def test_delete_with_all_data(client, superadmin, biz, ctx):
                client.get("/api/v1/superadmin/businesses", headers=auth_header(superadmin)).json())
     assert not folder.exists()
     assert client.get(f"/api/v1/catalog/businesses/{biz['slug']}").status_code == 404
-    # Direktor endi bu salonga kira olmaydi, lekin foydalanuvchi hisobi o'zi qoladi
-    me = client.get("/api/v1/auth/me", headers=owner)
-    assert me.status_code == 200 and all(m["business_id"] != biz["id"] for m in me.json()["memberships"])
+    # Direktor faqat shu muassasada edi va hech qayerda mijoz emas — hisobi tozalandi (2026-12-16 egasi qarori)
+    assert client.get("/api/v1/auth/me", headers=owner).status_code == 401
     with api_session(superadmin["user"]["id"]) as db:
         for table in ("appointments", "payments", "expenses", "products", "stock_movements", "business_members"):
             assert db.scalar(text(f"SELECT count(*) FROM {table} WHERE business_id = :b"), {"b": biz["id"]}) == 0
@@ -98,3 +97,78 @@ def test_owner_cannot_delete_via_database(biz):
         with pytest.raises(DBAPIError) as e:
             db.execute(text("SELECT app.delete_business(:b)"), {"b": biz["id"]})
         assert e.value.orig.sqlstate == "42501"
+
+
+def _leftovers(bid: int) -> dict[str, int]:
+    """business_id / head_id / parent_id ustuni bor har bir jadvalda shu muassasaga oid qatorlar soni."""
+    from sqlalchemy import create_engine
+    eng = create_engine(get_settings().migration_database_url)
+    out = {}
+    with eng.connect() as c:
+        cols = c.execute(text("""
+            SELECT col.table_name, col.column_name FROM information_schema.columns col
+              JOIN information_schema.tables t ON t.table_name = col.table_name AND t.table_schema = col.table_schema
+             WHERE col.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+               AND col.column_name IN ('business_id', 'head_id', 'parent_id')""")).all()
+        for table, col in cols:
+            if table == "businesses" and col == "parent_id":
+                n = c.scalar(text("SELECT count(*) FROM businesses WHERE id = :b OR parent_id = :b"), {"b": bid})
+            else:
+                n = c.scalar(text(f'SELECT count(*) FROM "{table}" WHERE "{col}" = :b'), {"b": bid})
+            if n:
+                out[f"{table}.{col}"] = n
+    eng.dispose()
+    return out
+
+
+def _hire(client, business, role, phone):
+    r = client.post(f"/api/v1/businesses/{business['id']}/members", headers=auth_header(business["owner"]),
+                    json={"phone": phone, "full_name": f"Xodim {role}", "role": role, "title": role})
+    assert r.status_code == 201, r.text
+    return otp_login(client, phone)["user"]["id"]
+
+
+def test_no_leftovers_and_people_cleanup(client, superadmin, biz, ctx):
+    """Hech bir jadvalda qoldiq qolmaydi; boshqa joyda ishlaydigan yoki mijoz bo'lgan odamning hisobi saqlanadi."""
+    from sqlalchemy import create_engine
+    from tests.conftest import new_phone
+    a = book(client, biz, ctx, "11:00", status="completed")
+    pay(client, biz, ctx, a, a["total_price"])
+    other = create_business(client, superadmin)
+    only_here = _hire(client, biz, "staff", new_phone())                    # faqat shu yerda — tozalanadi
+    shared_phone = new_phone()
+    shared = _hire(client, biz, "manager", shared_phone)                    # boshqa muassasada ham ishlaydi
+    _hire(client, other, "staff", shared_phone)
+    client_phone = new_phone()
+    as_client = _hire(client, biz, "receptionist", client_phone)            # boshqa muassasada mijoz
+    eng = create_engine(get_settings().migration_database_url)
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO business_clients (business_id, user_id, full_name, phone) VALUES (:b, :u, 'Mijoz', :p)"),
+                  {"b": other["id"], "u": as_client, "p": client_phone})
+        # FK'siz jurnallar: ariza hodisasi va Super Admin boti xabari
+        c.execute(text("INSERT INTO trial_events (business_id, business_name, owner_phone, event) "
+                       "VALUES (:b, 'x', '+998900000000', 'signup')"), {"b": biz["id"]})
+        c.execute(text("INSERT INTO superadmin_bot_admins (tg_user_id, chat_id, phone) "
+                       "VALUES (777001, 777001, '+998900000001') ON CONFLICT DO NOTHING"))
+        c.execute(text("INSERT INTO superadmin_bot_notices (kind, ref_id, business_id, tg_user_id, next_at) "
+                       "VALUES ('signup', :b, :b, 777001, now())"), {"b": biz["id"]})
+        c.execute(text("UPDATE users SET owner_password_enc = 'x' WHERE id = :u"), {"u": biz["owner"]["user"]["id"]})
+    before = _leftovers(biz["id"])
+    assert before.get("trial_events.business_id") and before.get("superadmin_bot_notices.business_id")
+
+    assert delete(client, superadmin, biz["id"], name_of(client, superadmin, biz["id"])).status_code == 204
+    assert _leftovers(biz["id"]) == {}
+    with eng.connect() as c:
+        def user(uid):
+            return c.execute(text("SELECT status::text, full_name, password_hash, owner_password_enc, "
+                                  "(SELECT count(*) FROM refresh_tokens r WHERE r.user_id = u.id) "
+                                  "FROM users u WHERE id = :u"), {"u": uid}).one()
+        for uid in (biz["owner"]["user"]["id"], only_here):
+            assert tuple(user(uid)) == ("deleted", "", None, None, 0)
+        for uid in (shared, as_client, other["owner"]["user"]["id"], superadmin["user"]["id"]):
+            assert user(uid)[0] != "deleted"
+        assert c.scalar(text("SELECT count(*) FROM audit_logs WHERE action = 'delete' AND entity_type = 'business' "
+                             "AND entity_id = :b"), {"b": biz["id"]}) == 1
+    eng.dispose()
+    # Boshqa muassasa buzilmagan
+    assert any(b["id"] == other["id"] for b in client.get("/api/v1/superadmin/businesses", headers=auth_header(superadmin)).json())

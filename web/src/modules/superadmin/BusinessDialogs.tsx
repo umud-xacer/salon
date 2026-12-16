@@ -567,7 +567,7 @@ function DeleteBox({ business: b, onCancel }: { business: BusinessAdmin; onCance
         {t("Haqiqatan ham ushbu muassasani o'chirmoqchimisiz? Bu amalni ortga qaytarib bo'lmaydi.")}
       </p>
       <p className="text-muted">
-        {t("Butunlay o'chadi: bronlar, to'lovlar, kassa va xarajatlar, ombor, oyliklar, xizmatlar, rasmlar, xodimlarning shu salondagi a'zoligi ({a} ta). Direktor va xodimlarning shaxsiy hisoblari qoladi. Hisobot kerak bo'lsa, avval direktor panelidan Excel'ga yuklab oling.", { a: b.staff_count })}
+        {t("Butunlay o'chadi: bronlar, to'lovlar, kassa va xarajatlar, ombor, oyliklar, xizmatlar, rasmlar, xodimlarning shu salondagi a'zoligi ({a} ta). Boshqa muassasada ishlamaydigan va hech qayerda mijoz bo'lmagan direktor/xodim hisoblari ham tozalanadi. Hisobot kerak bo'lsa, avval direktor panelidan Excel'ga yuklab oling.", { a: b.staff_count })}
       </p>
       <label className="block">{t("Tasdiqlash uchun nomini yozing:")}{" "}<b className="select-all">{b.name}</b>
         <input className={inputClass} value={typed} autoComplete="off" data-autofocus

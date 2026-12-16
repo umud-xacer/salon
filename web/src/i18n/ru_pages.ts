@@ -768,7 +768,7 @@ export const RU_PAGES: Record<string, string> = {
   "Direktor: {a}": "Директор: {a}",
   "Hozir: {a} {b}": "Сейчас: {a} {b}",
   "muddatsiz": "бессрочно",
-  "Butunlay o'chadi: bronlar, to'lovlar, kassa va xarajatlar, ombor, oyliklar, xizmatlar, rasmlar, xodimlarning shu salondagi a'zoligi ({a} ta). Direktor va xodimlarning shaxsiy hisoblari qoladi. Hisobot kerak bo'lsa, avval direktor panelidan Excel'ga yuklab oling.": "Удалится навсегда: записи, платежи, касса и расходы, склад, зарплаты, услуги, фото, членство сотрудников в этом заведении ({a}). Личные аккаунты директора и сотрудников останутся. Если нужен отчёт, сначала выгрузите его в Excel из панели директора.",
+  "Butunlay o'chadi: bronlar, to'lovlar, kassa va xarajatlar, ombor, oyliklar, xizmatlar, rasmlar, xodimlarning shu salondagi a'zoligi ({a} ta). Boshqa muassasada ishlamaydigan va hech qayerda mijoz bo'lmagan direktor/xodim hisoblari ham tozalanadi. Hisobot kerak bo'lsa, avval direktor panelidan Excel'ga yuklab oling.": "Удалится навсегда: записи, платежи, касса и расходы, склад, зарплаты, услуги, фото, членство сотрудников в этом заведении ({a}). Аккаунты директора и сотрудников, которые не работают в другом заведении и нигде не являются клиентами, тоже удаляются. Если нужен отчёт, сначала выгрузите его в Excel из панели директора.",
   "Yashil: faol. Sariq: to'xtatilgan. Qizil: bloklangan. {a}": "Зелёный: активно. Жёлтый: приостановлено. Красный: заблокировано. {a}",
   "Tayyor emas: {a}": "Не готово: {a}",
   "{a} xodim": "Сотрудников: {a}",

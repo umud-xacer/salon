@@ -103,8 +103,12 @@ def test_reject_deletes_business_keeps_user(client, bot, superadmin):
     assert r.status_code == 204
     assert "rad etildi" in bot[-1][1] and "Ma'lumot to'liq emas" in bot[-1][1]
     assert client.get(f"{API}/auth/me", headers=auth_header(s)).json()["memberships"] == []
-    ev = client.get(f"{API}/superadmin/signups/events", headers=sa, params={"business_id": bid}).json()
-    assert ev[0]["event"] == "rejected" and ev[0]["business_name"] == "Yakka Usta" and ev[0]["owner_phone"] == phone
+    # Jurnalda qoldiq yo'q — faqat bitta audit yozuvi (2026-12-16 egasi qarori)
+    assert client.get(f"{API}/superadmin/signups/events", headers=sa, params={"business_id": bid}).json() == []
+    audit = [r for r in client.get(f"{API}/superadmin/audit", headers=sa).json()
+             if r["action"] == "delete" and r["entity_type"] == "business" and r["entity_id"] == bid]
+    assert len(audit) == 1 and audit[0]["changes"] | {"name": "Yakka Usta", "reason": "rejected",
+                                                        "note": "Ma'lumot to'liq emas"} == audit[0]["changes"]
     # Rad etilgandan keyin qayta ro'yxatdan o'ta oladi
     s2 = signup(client, phone, business_name="Yakka Usta 2")
     assert s2["business_id"] != bid
@@ -196,7 +200,12 @@ def test_trial_watch_real_delete_and_convert(client, bot, superadmin, owner_db, 
     worker.trial_watch()
     assert "o'chirildi" in bot[-1][1]
     assert client.get(f"{API}/auth/me", headers=auth_header(lazy)).json()["memberships"] == []
-    assert _events(client, superadmin, lazy["business_id"])[0]["event"] == "deleted"
+    # Jurnalda qoldiq yo'q (2026-12-16 egasi qarori) — faqat bitta audit yozuvi: qaysi muassasa, nega
+    assert _events(client, superadmin, lazy["business_id"]) == []
+    audit = client.get(f"{API}/superadmin/audit", headers=auth_header(superadmin)).json()
+    gone = [r for r in audit if r["action"] == "delete" and r["entity_type"] == "business"
+            and r["entity_id"] == lazy["business_id"]]
+    assert len(gone) == 1 and gone[0]["changes"]["name"] == "Dangasa Salon" and gone[0]["changes"]["reason"] == "trial_expired"
 
     # 2) Hammasini to'ldirgan — oylik obunaga o'tadi
     good = signup(client, new_phone(), business_name="Faol Salon")
