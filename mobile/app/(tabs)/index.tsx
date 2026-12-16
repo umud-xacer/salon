@@ -17,7 +17,7 @@ import { useCategories } from '../../src/useCategories';
 import { SalonCard, SalonCardBig } from '../../src/SalonCard';
 import { EmptyState, ErrorText, Icon, IconName, makeStyles, Pressy, useTabSpace, useTheme } from '../../src/ui';
 import { useOnReconnect } from '../../src/connection';
-import { HeaderSnow } from '../../src/winter';
+import { HeaderSnow, SearchSnowCap } from '../../src/winter';
 
 const NEARBY_ON_HOME = 3;
 
@@ -120,11 +120,15 @@ export default function Home() {
       </Pressy>
 
       <View style={s.pad}>
+        <View>
         <Pressy onPress={() => router.push('/search')} style={s.search} accessibilityRole="search" scaleTo={0.99}>
           <Icon name="search-outline" size={22} color={c.text} />
           <Text style={s.searchText} numberOfLines={2}>{t("Barcha xizmatlarni ko'rish")}</Text>
           <View style={s.searchBtn}><Text style={s.searchBtnText}>{t("Qidirish")}</Text></View>
         </Pressy>
+        {/* Qidiruv qatori ustida yig'ilgan qor (qishda) — bosishga ta'sir qilmaydi */}
+        <SearchSnowCap />
+        </View>
       </View>
       </View>
 

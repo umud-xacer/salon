@@ -8,7 +8,11 @@
 //
 // Bosh sahifa sarlavhasi (TZ 2026-12-16): HeaderSnow — o'sha qor faqat joylashuv + qidiruv zonasida, pastga qarab
 // so'nadi (opacity ham native interpolatsiya), pointerEvents="none" — tugmalar bosilishiga ta'sir yo'q. Kam parcha
-// (full 16 / lite 7), off rejimda umuman chizilmaydi; ekran ko'rinmasa (boshqa tab) animatsiya to'xtaydi.
+// (full 24 / lite 11 — 2026-12-16 egasi: 1,5 baravar ko'proq), off rejimda umuman chizilmaydi; ekran ko'rinmasa
+// (boshqa tab) animatsiya to'xtaydi.
+// SearchSnowCap — qidiruv qatori tepasida yig'ilgan qor: ~7 s davomida asta "yig'iladi" (scaleY, native driver),
+// keyin turadi. SVG yo'q (yangi native modul = yangi APK), shuning uchun bir-biriga kirgan doiralar + asos chiziq;
+// yorug' mavzuda oq qor oq fonda ko'rinishi uchun ostida 1 px havorang kontur qatlami.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useIsFocused } from 'expo-router';
@@ -146,8 +150,78 @@ export function HeaderSnow({ style }: { style?: object }) {
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }, style]} onLayout={onLayout}
       accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {area && (
-        <Snowfall mode={mode} area={area} counts={[16, 7]} fade scale={0.8} paused={!focused}
+        <Snowfall mode={mode} area={area} counts={[24, 11]} fade scale={0.8} paused={!focused}
           color={dark ? '#EAF2FF' : '#B7C4E6'} tint={dark ? undefined : '#A8B6E2'} />
+      )}
+    </View>
+  );
+}
+
+type Blob = { x: number; h: number; sx: number };
+
+// Qor uyumi: ko'p, bir-biriga kirgan past ellipslar (doira + scaleX) — uchlarga qarab yupqaradi (qidiruv
+// qatorining yumaloq uchlari), o'rtada notekis do'ngliklar
+function makeDrift(width: number): Blob[] {
+  let seed = 1231;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+  const from = 40;
+  const to = width - 40;
+  const n = Math.max(8, Math.round((to - from) / 13));
+  return Array.from({ length: n }, (_, i) => {
+    const t = i / (n - 1);
+    const edge = Math.min(1, Math.sin(Math.PI * t) * 1.8);
+    return { x: from + (to - from) * t + (rnd() - 0.5) * 6, h: (3 + rnd() * 5) * (0.35 + 0.65 * edge), sx: 1.8 + rnd() * 1.4 };
+  });
+}
+
+/** Qidiruv qatori ustidagi yig'ilgan qor. Ota View (qidiruv qatori o'rami) ichida absolute, eng ustda. */
+export function SearchSnowCap() {
+  const winter = useMemo(() => isWinter(), []);
+  const mode = useMotion();
+  const { dark } = useTheme();
+  const [width, setWidth] = useState(0);
+  const grow = useRef(new Animated.Value(0)).current;
+  const drift = useMemo(() => (width ? makeDrift(width) : []), [width]);
+
+  useEffect(() => {
+    if (!winter || !width) return;
+    if (mode === 'off') { grow.setValue(1); return; }
+    const anim = Animated.timing(grow, {
+      toValue: 1, duration: mode === 'lite' ? 4000 : 7000, delay: 600, easing: Easing.out(Easing.quad),
+      useNativeDriver: true, isInteraction: false,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [grow, mode, width, winter]);
+
+  if (!winter) return null;
+  const H = 18;            // qatlam balandligi; pastki 5 px qidiruv qatori chetiga kiradi (qator marginTop 4)
+  const fill = dark ? '#F2F5FB' : '#FFFFFF';
+  const edge = dark ? 'rgba(255,255,255,0.22)' : '#CCD7EF';
+  // pastdan o'lchov: 7 — qidiruv qatori cheti; asos 3..9 (qator chetini yopadi), do'ngliklar markazi 8 da;
+  // kontur faqat tepa/yonda (pastki chiziq qator ichida ko'rinmasin)
+  const shapes = (color: string, pad: number) => (
+    <>
+      <View style={{ position: 'absolute', left: 30 - pad, right: 30 - pad, bottom: 3, height: 6 + pad,
+        borderRadius: 6, backgroundColor: color }} />
+      {drift.map((b, i) => (
+        <View key={i} style={{ position: 'absolute', left: b.x - b.h - pad, bottom: 8 - b.h - pad, width: (b.h + pad) * 2,
+          height: (b.h + pad) * 2, borderRadius: 999, backgroundColor: color, transform: [{ scaleX: b.sx }] }} />
+      ))}
+    </>
+  );
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (Math.abs(w - width) > 1) setWidth(w); }}
+      style={{ position: 'absolute', left: 0, right: 0, top: 4 + 7 - H, height: H, zIndex: 5, elevation: 5, overflow: 'hidden' }}>
+      {width > 0 && (
+        <Animated.View style={[StyleSheet.absoluteFill, {
+          opacity: grow.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 1, 1] }),
+          transformOrigin: 'bottom', transform: [{ scaleY: grow.interpolate({ inputRange: [0, 1], outputRange: [0.15, 1] }) }],
+        }]}>
+          {shapes(edge, 1)}
+          {shapes(fill, 0)}
+        </Animated.View>
       )}
     </View>
   );
