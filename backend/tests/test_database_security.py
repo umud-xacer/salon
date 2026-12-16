@@ -663,3 +663,17 @@ def test_barcode_names_only_through_functions(world):
                 db.execute(text(sql), {"b": a["id"]})
             assert sqlstate(e) == "42501"
             db.rollback()
+
+
+def test_push_receipts_rls(world):
+    """Push receipt jadvali faqat worker funksiyalari orqali: foydalanuvchi o'qiy/yoza/chaqira olmaydi."""
+    for tokens in (world["customer"], world["a"]["owner"]):
+        with api_session(uid(tokens)) as db:
+            for sql in ("SELECT count(*) FROM push_receipts",
+                        "INSERT INTO push_receipts (ticket_id, token) VALUES ('x', 'y')",
+                        "SELECT app.push_receipts_done(ARRAY['x'], ARRAY['y'])",
+                        "SELECT * FROM app.push_receipts_due(10)"):
+                with pytest.raises(DBAPIError) as e:
+                    db.execute(text(sql))
+                assert sqlstate(e) == "42501"
+                db.rollback()

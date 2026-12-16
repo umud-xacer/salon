@@ -197,6 +197,11 @@ def send_pushes() -> int:
                     delivered = any(t["status"] == "ok" for t in tickets)
                     dead = list({m["to"] for m, t in zip(messages, tickets)
                                  if t.get("details", {}).get("error") == "DeviceNotRegistered"})
+                    # Qabul qilinganlar: telefon tokenni rad etganini keyin receipt aytadi (check_push_receipts)
+                    ok = [(t["id"], m["to"]) for m, t in zip(messages, tickets) if t.get("status") == "ok" and t.get("id")]
+                    if ok:
+                        db.execute(text("SELECT app.push_receipts_save(CAST(:i AS text[]), CAST(:t AS text[]))"),
+                                   {"i": [i for i, _ in ok], "t": [tk for _, tk in ok]})
                 except Exception:
                     log.exception("Push yuborilmadi, xabar %s", row["id"])
             db.execute(text("SELECT app.mark_pushed(:id, :d, CAST(:dead AS text[]))"),
@@ -651,6 +656,25 @@ def inactivity(force: bool = False) -> dict:
     return out
 
 
+def check_push_receipts() -> int:
+    """Expo receipt'lari: DeviceNotRegistered bo'lgan tokenlar o'chiriladi. Qaytaradi: o'chirilgan tokenlar soni."""
+    with worker_session() as db:
+        rows = db.execute(text("SELECT ticket_id, token FROM app.push_receipts_due(1000)")).all()
+        if not rows:
+            return 0
+        try:
+            got = push.receipts([r.ticket_id for r in rows])
+        except Exception:
+            log.exception("Push receipt'lari olinmadi")
+            return 0
+        dead = list({r.token for r in rows
+                     if (got.get(r.ticket_id) or {}).get("details", {}).get("error") == "DeviceNotRegistered"})
+        done = [r.ticket_id for r in rows if r.ticket_id in got]   # tayyor bo'lmagani keyingi aylanishda (24 soatgacha)
+        db.execute(text("SELECT app.push_receipts_done(CAST(:i AS text[]), CAST(:d AS text[]))"), {"i": done, "d": dead})
+        db.commit()
+        return len(dead)
+
+
 def run_once() -> dict:
     expired = expire_subscriptions()
     auto_cancelled = expire_pending()      # eslatmadan oldin: bekor bo'lgan bronga eslatma ketmasin
@@ -664,13 +688,14 @@ def run_once() -> dict:
     resolve_locations()
     broadcast_telegram()
     pushes = send_pushes()                 # yetkazilmagan eslatma shu aylanishda ogohlantirishga aylansin
+    dead_tokens = check_push_receipts()
     alerts = raise_alerts()
     telegram = send_staff_telegram()
     logins = send_superadmin_logins()
     subs = subscription_alerts()
     inactive = inactivity()
     return {"inactivity": inactive, "superadmin_bot": send_superadmin_bot(), "superadmin_logins": logins, "subscription_alerts": subs, "staff_telegram": telegram, "expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
-            "unconfirmed": unconfirmed,
+            "unconfirmed": unconfirmed, "dead_tokens": dead_tokens,
             "pushes": pushes + send_pushes()}
 
 

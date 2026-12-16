@@ -9,6 +9,7 @@ bloklangan ekranni egallaydi. Birinchi xabar zaxira: uyg'otish ishlamasa ham ovo
 import httpx
 
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
+RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts"
 ALARM_TYPES = {"appointment_reminder", "attendance_alert"}
 ALARM_TTL_SECONDS = 1800
 # Mijozga "Bron tasdiqlandi. Borasizmi?" — bildirishnomada "Boraman / Bormayman" tugmalari (ilovadagi kategoriya)
@@ -46,6 +47,14 @@ def build_messages(device: dict, row) -> list[dict]:
         "_contentAvailable": True,
     }
     return [wake, visible]
+
+
+def receipts(ids: list[str]) -> dict[str, dict]:
+    """Ticket id -> receipt ({"status": "ok"} yoki {"status": "error", "details": {"error": ...}}).
+    Hali tayyor bo'lmagan id javobda bo'lmaydi."""
+    r = httpx.post(RECEIPTS_URL, json={"ids": ids}, timeout=15)
+    r.raise_for_status()
+    return r.json().get("data") or {}
 
 
 def send(messages: list[dict]) -> list[dict]:

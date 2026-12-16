@@ -362,3 +362,48 @@ def test_alert_also_reaches_reception_and_owner_not_other_staff(client, biz, adm
     # Qabulxona telefonni ham ola oladi va qo'ng'iroq qiladi
     r = client.get(f"{API}/{a}/client-contact", headers=auth_header(reception["tokens"]))
     assert r.status_code == 200 and r.json()["phone"] == visit["phone"]
+
+
+def test_dead_token_removed_via_receipt(client, admin, visit, monkeypatch):
+    """Expo ticket 'ok', lekin keyin receipt DeviceNotRegistered — token device_tokens'dan o'chadi."""
+    ids = itertools.count(1)
+    monkeypatch.setattr(push, "send", lambda ms: [{"status": "ok", "id": f"tk-{next(ids)}"} for _ in ms])
+    a = visit["make"](25)
+    worker.run_once()
+    assert reminder(admin, a)["delivered"] is True
+    with admin.begin() as c:
+        saved = c.execute(text("SELECT ticket_id FROM push_receipts WHERE token = :t"), {"t": visit["device"]}).scalars().all()
+        assert saved
+        assert c.scalar(text("SELECT count(*) FROM app.push_receipts_due(1000)")) == 0     # 15 daqiqa kutiladi
+        c.execute(text("UPDATE push_receipts SET created_at = now() - interval '20 minutes'"))
+    asked = []
+
+    def fake_receipts(got):
+        asked.extend(got)
+        return {i: {"status": "error", "details": {"error": "DeviceNotRegistered"}} if i in saved else {"status": "ok"}
+                for i in got}
+    monkeypatch.setattr(push, "receipts", fake_receipts)
+    assert worker.check_push_receipts() == 1
+    assert set(saved) <= set(asked)
+    with admin.connect() as c:
+        assert c.scalar(text("SELECT count(*) FROM device_tokens WHERE token = :t"), {"t": visit["device"]}) == 0
+        assert c.scalar(text("SELECT count(*) FROM push_receipts WHERE ticket_id = ANY(:i)"), {"i": saved}) == 0
+
+
+def test_receipts_not_ready_kept_and_expo_down_safe(admin, monkeypatch):
+    with admin.begin() as c:
+        c.execute(text("DELETE FROM push_receipts"))
+        c.execute(text("INSERT INTO push_receipts (ticket_id, token, created_at) VALUES "
+                       "('r-wait', 'ExponentPushToken[x1]', now() - interval '20 minutes'), "
+                       "('r-old', 'ExponentPushToken[x2]', now() - interval '2 days')"))
+    monkeypatch.setattr(push, "receipts", lambda ids: {})                  # hali tayyor emas
+    assert worker.check_push_receipts() == 0
+    with admin.connect() as c:                                             # kutayotgani qoladi, 24 soatdan eskisi tashlanadi
+        assert c.execute(text("SELECT ticket_id FROM push_receipts ORDER BY 1")).scalars().all() == ["r-wait"]
+
+    def boom(ids):
+        raise RuntimeError("Expo javob bermadi")
+    monkeypatch.setattr(push, "receipts", boom)
+    assert worker.check_push_receipts() == 0
+    with admin.connect() as c:
+        assert c.scalar(text("SELECT count(*) FROM push_receipts")) == 1

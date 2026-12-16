@@ -82,6 +82,8 @@ export async function setupCategories() {
 // Bildirishnomaga ruxsat (push bo'lmasa ham telefondagi budilnik uchun kerak)
 export async function ensureNotificationPermission(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
+  // Android 13+ (POST_NOTIFICATIONS): ruxsat oynasi kamida bitta kanal bo'lsagina chiqadi — avval kanallar
+  if (Platform.OS === 'android') await setupChannels().catch(() => {});
   const { status } = await Notifications.requestPermissionsAsync({
     ios: { allowAlert: true, allowSound: true, allowBadge: true },
   });
@@ -107,6 +109,7 @@ export async function registerForPush() {
     await api('/devices', { method: 'POST', body: { token: data, platform: Platform.OS } });
     pushStatus = 'ok';
     pushError = null;
+    watchPushToken();
   } catch (e) {
     // Android'da Firebase (google-services.json) sozlanmagan bo'lsa token olinmaydi.
     // Bunda ham telefondagi budilnik va ilova ichidagi tekshiruv ishlaydi.
@@ -114,6 +117,15 @@ export async function registerForPush() {
     pushError = e instanceof Error ? e.message : String(e);
     throw e;
   }
+}
+
+// FCM tokeni yangilansa (ilova qayta o'rnatildi, Google tokenni almashtirdi) — server yangisini darhol bilsin
+let tokenListener: Notifications.EventSubscription | null = null;
+export function watchPushToken() {
+  if (tokenListener || Platform.OS === 'web') return;
+  tokenListener = Notifications.addPushTokenListener(() => {
+    if (pushStatus === 'ok') registerForPush().catch(() => {});
+  });
 }
 
 export async function unregisterPush() {
