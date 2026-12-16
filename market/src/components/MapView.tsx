@@ -3,7 +3,10 @@
 // bir nuqtadagi (yaqinlashtirib ajratib bo'lmaydigan) muassasalar uchun — ro'yxat oynasi.
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
+import { LocateFixed, Loader2 } from "lucide-react";
 import { useEffect, useRef } from "react";
+
+import { t } from "../i18n";
 
 export type Pin = { id: number; lat: number; lng: number; label: string; slug?: string; name?: string };
 
@@ -11,9 +14,13 @@ const CLUSTER_PX = 46;
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
-export function MapView({ pins, center, active, onSelect, onMoveEnd, className = "", zoom = 12 }: {
+export type Me = { lat: number; lng: number; accuracy?: number };
+
+export function MapView({ pins, center, active, onSelect, onMoveEnd, className = "", zoom = 12, me, onLocate, locating }: {
   pins: Pin[]; center: [number, number]; active?: number | null; onSelect?: (p: Pin) => void;
   onMoveEnd?: (c: { lat: number; lng: number }) => void; className?: string; zoom?: number;
+  me?: Me | null;                        // foydalanuvchi turgan joy: ko'k nuqta + aniqlik doirasi
+  onLocate?: () => void; locating?: boolean;   // "Mening joyim" tugmasi
 }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
@@ -27,6 +34,7 @@ export function MapView({ pins, center, active, onSelect, onMoveEnd, className =
   selectRef.current = onSelect;
   const activeRef = useRef(active);
   activeRef.current = active;
+  const meLayer = useRef<L.LayerGroup | null>(null);
 
   const highlight = () => {
     const seen = new Set<L.Marker>();
@@ -102,12 +110,16 @@ export function MapView({ pins, center, active, onSelect, onMoveEnd, className =
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(m);
+    meLayer.current = L.layerGroup().addTo(m);
     layer.current = L.layerGroup().addTo(m);
     m.on("moveend", () => { const c = m.getCenter(); moveCb.current?.({ lat: c.lat, lng: c.lng }); });
     m.on("zoomend", render);
     map.current = m;
     render();
-    return () => { m.remove(); map.current = null; };
+    // Konteyner o'lchami o'zgarsa (oyna kengaydi, xarita ko'rsatildi) — kulrang bo'sh joy qolmasin
+    const ro = new ResizeObserver(() => m.invalidateSize());
+    ro.observe(box.current);
+    return () => { ro.disconnect(); m.remove(); map.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -117,5 +129,39 @@ export function MapView({ pins, center, active, onSelect, onMoveEnd, className =
 
   useEffect(() => { highlight(); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div ref={box} className={`z-0 ${className}`} />;
+  // "Siz shu yerdasiz": aniqlik doirasi (juda katta bo'lsa chizilmaydi) + ko'k nuqta
+  useEffect(() => {
+    const g = meLayer.current;
+    if (!g) return;
+    g.clearLayers();
+    if (!me) return;
+    if (me.accuracy && me.accuracy > 30 && me.accuracy < 5000) {
+      L.circle([me.lat, me.lng], { radius: me.accuracy, color: "#1f5bff", weight: 1, opacity: 0.35, fillColor: "#1f5bff",
+        fillOpacity: 0.08, interactive: false }).addTo(g);
+    }
+    L.marker([me.lat, me.lng], {
+      icon: L.divIcon({ className: "", html: '<span class="chx-me" aria-hidden="true"></span>', iconSize: [0, 0] }),
+      interactive: true, keyboard: false, title: t("Siz shu yerdasiz"), zIndexOffset: 1000,   // pinlar ustida: joy aniqlanganda xarita yaqinlashadi, pinlar ajralib turadi
+    }).bindTooltip(t("Siz shu yerdasiz"), { direction: "top", offset: [0, -12] }).addTo(g);
+    // Joy aniqlandi — yaqinlashtiramiz: atrofdagi pinlar ajraladi, nuqta guruh ostida qolib ketmaydi
+    const m = map.current;
+    if (m) m.setView([me.lat, me.lng], Math.max(m.getZoom(), 14));
+  }, [me?.lat, me?.lng, me?.accuracy]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className={`relative z-0 ${className}`}>
+      <div ref={box} className="h-full w-full" />
+      {onLocate && (
+        <button type="button" disabled={locating} onClick={() => {
+          // Joy ma'lum bo'lsa darhol unga qaytamiz (surilgan xarita ham), so'ng aniqroq joy so'raladi
+          const m = map.current;
+          if (m && me) m.setView([me.lat, me.lng], Math.max(m.getZoom(), 14));
+          onLocate();
+        }} aria-label={t("Mening joyim")} title={t("Mening joyim")}
+          className="absolute bottom-6 right-3 z-[450] flex h-11 w-11 items-center justify-center rounded-full bg-white text-brand shadow-lg ring-1 ring-black/10 hover:bg-soft disabled:opacity-70">
+          {locating ? <Loader2 size={20} className="animate-spin" /> : <LocateFixed size={20} />}
+        </button>
+      )}
+    </div>
+  );
 }

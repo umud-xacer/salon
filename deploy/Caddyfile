@@ -42,7 +42,7 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		Strict-Transport-Security "max-age=63072000; includeSubDomains"
 		# Kamera — ombor shtrix-kod skaneri uchun (faqat o'z sahifamiz); qolganlari yopiq
-		Permissions-Policy "camera=(self), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()"
 		X-Robots-Tag "noindex, nofollow"
 		-Server
 	}
@@ -74,7 +74,7 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		Strict-Transport-Security "max-age=63072000; includeSubDomains"
 		# Geolokatsiya — "Mening joylashuvim" (faqat o'z sahifamiz); Google bilan kirish oynasi uchun popup ruxsat
-		Permissions-Policy "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(self), payment=(), usb=()"
 		Cross-Origin-Opener-Policy same-origin-allow-popups
 		-Server
 	}

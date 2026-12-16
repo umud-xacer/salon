@@ -78,6 +78,13 @@ body {
 }
 .chx-pin.chx-cluster:hover { transform: translate(-50%, -50%) scale(1.08); }
 .chx-pin.chx-cluster.on { background: #0a1650; }
+/* Foydalanuvchi joyi — ko'k nuqta, yumshoq to'lqin */
+.chx-me { position: absolute; width: 18px; height: 18px; transform: translate(-50%, -50%); border-radius: 9999px;
+  background: #1f5bff; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(10, 22, 80, .45); }
+.chx-me::after { content: ""; position: absolute; inset: -9px; border-radius: 9999px; background: rgba(31, 91, 255, .28);
+  animation: chx-me-pulse 2s ease-out infinite; z-index: -1; }
+@keyframes chx-me-pulse { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .chx-me::after { animation: none; opacity: .5; } }
 .chx-list { display: flex; flex-direction: column; gap: 2px; min-width: 200px; max-height: 240px; overflow-y: auto; }
 .chx-list button { display: flex; justify-content: space-between; gap: 12px; text-align: left; padding: 8px 10px; border-radius: 10px; font-size: 13px; }
 .chx-list button:hover { background: #eef3ff; }

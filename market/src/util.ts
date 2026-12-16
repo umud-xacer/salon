@@ -43,7 +43,7 @@ export function timeOf(iso: string) {
 }
 
 // ─── Joylashuv (standart: Toshkent markazi) ────────────────────────────────
-export type Coords = { lat: number; lng: number; label: string; precise: boolean; label_ru?: string };
+export type Coords = { lat: number; lng: number; label: string; precise: boolean; label_ru?: string; accuracy?: number };
 const DEFAULT: Coords = { lat: 41.3111, lng: 69.2797, label: "Toshkent", precise: false };
 let current: Coords = (() => {
   try {
@@ -60,19 +60,42 @@ export function setLocation(c: Coords) {
 }
 export const useLocation2 = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => current);
 
-export function locateMe(): Promise<Coords> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error("no-geo"));
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        const c = { lat: p.coords.latitude, lng: p.coords.longitude, label: "Mening joylashuvim", precise: true };
-        setLocation(c);
-        resolve(c);
-      },
-      reject,
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
-    );
-  });
+/** Joylashuv aniqlanmadi: sababi foydalanuvchiga tushunarli matn bilan */
+export function locateError(e: unknown): string {
+  const code = (e as GeolocationPositionError | undefined)?.code;
+  if ((e as Error | undefined)?.message === "no-geo") return t("Brauzeringiz joylashuvni aniqlay olmaydi");
+  if (code === 1) return t("Joylashuvga ruxsat berilmagan. Brauzer manzil satridagi belgi orqali chronix.uz uchun ruxsat bering.");
+  if (code === 3) return t("Joylashuvni aniqlash juda uzoq davom etdi. Qayta urinib ko'ring.");
+  return t("Joylashuvni aniqlab bo'lmadi. Qurilmada joylashuv (GPS) yoqilganini tekshiring.");
+}
+
+function readPosition(highAccuracy: boolean): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject,
+    { enableHighAccuracy: highAccuracy, timeout: highAccuracy ? 12000 : 8000, maximumAge: highAccuracy ? 0 : 60000 }));
+}
+
+/** Foydalanuvchi joyi. Avval aniq (GPS), bo'lmasa tezroq taxminiy; ruxsat berilmasa — qayta so'ramaydi */
+export async function locateMe(): Promise<Coords> {
+  if (!navigator.geolocation) throw new Error("no-geo");
+  let p: GeolocationPosition;
+  try {
+    p = await readPosition(true);
+  } catch (e) {
+    if ((e as GeolocationPositionError).code === 1) throw e;
+    p = await readPosition(false);
+  }
+  const c: Coords = { lat: p.coords.latitude, lng: p.coords.longitude, label: "Mening joylashuvim", precise: true,
+    accuracy: Math.round(p.coords.accuracy) };
+  setLocation(c);
+  return c;
+}
+
+/** Ruxsat avval berilgan bo'lsa — sahifa ochilganda joyni jimgina yangilaydi (so'rov oynasi chiqmaydi) */
+export async function refreshIfAllowed(): Promise<void> {
+  try {
+    const st = await navigator.permissions?.query({ name: "geolocation" as PermissionName });
+    if (st?.state === "granted") await locateMe();
+  } catch { /* jim */ }
 }
 
 // Yaqinda ko'rilganlar (shu brauzerda)

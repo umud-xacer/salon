@@ -2,21 +2,28 @@
 import { track } from "../analytics";
 import { useQuery } from "@tanstack/react-query";
 import { Map as MapIcon, SlidersHorizontal, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { api, BusinessCard } from "../api";
-import { MapView, Pin } from "../components/MapView";
+import { MapView, Me, Pin } from "../components/MapView";
 import { SalonCard } from "../components/SalonCard";
 import { SearchBar } from "../components/SearchBar";
 import { btn, Modal, Spinner } from "../components/ui";
-import { money, nextDays, useLocation2 } from "../util";
+import { locateError, locateMe, money, nextDays, refreshIfAllowed, useLocation2 } from "../util";
 import { useCategories } from "./Home";
 import { pick, t } from "../i18n";
 
 const SORTS = [["distance", t("Eng yaqin")], ["rating", t("Yuqori reyting")], ["price", t("Arzonroq")]] as const;
 const RADII = [2000, 5000, 10000, 25000, 50000];
 const PRICES = [0, 100000, 200000, 400000, 800000];
+
+const DESKTOP = "(min-width: 1024px)";
+const useDesktop = () => useSyncExternalStore((cb) => {
+  const mq = window.matchMedia(DESKTOP);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}, () => window.matchMedia(DESKTOP).matches);
 
 export default function Search() {
   const [sp, setSp] = useSearchParams();
@@ -29,6 +36,9 @@ export default function Search() {
   const [hover, setHover] = useState<number | null>(null);
   const [area, setArea] = useState<{ lat: number; lng: number } | null>(null);
   const days = nextDays(10);
+  const desktop = useDesktop();
+  const [locating, setLocating] = useState(false);
+  const [geoErr, setGeoErr] = useState<string | null>(null);
 
   const category = sp.get("category") ?? "";
   const q = sp.get("q") ?? "";
@@ -39,6 +49,26 @@ export default function Search() {
   const openNow = sp.get("open") === "1";
   const lat = Number(sp.get("lat") ?? loc.lat);
   const lng = Number(sp.get("lng") ?? loc.lng);
+
+  // Joylashuv o'zgarsa (qidiruv paneli yoki xaritadagi tugma) — URL'dagi eski "Shu hududda" nuqtasi unga xalaqit bermasin
+  const firstLoc = useRef(true);
+  useEffect(() => {
+    if (firstLoc.current) { firstLoc.current = false; return; }
+    if (!sp.has("lat") && !sp.has("lng")) return;
+    const n = new URLSearchParams(sp); n.delete("lat"); n.delete("lng");
+    setSp(n, { replace: true });
+  }, [loc.lat, loc.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ruxsat avval berilgan bo'lsa — joy sahifa ochilganda jimgina yangilanadi
+  useEffect(() => { void refreshIfAllowed(); }, []);
+  const me: Me | null = loc.precise ? { lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy } : null;
+  const locate = useCallback(async () => {
+    setLocating(true); setGeoErr(null);
+    try { await locateMe(); } catch (e) { setGeoErr(locateError(e)); } finally { setLocating(false); }
+  }, []);
+  useEffect(() => { if (!geoErr) return; const id = setTimeout(() => setGeoErr(null), 7000); return () => clearTimeout(id); }, [geoErr]);
+  const geoNote = geoErr && (
+    <div role="alert" className="absolute inset-x-3 bottom-20 z-[460] rounded-2xl bg-navy/95 px-4 py-3 text-sm font-medium text-white shadow-lg">{geoErr}</div>
+  );
 
   const set = (k: string, v: string | null) => {
     const n = new URLSearchParams(sp);
@@ -121,10 +151,12 @@ export default function Search() {
             {items.map((b) => <SalonCard key={b.id} b={b} wide onHover={setHover} />)}
           </div>
         </div>
-        {mapOn && (
+        {mapOn && desktop && (
           <div className="relative hidden lg:block">
             <div className="sticky top-[200px] h-[calc(100vh-220px)] overflow-hidden rounded-3xl ring-1 ring-line">
-              <MapView pins={pins} center={[lat, lng]} active={hover} onSelect={onSelect} onMoveEnd={setArea} className="h-full w-full" />
+              <MapView pins={pins} center={[lat, lng]} active={hover} onSelect={onSelect} onMoveEnd={setArea} className="h-full w-full"
+                me={me} onLocate={locate} locating={locating} />
+              {geoNote}
               {area && (Math.abs(area.lat - lat) > 0.005 || Math.abs(area.lng - lng) > 0.005) && (
                 <button onClick={() => { const n = new URLSearchParams(sp); n.set("lat", area.lat.toFixed(5)); n.set("lng", area.lng.toFixed(5)); setSp(n, { replace: true }); }}
                   className="absolute left-1/2 top-4 z-[400] -translate-x-1/2 rounded-full bg-navy px-5 py-2.5 text-sm font-bold text-white shadow-lg">{t("Shu hududda qidirish")}</button>
@@ -138,9 +170,11 @@ export default function Search() {
       <button onClick={() => setMobileMap(true)} className="fixed bottom-5 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-navy px-6 py-3.5 font-bold text-white shadow-xl lg:hidden">
         <MapIcon size={18} /> {t("Xarita")}
       </button>
-      {mobileMap && (
+      {mobileMap && !desktop && (
         <div className="fixed inset-0 z-[900] bg-white lg:hidden">
-          <MapView pins={pins} center={[lat, lng]} onSelect={onSelect} onMoveEnd={setArea} className="h-full w-full" />
+          <MapView pins={pins} center={[lat, lng]} onSelect={onSelect} onMoveEnd={setArea} className="h-full w-full"
+            me={me} onLocate={locate} locating={locating} />
+          {geoNote}
           {area && (Math.abs(area.lat - lat) > 0.005 || Math.abs(area.lng - lng) > 0.005) && (
             <button onClick={() => { const n = new URLSearchParams(sp); n.set("lat", area.lat.toFixed(5)); n.set("lng", area.lng.toFixed(5)); setSp(n, { replace: true }); }}
               className="absolute left-1/2 top-4 z-[500] -translate-x-1/2 rounded-full bg-navy px-5 py-2.5 text-sm font-bold text-white shadow-lg">{t("Shu hududda qidirish")}</button>

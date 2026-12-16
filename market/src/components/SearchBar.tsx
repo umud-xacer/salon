@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 
 import { api } from "../api";
 import type { Category, City } from "../api";
-import { locateMe, nextDays, setLocation, useLocation2 } from "../util";
+import { locateError, locateMe, nextDays, setLocation, useLocation2 } from "../util";
 import { pick, t } from "../i18n";
 
 type Part = "what" | "where" | "when" | null;
@@ -20,6 +20,7 @@ export function SearchBar({ categories, compact }: { categories: Category[]; com
   const [cat, setCat] = useState<Category | null>(null);
   const [day, setDay] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const [geoErr, setGeoErr] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const days = nextDays(14);
   const cities = useQuery({ queryKey: ["cities"], queryFn: () => api<City[]>("/catalog/cities"), staleTime: 600_000 });
@@ -95,11 +96,12 @@ export function SearchBar({ categories, compact }: { categories: Category[]; com
           )}
           {open === "where" && (
             <div className="max-h-[60vh] space-y-2 overflow-y-auto">
-              <button disabled={locating} onClick={async () => { setLocating(true); try { await locateMe(); setOpen("when"); } catch { /* ruxsat yo'q */ } finally { setLocating(false); } }}
+              <button disabled={locating} onClick={async () => { setLocating(true); setGeoErr(null); try { await locateMe(); setOpen("when"); } catch (e) { setGeoErr(locateError(e)); } finally { setLocating(false); } }}
                 className="flex w-full items-center gap-3 rounded-2xl p-3 text-left hover:bg-soft">
                 <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-brand"><LocateFixed size={18} /></span>
                 <span><b className="block">{locating ? t("Aniqlanmoqda…") : t("Mening joylashuvim")}</b><span className="text-sm text-muted">{t("Yaqin atrofdagi salonlar")}</span></span>
               </button>
+              {geoErr && <p role="alert" className="rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{geoErr}</p>}
               {cityList.map((c) => (
                 <button key={c.slug} onClick={() => { setLocation({ lat: c.lat, lng: c.lng, label: c.name_uz, label_ru: c.name_ru, precise: false }); setOpen("when"); }}
                   className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left hover:bg-soft ${!loc.precise && loc.label === c.name_uz ? "bg-soft" : ""}`}>
