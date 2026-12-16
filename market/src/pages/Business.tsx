@@ -1,5 +1,6 @@
 // "Biznes uchun" — salon, klinika va SPA egalari uchun oddiy landing sahifa (chronix.uz bilan bir xil dizayn).
 import { useQuery } from "@tanstack/react-query";
+import { Fragment } from "react";
 import {
   ArrowRight, BarChart3, Bell, Building2, CalendarDays, Check, CreditCard, Gift, Headphones, MessageCircle, Package, Phone,
   Send, ShieldCheck, Smartphone, UserCog, Users,
@@ -35,6 +36,12 @@ const PLAN_TEXT: Record<string, { note: string; features: string[]; featured?: b
   Start: { note: tr("Kichik salon yoki kabinet"), features: [tr("3 tagacha xodim"), tr("Onlayn bron va kalendar"), tr("Ilova va saytda ko'rinish"), tr("Eslatmalar")] },
   Biznes: { note: tr("Eng ko'p tanlanadi"), featured: true, features: [tr("10 tagacha xodim"), tr("Kassa va xarajatlar"), tr("Ombor"), tr("Oylik hisob-kitob"), tr("Hisobotlar va Excel")] },
 };
+
+/** /biznes "Bog'lanish" bloki: telefon + Telegram juftliklari */
+const CONTACTS = [
+  { phone: "+998 20 003 55 99", tel: "+998200035599", tg: "JabborqulovUmidjon" },
+  { phone: "+998 20 010 46 66", tel: "+998200104666", tg: "Jaxongir_Xomidov" },
+];
 
 export default function Business() {
   const cats = useCategories();
@@ -143,15 +150,20 @@ export default function Business() {
 
       {/* Bog'lanish */}
       <Section id="boglanish" title={tr("Bog'lanish")} sub={tr("Savol yoki ulanish uchun — bizga yozing yoki qo'ng'iroq qiling")}>
+        {/* Ikki aloqa: har biri — telefon + Telegram (2026-12-16 egasi: ikkinchi raqam qo'shildi) */}
         <div className="grid gap-4 sm:grid-cols-2">
-          <a href="tel:+998200035599" className="flex items-center gap-4 rounded-3xl border border-line p-6 hover:border-brand">
-            <span className="bg-brand-grad flex h-12 w-12 items-center justify-center rounded-2xl text-white"><Phone size={22} /></span>
-            <span><b className="block text-lg">+998 20 003 55 99</b><span className="text-muted">{tr("Qo'ng'iroq qilish")}</span></span>
-          </a>
-          <a href="https://t.me/JabborqulovUmidjon" target="_blank" rel="noopener" className="flex items-center gap-4 rounded-3xl border border-line p-6 hover:border-brand">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#229ED9] text-white"><Send size={22} /></span>
-            <span><b className="block text-lg">Telegram</b><span className="text-muted">@JabborqulovUmidjon</span></span>
-          </a>
+          {CONTACTS.map((c) => (
+            <Fragment key={c.tg}>
+              <a href={`tel:${c.tel}`} className="flex items-center gap-4 rounded-3xl border border-line p-6 hover:border-brand">
+                <span className="bg-brand-grad flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white"><Phone size={22} /></span>
+                <span><b className="block whitespace-nowrap text-lg tabular-nums">{c.phone}</b><span className="text-muted">{tr("Qo'ng'iroq qilish")}</span></span>
+              </a>
+              <a href={`https://t.me/${c.tg}`} target="_blank" rel="noopener" className="flex items-center gap-4 rounded-3xl border border-line p-6 hover:border-brand">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#229ED9] text-white"><Send size={22} /></span>
+                <span className="min-w-0"><b className="block text-lg">Telegram</b><span className="block truncate text-muted">@{c.tg}</span></span>
+              </a>
+            </Fragment>
+          ))}
         </div>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-brand-soft p-6">
           <p className="font-bold text-navy">{tr("Allaqachon Chronix'dasizmi?")}</p>
