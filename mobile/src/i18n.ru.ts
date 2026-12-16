@@ -1049,4 +1049,5 @@ export const RU: Record<string, string> = {
   "Muassasani ro'yxatdan o'tkazishda xato": "Ошибка при регистрации заведения",
   "Manzilni «Joriy manzilni aniqlash» bilan yoki qo'lda to'ldiring, viloyatni ro'yxatdan tanlang.": "Заполните адрес кнопкой «Определить текущий адрес» или вручную, выберите область из списка.",
   "Parol qoidasi: 8+ belgi, ingliz harflari va raqam aralash.": "Правило пароля: 8+ символов, английские буквы и цифры вместе.",
+  "Ikki marta bosing — yordam ochiladi. Joyini barmoq bilan surib o'zgartirish mumkin.": "Нажмите дважды — откроется помощь. Кнопку можно перетащить пальцем.",
 };

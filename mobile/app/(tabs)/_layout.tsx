@@ -1,12 +1,13 @@
 // Pastki menyu (Figma "Bottom nav"): Bosh sahifa, Qidiruv (xarita + ro'yxat), Bronlar, Profil
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router, Tabs } from 'expo-router';
+import { Tabs } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../../src/auth';
 import { t } from '../../src/i18n';
+import { SupportFab } from '../../src/SupportFab';
 import { font, Icon, IconName, useTheme } from '../../src/ui';
 
 const TABS: Record<string, { label: string; on: IconName; off: IconName }> = {
@@ -16,25 +17,19 @@ const TABS: Record<string, { label: string; on: IconName; off: IconName }> = {
   profile: { label: t("Profil"), on: 'person', off: 'person-outline' },
 };
 
-function TabBar({ state, navigateToTab }: BottomTabBarProps) {
+type BarInfo = { h: number; route: string };
+
+function TabBar({ state, navigateToTab, onInfo }: BottomTabBarProps & { onInfo: (i: Partial<BarInfo>) => void }) {
   const { c } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const { me } = useAuth();
   const initial = (me?.user.full_name?.trim()[0] ?? 'C').toUpperCase();
-  // Yordam boti: pastki menyu ustida, o'ng chetda ixcham tugma (xarita va bronlar ekranining o'z tugmalari bor — u yerda yo'q)
-  const helpOn = ['index', 'profile'].includes(state.routes[state.index]?.name);
+  const route = state.routes[state.index]?.name ?? '';
+  useEffect(() => { onInfo({ route }); }, [route, onInfo]);
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line,
+    <View onLayout={(e) => onInfo({ h: e.nativeEvent.layout.height })}
+      style={{ flexDirection: 'row', backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line,
       paddingTop: 10, paddingBottom: Math.max(bottom, 10) + 4 }}>
-      {helpOn && (
-        <Pressable onPress={() => router.push('/support')} accessibilityRole="button" accessibilityLabel={t("Yordam")}
-          style={({ pressed }) => ({ position: 'absolute', right: 16, bottom: '100%', marginBottom: 14, width: 52, height: 52,
-            borderRadius: 26, backgroundColor: '#1f5bff', alignItems: 'center', justifyContent: 'center',
-            borderWidth: 3, borderColor: 'rgba(255,255,255,0.85)', transform: [{ scale: pressed ? 0.94 : 1 }],
-            shadowColor: '#0a1650', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 })}>
-          <MaterialCommunityIcons name="robot-happy-outline" size={26} color="#FFFFFF" />
-        </Pressable>
-      )}
       {state.routes.map((route, i) => {
         const tab = TABS[route.name];
         if (!tab) return null;
@@ -60,13 +55,24 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
 
 export default function TabsLayout() {
   const { c } = useTheme();
+  const [area, setArea] = useState({ w: 0, h: 0 });
+  const [bar, setBar] = useState<BarInfo>({ h: 0, route: 'index' });
+  const [onInfo] = useState(() => (i: Partial<BarInfo>) =>
+    setBar((b) => (i.h ?? b.h) === b.h && (i.route ?? b.route) === b.route ? b : { ...b, ...i }));
+  // Yordam boti tugmasi: butun ekran ustidagi qatlamda, suriladi (src/SupportFab). Xarita va Bronlar ekranining
+  // o'z tugmalari bor — u yerda ko'rsatilmaydi.
   return (
-    <Tabs tabBar={(props) => <TabBar {...props} />}
+    <View style={{ flex: 1 }} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <Tabs tabBar={(props) => <TabBar {...props} onInfo={onInfo} />}
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, animation: 'shift' }}>
       <Tabs.Screen name="index" />
       <Tabs.Screen name="map" />
       <Tabs.Screen name="bookings" />
       <Tabs.Screen name="profile" />
     </Tabs>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
+      <SupportFab area={area} bottomBar={bar.h} visible={bar.h > 0 && ['index', 'profile'].includes(bar.route)} />
+    </View>
+    </View>
   );
 }
