@@ -548,6 +548,59 @@ def _admin_bot_broadcast(body: str) -> None:
             log.warning("Faolsizlik hisoboti chat %s ga ketmadi: %s", chat, e)
 
 
+# ─── Yordam boti: yangi murojaat -> Super Admin Telegram'i (sql/104) ─────────────────────────────────────
+SUPPORT_CATEGORIES = {"map": "Xarita / joylashuv", "password": "Parol", "signup": "Ro'yxatdan o'tish",
+                      "push": "Bildirishnomalar", "booking": "Bron", "payment": "To'lov", "account": "Hisob / kirish",
+                      "feature": "Yangi funksiya taklifi", "other": "Boshqa"}
+SUPPORT_PLATFORMS = {"web": "chronix.uz sayti", "android": "Android ilova", "ios": "iOS ilova", "panel": "Veb-panel"}
+
+
+def support_notice_text(row) -> str:
+    from html import escape
+    parts = [f"🆘 <b>Yangi murojaat #{row['id']}</b>", "Mana shunday muammo:",
+             f"<blockquote>{escape(row['message'][:1500])}</blockquote>",
+             f"👤 {escape(row['who'] or '-')}",
+             f"📱 {SUPPORT_PLATFORMS.get(row['platform'], row['platform'])}"
+             + (f" · v{escape(row['app_version'])}" if row["app_version"] else "")
+             + (f" · {escape(row['device'])}" if row["device"] else ""),
+             f"🗂 {SUPPORT_CATEGORIES.get(row['category'], row['category'])}"
+             + (f" · ekran: {escape(row['screen'])}" if row["screen"] else ""),
+             "Ko'rib chiqish: Super Admin panel → Murojaatlar"]
+    return "\n".join(parts)
+
+
+def send_support_telegram() -> int:
+    """Yangi murojaatlar Super Admin botiga. Tarmoq uzilsa belgilanmaydi — keyingi aylanishda qayta uriniladi."""
+    from app.services import telegram_bot
+    from app.services.auth_service import superadmin_extra_phones
+    if get_settings().superadmin_bot_token is None:
+        return 0
+    with worker_session() as db:
+        due = db.execute(text("SELECT * FROM app.support_tg_due()")).mappings().all()
+        chats = [r[0] for r in db.execute(text("SELECT chat_id FROM app.superadmin_bot_chats(:p)"),
+                                          {"p": superadmin_extra_phones()})] if due else []
+        db.commit()
+    sent: list[int] = []
+    for row in due:
+        ok = True
+        for chat in chats:
+            try:
+                telegram_bot._call("sendMessage", {"chat_id": chat, "text": support_notice_text(row), "parse_mode": "HTML"},
+                                   admin=True)
+            except telegram_bot.TelegramBlocked:
+                continue                                        # bu admin botni to'sgan — boshqalarga ketaveradi
+            except Exception as e:
+                log.warning("Murojaat #%s Telegram'ga ketmadi: %s", row["id"], e)
+                ok = False
+        if ok:
+            sent.append(row["id"])
+    if sent:
+        with worker_session() as db:
+            db.execute(text("SELECT app.support_tg_sent(:i)"), {"i": sent})
+            db.commit()
+    return len(sent)
+
+
 def inactivity(force: bool = False) -> dict:
     """60 kun kirilmagan muassasa (tarmoq) va hisoblar: avval ogohlantirish, 7 kun o'tib hali ham kirilmasa — o'chirish.
     Har bir o'chirish SQL ichida qayta tekshiriladi (oxirgi lahzada kirgan bo'lsa — tegilmaydi)."""
@@ -689,19 +742,21 @@ def run_once() -> dict:
     broadcast_telegram()
     pushes = send_pushes()                 # yetkazilmagan eslatma shu aylanishda ogohlantirishga aylansin
     dead_tokens = check_push_receipts()
+    support_tg = send_support_telegram()
     alerts = raise_alerts()
     telegram = send_staff_telegram()
     logins = send_superadmin_logins()
     subs = subscription_alerts()
     inactive = inactivity()
     return {"inactivity": inactive, "superadmin_bot": send_superadmin_bot(), "superadmin_logins": logins, "subscription_alerts": subs, "staff_telegram": telegram, "expired": expired, "auto_cancelled": auto_cancelled, "reminders": reminders, "waitlist": waitlist, "auto": auto, "trials": trials, "alerts": alerts,
-            "unconfirmed": unconfirmed, "dead_tokens": dead_tokens,
+            "unconfirmed": unconfirmed, "dead_tokens": dead_tokens, "support_telegram": support_tg,
             "pushes": pushes + send_pushes()}
 
 
 def deliver_now() -> dict:
     """Tezkor yo'l: yangi xabar tushdi — push va xodim Telegram'i darhol (to'liq aylanishni kutmasdan)."""
-    return {"superadmin_bot": send_superadmin_bot(), "superadmin_logins": send_superadmin_logins(), "pushes": send_pushes(), "staff_telegram": send_staff_telegram()}
+    return {"superadmin_bot": send_superadmin_bot(), "superadmin_logins": send_superadmin_logins(), "pushes": send_pushes(),
+            "staff_telegram": send_staff_telegram(), "support_telegram": send_support_telegram()}
 
 
 def _listener():

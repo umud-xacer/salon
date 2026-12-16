@@ -5,6 +5,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { BIZ_URL } from "../util";
 import { AuthModal } from "./AuthModal";
+import { SupportBot } from "./SupportBot";
 import { Footer } from "./Footer";
 import { lang, otherLangUrl, t } from "../i18n";
 
@@ -120,6 +121,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <main className="min-h-[100svh] flex-1">{children}</main>
       <Footer />
       <AuthModal />
+      <SupportBot />
     </div>
   );
 }

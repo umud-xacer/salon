@@ -1,5 +1,5 @@
 // Pastki menyu (Figma "Bottom nav"): Bosh sahifa, Qidiruv (xarita + ro'yxat), Bronlar, Profil
-import { Tabs } from 'expo-router';
+import { router, Tabs } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,9 +20,20 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const { bottom } = useSafeAreaInsets();
   const { me } = useAuth();
   const initial = (me?.user.full_name?.trim()[0] ?? 'C').toUpperCase();
+  // Yordam boti: pastki menyu ustida, o'ng chetda ixcham tugma (xarita va bronlar ekranining o'z tugmalari bor — u yerda yo'q)
+  const helpOn = ['index', 'profile'].includes(state.routes[state.index]?.name);
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line,
       paddingTop: 10, paddingBottom: Math.max(bottom, 10) + 4 }}>
+      {helpOn && (
+        <Pressable onPress={() => router.push('/support')} accessibilityRole="button" accessibilityLabel={t("Yordam")}
+          style={({ pressed }) => ({ position: 'absolute', right: 16, bottom: '100%', marginBottom: 14, width: 52, height: 52,
+            borderRadius: 26, backgroundColor: '#0a1650', alignItems: 'center', justifyContent: 'center',
+            borderWidth: 3, borderColor: 'rgba(255,255,255,0.85)', transform: [{ scale: pressed ? 0.94 : 1 }],
+            shadowColor: '#0a1650', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 })}>
+          <Icon name="help-buoy-outline" size={24} color="#FFFFFF" />
+        </Pressable>
+      )}
       {state.routes.map((route, i) => {
         const tab = TABS[route.name];
         if (!tab) return null;

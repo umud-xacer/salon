@@ -78,6 +78,11 @@ async function handleAction(router: ReturnType<typeof useRouter>, r: Notificatio
     router.replace('/bookings');
     return;
   }
+  // Yordam boti javobi (sql/104): "tuzatildi" / "qaytadan tekshiring" — murojaatlar ro'yxati
+  if (data.type === 'support_reply') {
+    router.push('/support');
+    return;
+  }
   if (data.type === 'review_request' || data.action === 'review') {
     router.push({ pathname: '/review', params: { appointmentId: String(data.appointment_id) } });
     return;
@@ -314,6 +319,7 @@ function Navigator() {
       <Stack.Screen name="password" options={{ title: t("Parol bilan kirish") }} />
       <Stack.Screen name="search" options={{ headerShown: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="inbox" options={{ title: t("Bildirishnomalar") }} />
+      <Stack.Screen name="support" options={{ title: t("Chronix yordam") }} />
       <Stack.Screen name="bonuses" options={{ title: t("Bonuslarim") }} />
       <Stack.Screen name="profile-edit" options={{ title: t("Shaxsiy ma'lumotlar") }} />
       <Stack.Screen name="favorites" options={{ title: t("Sevimli salonlar") }} />

@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 
-from app.api.v1 import (analytics, onboarding, seo, site, appointments, auth, auto_messages, billing, broadcasts, cash_shifts, forms, resources, timesheet, blocks, waitlist, business_admin, catalog, clients, finance, geo, inventory, me, members,
+from app.api.v1 import (analytics, onboarding, support, seo, site, appointments, auth, auto_messages, billing, broadcasts, cash_shifts, forms, resources, timesheet, blocks, waitlist, business_admin, catalog, clients, finance, geo, inventory, me, members,
                         login_alerts, payroll, promotions, reception, reminders, reports, reviews, schedule, superadmin, telegram, visits)
 from app.core.config import get_settings
 from app.core.client_filter import ClientFilterMiddleware
@@ -195,6 +195,8 @@ app.include_router(onboarding.router, prefix="/api/v1")
 app.include_router(onboarding.member_router, prefix="/api/v1")
 app.include_router(onboarding.admin_router, prefix="/api/v1")
 app.include_router(telegram.router, prefix="/api/v1")
+app.include_router(support.router, prefix="/api/v1")
+app.include_router(support.admin_router, prefix="/api/v1")
 
 # Prod'da rasmlarni Caddy beradi. Dev'da shu yerdan
 if settings.env != "prod":
