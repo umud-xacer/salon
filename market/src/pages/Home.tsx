@@ -8,6 +8,7 @@ import { api, BusinessCard, Category, getSiteSettings, HotSlot } from "../api";
 import { AppShowcase } from "../components/AppShowcase";
 import { SalonCard } from "../components/SalonCard";
 import { SearchBar } from "../components/SearchBar";
+import { HeroSnow } from "../components/Winter";
 import { Carousel, Img, Section } from "../components/ui";
 import { BIZ_URL, distanceText, money, useLocation2 } from "../util";
 import { pick, t } from "../i18n";
@@ -38,6 +39,8 @@ export default function Home() {
     <>
       {/* ── Hero ───────────────────────────────────────────────────────── */}
       <section className="hero-bg relative text-white">
+        {/* Yangi yil (10.12–14.01): qor faqat hero ichida, pastga qarab so'nadi; bosishga ta'sir qilmaydi */}
+        <HeroSnow />
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pb-8 pt-10 sm:px-6 sm:pt-12 lg:grid-cols-[1.15fr_.85fr] lg:px-8 lg:pb-8 lg:pt-12">
           <div className="rise">
             <p className="mb-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-sm font-semibold ring-1 ring-white/15">

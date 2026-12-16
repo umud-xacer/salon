@@ -90,3 +90,10 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .chx-screen, .chx-pop, .chx-float, .chx-float-2, .chx-float-3, .chx-ring, .chx-drop, .chx-progress, .rise, .sheet { animation: none !important; }
 }
+
+/* Yangi yil (src/components/Winter.tsx): qor uyumi pastdan yig'iladi, uchqunlar yiltillaydi; reduce-motion — yo'q */
+@keyframes snowcap-grow { from { opacity: 0; transform: scaleY(.2); } 15% { opacity: 1; } to { opacity: 1; transform: none; } }
+.snowcap-grow { transform-origin: bottom; animation: snowcap-grow 6s cubic-bezier(.22,1,.36,1) .5s both; }
+@keyframes snow-sparkle { 0%, 70%, 100% { opacity: 0; transform: scale(.4); } 82% { opacity: 1; transform: scale(1); } }
+.snow-sparkle { opacity: 0; animation: snow-sparkle 3.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .snowcap-grow, .snow-sparkle { animation: none; } }

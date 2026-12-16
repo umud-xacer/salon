@@ -15,6 +15,7 @@
 // yorug' mavzuda oq qor oq fonda ko'rinishi uchun ostida 1 px havorang kontur qatlami.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused } from 'expo-router';
 
 import { useMotion, type MotionMode } from './motion';
@@ -157,31 +158,49 @@ export function HeaderSnow({ style }: { style?: object }) {
   );
 }
 
-type Blob = { x: number; h: number; sx: number };
+type Hill = { x: number; r: number; sx: number };
 
-// Qor uyumi: ko'p, bir-biriga kirgan past ellipslar (doira + scaleX) — uchlarga qarab yupqaradi (qidiruv
-// qatorining yumaloq uchlari), o'rtada notekis do'ngliklar
-function makeDrift(width: number): Blob[] {
-  let seed = 1231;
-  const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
-  const from = 40;
-  const to = width - 40;
-  const n = Math.max(8, Math.round((to - from) / 13));
+const lcg = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+
+// Qor uyumi tepaliklari (qatlamli, CodePen'dagi SVG qor uyumlari kabi): har xil balandlik/kenglik, uchlarga qarab
+// pasayadi (qidiruv qatorining yumaloq uchlari). back — orqa, balandroq va kamroq; front — oldingi, ko'p va past.
+function makeHills(width: number, seed: number, step: number, minR: number, maxR: number): Hill[] {
+  const rnd = lcg(seed);
+  const from = 30;
+  const to = width - 30;
+  const n = Math.max(6, Math.round((to - from) / step));
   return Array.from({ length: n }, (_, i) => {
     const t = i / (n - 1);
-    const edge = Math.min(1, Math.sin(Math.PI * t) * 1.8);
-    return { x: from + (to - from) * t + (rnd() - 0.5) * 6, h: (3 + rnd() * 5) * (0.35 + 0.65 * edge), sx: 1.8 + rnd() * 1.4 };
-  });
+    const edge = Math.min(1, Math.sin(Math.PI * t) * 1.7);
+    return { x: from + (to - from) * t + (rnd() - 0.5) * step * 0.5, r: (minR + rnd() * (maxR - minR)) * (0.35 + 0.65 * edge),
+      sx: 1.15 + rnd() * 0.6 };
+  }).filter((h) => h.r >= 3);              // uchlardagi mayda, ajralib qolgan nuqtalar ko'rinmasin
 }
 
-/** Qidiruv qatori ustidagi yig'ilgan qor. Ota View (qidiruv qatori o'rami) ichida absolute, eng ustda. */
+type Drip = { x: number; w: number; h: number };
+function makeDrips(width: number): Drip[] {
+  const rnd = lcg(77);
+  const xs = [0.2, 0.37, 0.58, 0.71, 0.86];
+  return xs.map((p) => ({ x: 34 + (width - 68) * (p + (rnd() - 0.5) * 0.04), w: 2.5 + rnd() * 1.5, h: 2.5 + rnd() * 3.5 }));
+}
+
+/**
+ * Qidiruv qatori ustidagi qor uyumi (TZ 2026-12-16, 2-dizayn). Qatlamlar:
+ *   1) orqa tepaliklar — uzluksiz havorang qator (hajm/chuqurlik, oq tepaliklar shu fonda ko'rinadi), 2) —,
+ *   3) oldingi tepaliklar — gradient (tepasi oq, pasti havorang) — hajm hissi, 4) asos + qatorga tushgan yumshoq soya,
+ *   5) osilib turgan tomchi-muzchalar, 6) bir nechta yiltillagan uchqun (faqat full rejim, opacity native).
+ * Ochilganda ~7 s pastdan "yig'iladi" (scaleY, native). off ("Animatsiyani kamaytirish") — tayyor, harakatsiz.
+ */
 export function SearchSnowCap() {
   const winter = useMemo(() => isWinter(), []);
   const mode = useMotion();
   const { dark } = useTheme();
   const [width, setWidth] = useState(0);
   const grow = useRef(new Animated.Value(0)).current;
-  const drift = useMemo(() => (width ? makeDrift(width) : []), [width]);
+  const twinkle = useRef(new Animated.Value(0)).current;
+  const back = useMemo(() => (width ? makeHills(width, 4242, 16, 7, 13) : []), [width]);
+  const front = useMemo(() => (width ? makeHills(width, 1231, 10, 3.5, 9) : []), [width]);
+  const drips = useMemo(() => (width ? makeDrips(width) : []), [width]);
 
   useEffect(() => {
     if (!winter || !width) return;
@@ -194,33 +213,65 @@ export function SearchSnowCap() {
     return () => anim.stop();
   }, [grow, mode, width, winter]);
 
+  useEffect(() => {
+    if (!winter || mode !== 'full') return;
+    const anim = Animated.loop(Animated.timing(twinkle, {
+      toValue: 1, duration: 3200, easing: Easing.linear, useNativeDriver: true, isInteraction: false,
+    }));
+    anim.start();
+    return () => anim.stop();
+  }, [mode, twinkle, winter]);
+
   if (!winter) return null;
-  const H = 18;            // qatlam balandligi; pastki 5 px qidiruv qatori chetiga kiradi (qator marginTop 4)
-  const fill = dark ? '#F2F5FB' : '#FFFFFF';
-  const edge = dark ? 'rgba(255,255,255,0.22)' : '#CCD7EF';
-  // pastdan o'lchov: 7 — qidiruv qatori cheti; asos 3..9 (qator chetini yopadi), do'ngliklar markazi 8 da;
-  // kontur faqat tepa/yonda (pastki chiziq qator ichida ko'rinmasin)
-  const shapes = (color: string, pad: number) => (
-    <>
-      <View style={{ position: 'absolute', left: 30 - pad, right: 30 - pad, bottom: 3, height: 6 + pad,
-        borderRadius: 6, backgroundColor: color }} />
-      {drift.map((b, i) => (
-        <View key={i} style={{ position: 'absolute', left: b.x - b.h - pad, bottom: 8 - b.h - pad, width: (b.h + pad) * 2,
-          height: (b.h + pad) * 2, borderRadius: 999, backgroundColor: color, transform: [{ scaleX: b.sx }] }} />
-      ))}
-    </>
-  );
+  // pastdan o'lchov (dp): 9 — qidiruv qatori cheti (qator marginTop 4, H=30 -> top = 4 + 9 - 30)
+  const H = 30;
+  const EDGE = 9;
+  const col = dark
+    ? { back: '#9FAECB', line: 'rgba(255,255,255,0.18)', top: '#FFFFFF', bottom: '#D9E2F1', shadow: 'rgba(0,0,0,0.30)', drip: '#D9E2F1' }
+    : { back: '#D3DEF3', line: '#C3D0EA', top: '#FFFFFF', bottom: '#E6EDF8', shadow: 'rgba(92,112,170,0.10)', drip: '#E6EDF8' };
+
+  const hill = (h: Hill, i: number, base: number, color: string | null, pad = 0) => {
+    const d = (h.r + pad) * 2;
+    const style = { position: 'absolute' as const, left: h.x - h.r - pad, bottom: base - h.r - pad, width: d, height: d,
+      borderRadius: d, overflow: 'hidden' as const, transform: [{ scaleX: h.sx }] };
+    return color
+      ? <View key={i} style={[style, { backgroundColor: color }]} />
+      : <LinearGradient key={i} colors={[col.top, col.bottom]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.75 }} style={style} />;
+  };
+  const sparkles = [0.24, 0.52, 0.8];
+
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (Math.abs(w - width) > 1) setWidth(w); }}
-      style={{ position: 'absolute', left: 0, right: 0, top: 4 + 7 - H, height: H, zIndex: 5, elevation: 5, overflow: 'hidden' }}>
+      style={{ position: 'absolute', left: 0, right: 0, top: 4 + EDGE - H, height: H + 12, zIndex: 5, elevation: 5, overflow: 'hidden' }}>
       {width > 0 && (
         <Animated.View style={[StyleSheet.absoluteFill, {
           opacity: grow.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 1, 1] }),
           transformOrigin: 'bottom', transform: [{ scaleY: grow.interpolate({ inputRange: [0, 1], outputRange: [0.15, 1] }) }],
         }]}>
-          {shapes(edge, 1)}
-          {shapes(fill, 0)}
+          {/* koordinatalar pastdan: konteyner balandligi H+12, qator cheti 12+EDGE da */}
+          {/* 4) qatorga tushgan yumshoq soya (qator ichida, asos ostida) */}
+          <LinearGradient colors={[col.shadow, 'transparent']} style={{ position: 'absolute', left: 34, right: 34,
+            bottom: 12 + EDGE - 8, height: 5, borderRadius: 4 }} />
+          {/* 1) orqa tepaliklar */}
+          {back.map((h, i) => hill(h, i, 12 + EDGE + 5, col.back))}
+          {/* 2) kontur yo'q: oldingi oq tepaliklar uzluksiz havorang orqa qatlam fonida ko'rinadi */}
+          {/* 3) oldingi tepaliklar (gradient) + asos */}
+          <LinearGradient colors={[col.top, col.bottom]} style={{ position: 'absolute', left: 52, right: 52,
+            bottom: 12 + EDGE - 3, height: 6, borderRadius: 6 }} />
+          {front.map((h, i) => hill(h, 200 + i, 12 + EDGE + 2, null))}
+          {/* 5) muzchalar — faqat tungi mavzuda (oq fonda kulrang tayoqchadek ko'rinardi) */}
+          {dark && drips.map((d, i) => (
+            <View key={300 + i} style={{ position: 'absolute', left: d.x - d.w / 2, bottom: 12 + EDGE - 2 - d.h, width: d.w,
+              height: d.h + 2, borderBottomLeftRadius: d.w, borderBottomRightRadius: d.w, backgroundColor: col.drip }} />
+          ))}
+          {/* 6) uchqunlar */}
+          {mode === 'full' && sparkles.map((p, i) => (
+            <Animated.View key={400 + i} style={{ position: 'absolute', left: 30 + (width - 60) * p, bottom: 12 + EDGE + 9 + i * 2,
+              width: 3, height: 3, borderRadius: 2, backgroundColor: dark ? '#FFFFFF' : '#9DB2E6',
+              opacity: twinkle.interpolate({ inputRange: [0, (i + 0.5) / 3 - 0.12, (i + 0.5) / 3, (i + 0.5) / 3 + 0.12, 1],
+                outputRange: [0, 0, 1, 0, 0] }) }} />
+          ))}
         </Animated.View>
       )}
     </View>

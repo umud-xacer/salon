@@ -1,4 +1,5 @@
 // Uch qismli qidiruv paneli: xizmat/salon · joylashuv · kun. Har bo'lak bosilganda o'z popoveri ochiladi.
+import { SnowCap } from "./Winter";
 import { CalendarDays, LocateFixed, MapPin, Search } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -46,6 +47,7 @@ export function SearchBar({ categories, compact }: { categories: Category[]; com
 
   return (
     <div ref={box} className={`relative mx-auto w-full text-ink ${compact ? "max-w-2xl" : "max-w-4xl"}`}>
+      {!compact && <SnowCap radius={34} />}
       <div className={`flex flex-col gap-1 rounded-[28px] bg-white p-1.5 shadow-[0_20px_50px_-20px_rgba(10,22,80,.45)] ring-1 ring-black/5 md:flex-row md:items-stretch md:rounded-full ${compact ? "md:h-14" : "md:h-[68px]"}`}>
         <button className={`${seg("what")} h-14 md:h-auto`} onClick={() => setOpen("what")}>
           <Search size={18} className="shrink-0 text-brand" />
