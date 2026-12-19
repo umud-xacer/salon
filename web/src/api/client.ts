@@ -55,9 +55,23 @@ export function storeSession(tokens: { access_token: string; refresh_token: stri
   writeRefresh(tokens.refresh_token);
 }
 
+// Tibbiy anketa qoralamalari (ClientMedical: "form-draft:*") — chiqishda o'chiriladi, umumiy kompyuterda qolmaydi.
+// localStorage ham tozalanadi: eski versiya qoralamalarni o'sha yerda saqlagan.
+function clearFormDrafts() {
+  for (const store of [sessionStorage, localStorage]) {
+    try {
+      for (let i = store.length - 1; i >= 0; i--) {
+        const k = store.key(i);
+        if (k?.startsWith("form-draft:")) store.removeItem(k);
+      }
+    } catch { /* xotira yopiq — tozalanadigan narsa yo'q */ }
+  }
+}
+
 export function clearSession() {
   accessToken = null;
   writeRefresh(null);
+  clearFormDrafts();
 }
 
 export function hasSession() {

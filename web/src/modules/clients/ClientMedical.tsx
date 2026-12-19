@@ -200,11 +200,11 @@ function FillForm({ base, businessId, clientId, template, onClose, onDone }: {
   base: string; businessId: number; clientId: number; template: FormTemplate; onClose: () => void; onDone: (s: FormSubmission) => void;
 }) {
   const queryClient = useQueryClient();
-  // Qoralama: javoblar shu brauzerda avtomatik saqlanib turadi — oyna tasodifan yopilsa, sahifa yangilansa
-  // yoki saqlashda xato bo'lsa ham yo'qolmaydi. Muvaffaqiyatli saqlangach o'chiriladi.
+  // Qoralama: javoblar faqat shu brauzer oynasida (sessionStorage) saqlanib turadi — sahifa yangilansa
+  // yoki saqlashda xato bo'lsa ham yo'qolmaydi. Oyna yopilsa, tizimdan chiqilsa yoki saqlangach o'chadi (umumiy kompyuterda tibbiy javob qolmaydi).
   const draftKey = `form-draft:${businessId}:${clientId}:${template.id}`;
   const [restored] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(draftKey) ?? "null") as Draft | null; } catch { return null; }
+    try { return JSON.parse(sessionStorage.getItem(draftKey) ?? "null") as Draft | null; } catch { return null; }
   });
   const [answers, setAnswers] = useState<Record<string, unknown>>(() => restored?.answers ?? {});
   const [extra, setExtra] = useState<{ label: string; answer: string }[]>(() => restored?.extra ?? []);
@@ -214,8 +214,8 @@ function FillForm({ base, businessId, clientId, template, onClose, onDone }: {
     const tx = setTimeout(() => {
       const empty = !Object.keys(answers).length && !extra.length && !note.trim();
       try {
-        if (empty) localStorage.removeItem(draftKey);
-        else localStorage.setItem(draftKey, JSON.stringify({ answers, extra, note, at: Date.now() } satisfies Draft));
+        if (empty) sessionStorage.removeItem(draftKey);
+        else sessionStorage.setItem(draftKey, JSON.stringify({ answers, extra, note, at: Date.now() } satisfies Draft));
       } catch { /* xotira to'la yoki yopiq rejim — oddiy ishlashda davom etadi */ }
     }, 400);
     return () => clearTimeout(tx);
@@ -229,7 +229,7 @@ function FillForm({ base, businessId, clientId, template, onClose, onDone }: {
       let s = await api<FormSubmission>(`${base}/forms`, json("POST", {
         template_id: template.id, answers, extra: extraItems, note: note.trim() || null,
       }));
-      localStorage.removeItem(draftKey);         // javoblar serverda — qoralama kerak emas (imzo keyin alohida yuklanadi)
+      sessionStorage.removeItem(draftKey);         // javoblar serverda — qoralama kerak emas (imzo keyin alohida yuklanadi)
       const png = sigRef.current?.toBlob ? await sigRef.current.toBlob() : null;
       if (png) {
         const form = new FormData();
